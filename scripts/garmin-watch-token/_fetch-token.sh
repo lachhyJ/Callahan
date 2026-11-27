@@ -48,6 +48,9 @@ base_url = os.environ["CALLAHAN_BASE_URL"]
 body = json.dumps({
     "username": os.environ["CALLAHAN_ACCOUNT"],
     "password": os.environ["CALLAHAN_PASSWORD"],
+    # Asks the server for the watch flavour of the token: it records the mint,
+    # so the Dashboard can nag about expiry and track whether the watch got it.
+    "client": "watch",
 })
 
 result = subprocess.run(

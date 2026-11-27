@@ -56,6 +56,7 @@ builder.Services.AddHttpClient<ICalendarClient, CalDavCalendarClient>(client =>
     client.Timeout = TimeSpan.FromSeconds(15);
 });
 builder.Services.AddHostedService<TaperReminderService>();
+builder.Services.AddHostedService<WatchTokenReminderService>();
 
 var jwtSecret = builder.Configuration["Auth:JwtSecret"]
     ?? throw new InvalidOperationException("Auth:JwtSecret is not configured.");
@@ -70,6 +71,34 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
+        };
+
+        // Every poll from the Garmin data field carries a watch-client token. Noting
+        // which one is how the Dashboard knows the watch really has a freshly built
+        // file (and when the one it has runs out). Failures here must never fail
+        // the request itself, so they are logged and swallowed.
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal;
+                if (principal?.FindFirst(WatchTokenStore.ClientClaim)?.Value != WatchTokenStore.WatchClient) return;
+                var jti = principal.FindFirst("jti")?.Value;
+                // SecurityToken.ValidTo, not a cast: .NET 10 validates into a JsonWebToken,
+                // not the older JwtSecurityToken.
+                var expires = context.SecurityToken?.ValidTo;
+                if (jti is null || expires is null) return;
+                try
+                {
+                    var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                    await WatchTokenStore.RecordSeenAsync(db, new WatchTokenRecord(jti, expires.Value));
+                }
+                catch (Exception ex)
+                {
+                    context.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>()
+                        .LogWarning(ex, "Could not record watch token use");
+                }
+            },
         };
     });
 

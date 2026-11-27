@@ -2400,12 +2400,17 @@ td {
   margin: 0 0 0 auto;
 }
 
-/* Phone-width tap targets for the time zone switch prompt (44px minimum). */
-.tz-prompt button {
+/* Phone-width tap targets for the time zone switch prompt and the watch token banner (44px minimum). */
+.tz-prompt button,
+.watch-token-banner button {
   min-height: 44px;
   min-width: 44px;
   touch-action: manipulation;
   user-select: none;
+}
+
+.watch-token-banner {
+  margin-bottom: var(--space-sm);
 }
 
 .push-prompt {

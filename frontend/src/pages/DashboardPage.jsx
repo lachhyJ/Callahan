@@ -9,6 +9,7 @@ import WellnessCard from '../components/WellnessCard'
 import DayDetailSheet from '../components/DayDetailSheet'
 import SyncGarminButton from '../components/SyncGarminButton'
 import BuildFooter from '../components/BuildFooter'
+import WatchTokenBanner from '../components/WatchTokenBanner'
 import TimeZoneSetting from '../components/TimeZoneSetting'
 import TrainingModeSetting from '../components/TrainingModeSetting'
 import { MONTH_NAMES } from '../utils/format'
@@ -274,6 +275,7 @@ export default function DashboardPage() {
   return (
     <main className="page dashboard-page">
       <h1 className="sr-only">Dashboard</h1>
+      <WatchTokenBanner />
       <div className="dashboard-header">
         <div className="dashboard-header-actions">
           <button type="button" className="calendar-view-toggle" onClick={toggleCalendarView}>

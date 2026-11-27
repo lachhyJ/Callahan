@@ -663,6 +663,11 @@ export function setTimeZone(zone) {
   return apiFetch('/api/timezone', { method: 'PUT', body: JSON.stringify({ zone }) })
 }
 
+// Expiry state of the Garmin data field's baked-in token (see WatchTokenStore).
+export function getWatchTokenStatus() {
+  return apiFetch('/api/watch-token')
+}
+
 // The block of the program the athlete is in: "InSeason" (Gym A/B) or "NoClub" (Gym 1/2/3).
 // Decides which gym templates the picker offers.
 // The next program review or test day from the Training calendar, or null.
