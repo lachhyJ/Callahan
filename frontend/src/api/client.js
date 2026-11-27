@@ -668,6 +668,11 @@ export function getWatchTokenStatus() {
   return apiFetch('/api/watch-token')
 }
 
+// Starts the watch-token rebuild thread on the MacBook (link arrives in Telegram).
+export function startWatchRebuild() {
+  return apiFetch('/api/watch-token/rebuild', { method: 'POST' })
+}
+
 // The block of the program the athlete is in: "InSeason" (Gym A/B) or "NoClub" (Gym 1/2/3).
 // Decides which gym templates the picker offers.
 // The next program review or test day from the Training calendar, or null.

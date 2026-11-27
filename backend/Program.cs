@@ -55,6 +55,10 @@ builder.Services.AddHttpClient<ICalendarClient, CalDavCalendarClient>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(15);
 });
+builder.Services.AddHttpClient<WatchRebuildClient>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(45);
+});
 builder.Services.AddHostedService<TaperReminderService>();
 builder.Services.AddHostedService<WatchTokenReminderService>();
 

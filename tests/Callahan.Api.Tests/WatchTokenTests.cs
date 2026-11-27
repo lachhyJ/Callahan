@@ -101,4 +101,21 @@ public class WatchTokenTests : IDisposable
         Assert.Equal("ok", ok!.State);
         Assert.InRange(ok.DaysLeft!.Value, 29, 30);
     }
+
+    [Fact]
+    public async Task Rebuild_WithNoTriggerConfigured_Is502_NotACrash()
+    {
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
+            .UseEnvironment("Production")
+            .UseSetting("ConnectionStrings:Default", $"Data Source={_dbPath}")
+            .UseSetting("Auth:JwtSecret", "watchtoken-test-secret-that-is-long-enough-for-hs256")
+            .UseSetting("Auth:Username", "watch-test-user")
+            .UseSetting("WatchRebuild:TriggerBaseUrl", ""));
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", _factory.Services.GetRequiredService<TokenService>().GenerateToken("watch-test-user"));
+
+        var response = await client.PostAsync("/api/watch-token/rebuild", null);
+        Assert.Equal(System.Net.HttpStatusCode.BadGateway, response.StatusCode);
+    }
 }

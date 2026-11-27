@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { getWatchTokenStatus } from '../api/client'
+import { getWatchTokenStatus, startWatchRebuild } from '../api/client'
 
 // Ready-made request for a Claude Code thread on the Mac: the bake script needs
 // the Mac's Keychain and Garmin SDK, so a web page can't run it, but it can hand
@@ -38,6 +38,7 @@ function headline(status) {
 export default function WatchTokenBanner() {
   const [status, setStatus] = useState(null)
   const [copied, setCopied] = useState(false)
+  const [rebuild, setRebuild] = useState({ busy: false, started: false, error: null })
 
   const refresh = useCallback(() => {
     getWatchTokenStatus().then(setStatus).catch(() => {})
@@ -60,14 +61,31 @@ export default function WatchTokenBanner() {
     }
   }
 
+  async function rebuildOnMac() {
+    setRebuild({ busy: true, started: false, error: null })
+    try {
+      await startWatchRebuild()
+      setRebuild({ busy: false, started: true, error: null })
+    } catch (err) {
+      setRebuild({ busy: false, started: false, error: err.message })
+    }
+  }
+
   return (
     <div className="push-prompt watch-token-banner" role="status">
       <span>{text}</span>
       {status.state !== 'awaiting-watch' && (
-        <button type="button" className="secondary-btn" onClick={copy}>
-          {copied ? 'Copied' : 'Copy rebuild prompt'}
-        </button>
+        <>
+          <button type="button" className="secondary-btn" onClick={rebuildOnMac} disabled={rebuild.busy || rebuild.started}>
+            {rebuild.busy ? 'Asking the Mac…' : rebuild.started ? 'Thread started' : 'Rebuild on Mac'}
+          </button>
+          <button type="button" className="secondary-btn" onClick={copy}>
+            {copied ? 'Copied' : 'Copy prompt'}
+          </button>
+        </>
       )}
+      {rebuild.started && <p>Claude thread starting on the Mac. The link lands in Telegram; it builds the file, then you copy it to the watch.</p>}
+      {rebuild.error && <p className="error">{rebuild.error}</p>}
     </div>
   )
 }
