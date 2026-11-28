@@ -227,6 +227,34 @@ public class WidgetWeekControllerTests
     }
 
     [Fact]
+    public async Task DistanceIsSummedByWeekdayAgainstTheSameDayLastWeek()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var lastMonday = Monday.AddDays(-7);
+        db.Activities.AddRange(
+            new Activity { Date = Monday.AddDays(1), Type = ActivityType.Ultimate, DistanceKm = 6.04m },
+            new Activity { Date = Monday.AddDays(1), Type = ActivityType.Running, DistanceKm = 3.0m },
+            new Activity { Date = Monday.AddDays(2), Type = ActivityType.Running, DistanceKm = 6.2m },
+            new Activity { Date = Monday.AddDays(2), Type = ActivityType.Running },
+            new Activity { Date = lastMonday.AddDays(1), Type = ActivityType.Running, DistanceKm = 7.0m },
+            new Activity { Date = lastMonday.AddDays(6), Type = ActivityType.Ultimate, DistanceKm = 7.4m },
+            new Activity { Date = Monday.AddDays(7), Type = ActivityType.Running, DistanceKm = 50m },
+            new Activity { Date = Monday.AddDays(3), Type = ActivityType.Running, DistanceKm = 99m, DeletedAt = DateTime.UtcNow });
+        db.SaveChanges();
+
+        var d = (await Get(db)).Distance!;
+
+        Assert.Equal(15.2, d.WeekKm);
+        Assert.Equal(14.4, d.LastWeekKm);
+        Assert.Equal(7, d.Days.Count);
+        Assert.Equal(new WidgetDistanceDayDto(1, 9.0, 7.0), d.Days[1]);
+        Assert.Equal(new WidgetDistanceDayDto(2, 6.2, null), d.Days[2]);
+        Assert.Equal(new WidgetDistanceDayDto(3, null, null), d.Days[3]);
+        Assert.Equal(new WidgetDistanceDayDto(6, null, 7.4), d.Days[6]);
+    }
+
+    [Fact]
     public async Task ACalendarThatCantBeReadLeavesTheWeekAsItWas()
     {
         using var conn = new SqliteConnection("DataSource=:memory:");

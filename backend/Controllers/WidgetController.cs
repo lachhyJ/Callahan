@@ -32,6 +32,9 @@ public class WidgetController : ControllerBase
     // than hidden, but past two weeks it says nothing about now.
     private const int WindowDays = 14;
 
+    // How many daily ACWR readings the training-status sparkline gets.
+    private const int TrendPoints = 7;
+
     private readonly AppDbContext _db;
     private readonly IConfiguration _config;
     private readonly TimeProvider _time;
@@ -61,7 +64,16 @@ public class WidgetController : ControllerBase
             .FirstOrDefaultAsync();
 
         if (row is null) return NoContent();
-        return Ok(row);
+
+        // Up to a week of ACWR readings ending on the status day, for the sparkline.
+        var trendFrom = row.Date.AddDays(-WindowDays);
+        var readings = await _db.DailyWellness
+            .Where(w => w.Date <= row.Date && w.Date > trendFrom && w.AcwrRatio != null)
+            .OrderByDescending(w => w.Date)
+            .Take(TrendPoints)
+            .Select(w => new { w.Date, Acwr = w.AcwrRatio!.Value })
+            .ToListAsync();
+        return Ok(row with { Trend = readings.OrderBy(r => r.Date).Select(r => r.Acwr).ToList() });
     }
 
     // How much of the program's week is done, from what was logged (see

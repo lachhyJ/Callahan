@@ -85,6 +85,25 @@ public class WidgetControllerTests
         Assert.Equal(245, dto.ChronicLoad);
     }
 
+    [Fact]
+    public async Task TheTrendIsTheRecentAcwrReadingsOldestFirstEndingOnTheStatusDay()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        // Ten readings: only the last seven come back. A day with no ACWR is skipped,
+        // and a later row without a status does not move the end of the trend.
+        for (var i = 1; i <= 10; i++)
+            await Seed(db, new DateOnly(2026, 9, 20).AddDays(i), 7, acwr: 0.5 + i / 10.0);
+        await Seed(db, new DateOnly(2026, 10, 2), 7, acwr: null);
+        await Seed(db, new DateOnly(2026, 10, 4), code: null, acwr: 9.9);
+
+        var result = await Controller(db, Key, Key).GetTrainingStatus();
+
+        var dto = Assert.IsType<WidgetTrainingStatusDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal(new DateOnly(2026, 10, 2), dto.Date);
+        Assert.Equal([0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5], dto.Trend!.Select(v => Math.Round(v, 1)));
+    }
+
     // Garmin creates today's row before the status is computed, so the newest
     // row is often empty; the widget should show the last day that has one.
     [Fact]

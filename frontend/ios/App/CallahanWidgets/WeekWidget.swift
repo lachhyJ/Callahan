@@ -48,6 +48,22 @@ struct WeekPayload: Codable, Equatable {
     /// Program sessions still to do, in program order ("Field 2").
     let left: [String]
     let days: [Day]
+    /// Distance this week and last, for the overview widget. Optional so a payload
+    /// from before it existed still decodes.
+    var distance: Distance? = nil
+
+    struct Distance: Codable, Equatable {
+        struct Day: Codable, Equatable {
+            /// 0 = Monday ... 6 = Sunday.
+            let dayOfWeek: Int
+            let km: Double?
+            /// The same weekday last week.
+            let lastWeekKm: Double?
+        }
+        let weekKm: Double
+        let lastWeekKm: Double
+        let days: [Day]
+    }
 
     var done: Int { gym.done + field.done }
     var total: Int { gym.total + field.total }
@@ -98,12 +114,12 @@ private func deviceTrainingDay(now: Date) -> String {
 /// What the widget holds is out of date once the device has moved on to a later
 /// training day than the one it was fetched for (the overnight rollover, and above
 /// all the Monday reset, before the next refresh lands).
-private func isOutdated(_ payload: WeekPayload, now: Date) -> Bool {
+func isOutdated(_ payload: WeekPayload, now: Date) -> Bool {
     (dayDifference(from: payload.trainingDay, to: deviceTrainingDay(now: now)) ?? 0) >= 1
 }
 
 /// Monday = 0, matching `WeekPayload.Day.dayOfWeek`.
-private func weekdayIndex(of isoDate: String) -> Int? {
+func weekdayIndex(of isoDate: String) -> Int? {
     guard let date = isoParser.date(from: isoDate) else { return nil }
     let weekday = Calendar(identifier: .gregorian).component(.weekday, from: date) // 1 = Sunday
     return (weekday + 5) % 7
@@ -138,7 +154,7 @@ struct WeekProvider: TimelineProvider {
     }
 
     /// The state to show and how long until the next fetch.
-    private static func load() async -> (WeekState, TimeInterval) {
+    static func load() async -> (WeekState, TimeInterval) {
         switch await WidgetAPI.fetch("/api/widget/week", as: WeekPayload.self) {
         case let .ok(payload):
             WidgetAPI.store(payload, key: cacheKey)

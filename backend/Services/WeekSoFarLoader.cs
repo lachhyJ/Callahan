@@ -47,7 +47,29 @@ public static class WeekSoFarLoader
             }
         }
 
-        return WeekSoFarBuilder.Build(weekStart, trainingDay, slots, gym, activities, planned);
+        var week = WeekSoFarBuilder.Build(weekStart, trainingDay, slots, gym, activities, planned);
+        return week with { Distance = await LoadDistanceAsync(db, weekStart) };
+    }
+
+    // Distance by weekday for the week and the one before it. Every activity with a
+    // recorded distance counts, whatever its type.
+    public static async Task<WidgetDistanceDto> LoadDistanceAsync(AppDbContext db, DateOnly weekStart)
+    {
+        var lastStart = weekStart.AddDays(-WeekPlanBuilder.DaysInWeek);
+        var rows = await db.Activities
+            .Where(a => a.Date >= lastStart && a.Date < weekStart.AddDays(WeekPlanBuilder.DaysInWeek) && a.DistanceKm != null)
+            .Select(a => new { a.Date, Km = a.DistanceKm!.Value })
+            .ToListAsync();
+
+        decimal Sum(DateOnly day) => rows.Where(r => r.Date == day).Sum(r => r.Km);
+        double? Km(decimal total) => total > 0 ? (double)Math.Round(total, 1) : null;
+
+        var days = Enumerable.Range(0, WeekPlanBuilder.DaysInWeek)
+            .Select(i => new WidgetDistanceDayDto(i, Km(Sum(weekStart.AddDays(i))), Km(Sum(lastStart.AddDays(i)))))
+            .ToList();
+        var thisWeek = rows.Where(r => r.Date >= weekStart).Sum(r => r.Km);
+        var lastWeek = rows.Where(r => r.Date < weekStart).Sum(r => r.Km);
+        return new WidgetDistanceDto((double)Math.Round(thisWeek, 1), (double)Math.Round(lastWeek, 1), days);
     }
 
     // The due-badge inputs: the current block's non-optional Gym slots with their planned

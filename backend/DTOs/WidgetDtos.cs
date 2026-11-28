@@ -7,7 +7,10 @@ public record WidgetTrainingStatusDto(
     int Code,
     double? AcwrRatio,
     int? AcuteLoad,
-    int? ChronicLoad);
+    int? ChronicLoad,
+    // The recent daily ACWR values ending at `Date`, oldest first, for the overview
+    // widget's sparkline. Null on a payload built without it.
+    List<double>? Trend = null);
 
 // The lock-screen quotes widget: the whole live list, id and text. The widget picks
 // the day's quote itself (see QuotePicker.swift) so it can keep rotating offline;
@@ -36,4 +39,12 @@ public record WidgetWeekDto(
     WidgetTallyDto Gym,
     WidgetTallyDto Field,
     List<string> Left,
-    List<WidgetWeekDayDto> Days);
+    List<WidgetWeekDayDto> Days,
+    WidgetDistanceDto? Distance = null);
+
+// Distance covered this week and last, for the overview widget: every activity with a
+// recorded distance (runs and Ultimate alike), by weekday so the widget can compare a
+// day with the same day last week. `Km` / `LastWeekKm` are null for a day with none.
+public record WidgetDistanceDayDto(int DayOfWeek, double? Km, double? LastWeekKm);
+
+public record WidgetDistanceDto(double WeekKm, double LastWeekKm, List<WidgetDistanceDayDto> Days);

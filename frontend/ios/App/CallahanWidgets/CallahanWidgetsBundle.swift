@@ -8,5 +8,6 @@ struct CallahanWidgetsBundle: WidgetBundle {
         TrainingStatusWidget()
         WeekWidget()
         QuotesWidget()
+        OverviewWidget()
     }
 }

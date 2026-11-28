@@ -14,7 +14,7 @@ import WidgetKit
 /// Mirrors `TRAINING_STATUS` in frontend/src/trainingStatus.js and the `--ts-*`
 /// colours in frontend/src/App.css. There is no shared source across JS and
 /// Swift, so change them together.
-private struct StatusStyle {
+struct StatusStyle {
     let label: String
     let color: Color
     /// Light fills (yellow, grey) need dark text to stay readable.
@@ -50,7 +50,7 @@ private struct StatusStyle {
     }
 }
 
-private extension Image {
+extension Image {
     /// Opts the image out of the Tinted / Clear recolouring. The modifier is
     /// iOS 18+ while the target is 17, so older systems just get the tinted image.
     @ViewBuilder func keepsFullColor() -> some View {
@@ -62,7 +62,7 @@ private extension Image {
     }
 }
 
-private extension Color {
+extension Color {
     init(hex: UInt32) {
         self.init(
             red: Double((hex >> 16) & 0xff) / 255,
@@ -80,6 +80,9 @@ struct TrainingStatusPayload: Codable, Equatable {
     let acwrRatio: Double?
     let acuteLoad: Int?
     let chronicLoad: Int?
+    /// Recent daily ACWR values, oldest first, for the sparkline. Optional so a
+    /// payload from before the trend existed still decodes.
+    var trend: [Double]? = nil
 }
 
 enum TrainingStatusState {
@@ -98,9 +101,9 @@ struct TrainingStatusEntry: TimelineEntry {
 /// status is still better than none, but it must not read as today's. One day
 /// is routine — today's row often isn't filled in yet — so two is the first
 /// age worth a warning.
-private let staleAfterDays = 2
+let staleAfterDays = 2
 
-private func ageInDays(of isoDate: String, now: Date) -> Int? {
+func ageInDays(of isoDate: String, now: Date) -> Int? {
     let parser = DateFormatter()
     parser.calendar = Calendar(identifier: .gregorian)
     parser.locale = Locale(identifier: "en_US_POSIX")
@@ -110,7 +113,7 @@ private func ageInDays(of isoDate: String, now: Date) -> Int? {
     return cal.dateComponents([.day], from: cal.startOfDay(for: day), to: cal.startOfDay(for: now)).day
 }
 
-private func relativeDay(_ isoDate: String, now: Date) -> String {
+func relativeDay(_ isoDate: String, now: Date) -> String {
     guard let age = ageInDays(of: isoDate, now: now) else { return isoDate }
     switch age {
     case 0: return "Today"
@@ -156,7 +159,7 @@ struct TrainingStatusProvider: TimelineProvider {
         date: "2026-10-03", code: 7, acwrRatio: 1.1, acuteLoad: 310, chronicLoad: 282)
 
     /// The state to show and how long until the next fetch.
-    private static func load() async -> (TrainingStatusState, TimeInterval) {
+    static func load() async -> (TrainingStatusState, TimeInterval) {
         switch await WidgetAPI.fetch("/api/widget/training-status", as: TrainingStatusPayload.self) {
         case let .ok(payload):
             WidgetAPI.store(payload, key: cacheKey)
