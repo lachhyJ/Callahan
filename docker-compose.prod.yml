@@ -102,8 +102,11 @@ services:
   watch-rebuild-trigger:
     build: ./scripts/watch-rebuild
     restart: unless-stopped
+    # Optional so a deploy before the one-time setup still succeeds (the button
+    # then reports "no hosts configured" instead of the deploy failing).
     env_file:
-      - /mnt/tank/callahan-data/watch-rebuild.env
+      - path: /mnt/tank/callahan-data/watch-rebuild.env
+        required: false
     volumes:
       - /mnt/tank/callahan-data/watch-rebuild-ssh:/ssh:ro
     healthcheck:
