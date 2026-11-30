@@ -183,7 +183,8 @@ def callahan_request(method, api_base, path, token, payload):
         token = callahan_login(api_base)
         resp = send(token)
     resp.raise_for_status()
-    return resp.json(), token
+    # 204 No Content (the heart-rate PUT) has no body to parse.
+    return (resp.json() if resp.content else None), token
 
 
 def is_future_date_rejection(err):
