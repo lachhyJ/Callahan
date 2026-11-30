@@ -10,6 +10,28 @@ import { workoutLabel } from '../utils/workoutLabel'
 // Ultimate activities are classifiable here too, via the same picker as
 // History, so this doesn't become a second, weaker place to see an activity
 // that can't actually be tagged.
+// Start time as epoch ms, or null. Activities carry Garmin's wall-clock
+// StartTimeLocal (no zone suffix, so it parses as device-local); workouts
+// carry StartedAt. Comparing absolute times keeps a 00:30 session, which
+// trainingDayIso files under the previous day, at the end of that day.
+function startMs(value) {
+  if (!value) return null
+  const ms = new Date(value).getTime()
+  return Number.isNaN(ms) ? null : ms
+}
+
+// One list, earliest first, so the sheet reads as the day did. Items with no
+// start time (manual entries) keep their API order after the timed ones.
+export function inDayOrder(workouts, runs) {
+  const items = [
+    ...workouts.map((w) => ({ kind: 'w', item: w, at: startMs(w.startedAt) })),
+    ...runs.map((r) => ({ kind: 'r', item: r, at: startMs(r.startTimeLocal) })),
+  ]
+  return items
+    .map((x, i) => ({ ...x, i }))
+    .sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || a.i - b.i)
+}
+
 export default function SessionList({ workouts, runs, onLinkClick }) {
   const [overrides, setOverrides] = useState({})
   const { sessionTypes, openPickerId, togglePicker, saveSessionTags, setConeDistance } = useActivityClassification(
@@ -18,12 +40,16 @@ export default function SessionList({ workouts, runs, onLinkClick }) {
 
   return (
     <>
-      {workouts.map((w) => (
-        <Link key={`w-${w.id}`} to={`/sessions/${w.id}`} className="session-link" onClick={onLinkClick}>
-          {workoutLabel(w)} · {w.setCount} set{w.setCount === 1 ? '' : 's'}
-        </Link>
-      ))}
-      {runs.map((r) => {
+      {inDayOrder(workouts, runs).map(({ kind, item }) => {
+        if (kind === 'w') {
+          const w = item
+          return (
+            <Link key={`w-${w.id}`} to={`/sessions/${w.id}`} className="session-link" onClick={onLinkClick}>
+              {workoutLabel(w)} · {w.setCount} set{w.setCount === 1 ? '' : 's'}
+            </Link>
+          )
+        }
+        const r = item
         const activity = overrides[r.id] ?? r
         return (
           <ActivitySessionRow
