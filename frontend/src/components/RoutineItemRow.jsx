@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { advanceHold } from '../activeWorkout'
-import { playBeepNow } from '../audio'
+import { playBeepNow, unlockAudio } from '../audio'
 
 // A single routine item's hold timer, ticking independently of the page. Not
 // persisted across a reload/navigation — unlike the rest timer, there's no
@@ -29,7 +29,7 @@ export default function RoutineItemRow({ item }) {
   }, [holdTimer, now])
 
   function start() {
-    playBeepNow() // also unlocks audio, same as the workout hold timer
+    unlockAudio() // gesture unlock only; a beep here sounded on every Start
     setHoldTimer({
       endsAt: Date.now() + item.holdSeconds * 1000,
       phase: 'hold',

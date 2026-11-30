@@ -5394,14 +5394,24 @@ td {
   flex-shrink: 0;
 }
 
+/* Fixed width + tabular digits so the ticking seconds never change the column
+   width and reflow the cue text beside it. The skip-gap button shares the width
+   so the hold -> gap -> hold switch doesn't move the text either. */
 .routine-item-countdown {
+  box-sizing: border-box;
+  width: 6.75rem;
+  text-align: right;
+  white-space: nowrap;
   font-size: var(--text-sm);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--accent);
   flex-shrink: 0;
 }
 
 .routine-item-skip-gap {
+  white-space: normal;
+  text-align: center;
   min-height: 44px;
   padding: 0 var(--space-sm);
   background: transparent;
