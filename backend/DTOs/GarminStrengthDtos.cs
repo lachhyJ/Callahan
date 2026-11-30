@@ -21,7 +21,7 @@ public record SyncGarminStrengthRequest(
 
 // Result of a sync POST: which WorkoutSession it landed on, or that it's
 // sitting in the pending-review list because no single session matched.
-public record GarminStrengthSyncResultDto(bool Matched, int? WorkoutSessionId, int? PendingId);
+public record GarminStrengthSyncResultDto(bool Matched, int? WorkoutSessionId, int? PendingId, int HeartRateSampleCount = 0);
 
 public record GarminStrengthCandidateDto(int SessionId, string? Name, DateTime? StartedAt, DateTime? FinishedAt, string? CategorySummary);
 

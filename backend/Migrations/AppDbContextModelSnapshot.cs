@@ -1614,6 +1614,33 @@ namespace Callahan.Api.Migrations
                     b.ToTable("WorkoutSessions");
                 });
 
+            modelBuilder.Entity("Callahan.Api.Models.WorkoutSessionHeartRate", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SampleCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SamplesJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("StartEpochMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("WorkoutSessionId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkoutSessionId")
+                        .IsUnique();
+
+                    b.ToTable("WorkoutSessionHeartRates");
+                });
+
             modelBuilder.Entity("Callahan.Api.Models.WorkoutTemplate", b =>
                 {
                     b.Property<int>("Id")
@@ -2177,6 +2204,17 @@ namespace Callahan.Api.Migrations
                         .HasForeignKey("WorkoutTemplateId");
 
                     b.Navigation("WorkoutTemplate");
+                });
+
+            modelBuilder.Entity("Callahan.Api.Models.WorkoutSessionHeartRate", b =>
+                {
+                    b.HasOne("Callahan.Api.Models.WorkoutSession", "WorkoutSession")
+                        .WithOne()
+                        .HasForeignKey("Callahan.Api.Models.WorkoutSessionHeartRate", "WorkoutSessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("WorkoutSession");
                 });
 
             modelBuilder.Entity("Callahan.Api.Models.WorkoutTemplateExercise", b =>

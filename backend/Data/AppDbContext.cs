@@ -29,6 +29,7 @@ public class AppDbContext : DbContext
     public DbSet<BodyWeight> BodyWeights => Set<BodyWeight>();
     public DbSet<ActivityLap> ActivityLaps => Set<ActivityLap>();
     public DbSet<ActivityTrack> ActivityTracks => Set<ActivityTrack>();
+    public DbSet<WorkoutSessionHeartRate> WorkoutSessionHeartRates => Set<WorkoutSessionHeartRate>();
     public DbSet<Tournament> Tournaments => Set<Tournament>();
     public DbSet<Season> Seasons => Set<Season>();
     public DbSet<UsageEvent> UsageEvents => Set<UsageEvent>();
@@ -174,6 +175,15 @@ public class AppDbContext : DbContext
             .HasOne(a => a.Track)
             .WithOne(t => t.Activity)
             .HasForeignKey<ActivityTrack>(t => t.ActivityId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<WorkoutSessionHeartRate>()
+            .HasIndex(h => h.WorkoutSessionId)
+            .IsUnique();
+        modelBuilder.Entity<WorkoutSession>()
+            .HasOne<WorkoutSessionHeartRate>()
+            .WithOne(h => h.WorkoutSession)
+            .HasForeignKey<WorkoutSessionHeartRate>(h => h.WorkoutSessionId)
             .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<Tournament>()

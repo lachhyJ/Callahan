@@ -277,6 +277,13 @@ export function getWorkoutSession(id) {
   return apiFetch(`/api/workoutsessions/${id}`)
 }
 
+// The gym session's wrist heart-rate stream: { startEpochMs, t, hr }, or null
+// (204) when the session has none - never matched to Garmin, or synced before
+// the stream was stored.
+export function getWorkoutSessionHeartRate(id) {
+  return apiFetch(`/api/workoutsessions/${id}/heart-rate`)
+}
+
 export function createWorkoutSession(session) {
   return apiFetch('/api/workoutsessions', {
     method: 'POST',

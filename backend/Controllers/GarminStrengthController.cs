@@ -20,6 +20,13 @@ public class GarminStrengthController : ControllerBase
         _db = db;
     }
 
+    // Lets the sync skip the heavier get_activity_details call once a session
+    // already has its stream, the same once-per-new-activity economy as laps
+    // and tracks.
+    private Task<int> HeartRateCountAsync(int sessionId) =>
+        _db.WorkoutSessionHeartRates.Where(h => h.WorkoutSessionId == sessionId)
+            .Select(h => h.SampleCount).FirstOrDefaultAsync();
+
     // Called by scripts/garmin-sync/garmin_sync.py for each Garmin
     // strength-training activity in the sync window. Idempotent on
     // GarminActivityId same as /api/activities: a re-sync of an already
@@ -37,7 +44,7 @@ public class GarminStrengthController : ControllerBase
                 request.AerobicTrainingEffect, request.AnaerobicTrainingEffect, request.TrainingEffectLabel,
                 request.RawJson ?? existingSession.GarminRawJson);
             await _db.SaveChangesAsync();
-            return Ok(new GarminStrengthSyncResultDto(true, existingSession.Id, null));
+            return Ok(new GarminStrengthSyncResultDto(true, existingSession.Id, null, await HeartRateCountAsync(existingSession.Id)));
         }
 
         var existingPending = await _db.PendingGarminStrengthActivities
@@ -54,7 +61,7 @@ public class GarminStrengthController : ControllerBase
                 request.RawJson);
             if (existingPending is not null) _db.Remove(existingPending);
             await _db.SaveChangesAsync();
-            return Ok(new GarminStrengthSyncResultDto(true, session.Id, null));
+            return Ok(new GarminStrengthSyncResultDto(true, session.Id, null, await HeartRateCountAsync(session.Id)));
         }
 
         // Zero or multiple same-day unlinked sessions overlap the window -

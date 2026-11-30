@@ -227,6 +227,10 @@ def put_track(api_base, token, callahan_activity_id, track):
     return callahan_request("PUT", api_base, f"/api/activities/{callahan_activity_id}/track", token, track)
 
 
+def put_heart_rate(api_base, token, workout_session_id, stream):
+    return callahan_request("PUT", api_base, f"/api/workoutsessions/{workout_session_id}/heart-rate", token, stream)
+
+
 def to_int(value):
     # Garmin returns calories/heart-rate as floats (e.g. 266.0); Callahan's
     # DTO binds them as int? and rejects a JSON float with strict errors.
@@ -370,6 +374,33 @@ def fetch_track(client, garmin_activity_id):
         "medianSpacingSec": _stream_sample_spacing(details),
         "samples": {"t": t, "lat": lat, "lon": lon, "spd": spd},
     }
+
+
+def fetch_hr_stream(client, garmin_activity_id):
+    """Pull the per-sample heart-rate stream for a strength activity and project
+    it to Callahan's compact storage shape: {startEpochMs, t, hr} - t is integer
+    seconds from startEpochMs. Only seconds that carry a reading are kept:
+    the strength stream is irregular, about one sample every 2 s and up to
+    17 s apart (checked 2026-12-01 against two real sessions), so t is not a
+    regular grid. Returns None if there's no usable stream."""
+    details = client.get_activity_details(str(garmin_activity_id), maxchart=10000, maxpoly=10000)
+    descriptors = details.get("metricDescriptors") or []
+    rows = details.get("activityDetailMetrics") or []
+    idx = {d.get("key"): d.get("metricsIndex") for d in descriptors if d.get("key") is not None}
+    if "directTimestamp" not in idx or "directHeartRate" not in idx:
+        return None
+    ts_i, hr_i = idx["directTimestamp"], idx["directHeartRate"]
+    t_raw, hr = [], []
+    for r in rows:
+        m = r.get("metrics")
+        if not m or m[ts_i] is None or m[hr_i] is None:
+            continue
+        t_raw.append(m[ts_i])
+        hr.append(int(round(m[hr_i])))
+    if len(hr) < 10:
+        return None
+    t0 = int(round(t_raw[0]))
+    return {"startEpochMs": t0, "t": [round((x - t0) / 1000) for x in t_raw], "hr": hr}
 
 
 def fetch_activities_between(client, start, end):
@@ -856,6 +887,7 @@ def cmd_sync(client, days, dry_run, api_base, sync_laps=True, force_laps=False,
     synced, skipped = 0, 0
     laps_stopped = False
     tracks_stopped = False
+    hr_stopped = False
 
     for a in activities:
         type_key = a.get("activityType", {}).get("typeKey")
@@ -878,6 +910,24 @@ def cmd_sync(client, days, dry_run, api_base, sync_laps=True, force_laps=False,
                 else:
                     log(f"Strength activity {strength_payload['garminActivityId']} needs manual review "
                         f"(pending id {result.get('pendingId')}) — no single WorkoutSession matched.")
+                # The heart-rate stream for the matched session: once per
+                # session (heartRateSampleCount > 0 means it's already stored),
+                # so a nightly run costs one extra Garmin request per *new*
+                # gym session, and a wider --days run backfills older ones.
+                if (sync_tracks and not hr_stopped and result.get("matched")
+                        and result.get("heartRateSampleCount", 0) == 0):
+                    try:
+                        stream = fetch_hr_stream(client, a.get("activityId"))
+                        if stream:
+                            _, token = put_heart_rate(api_base, token, result["workoutSessionId"], stream)
+                            log(f"  Synced heart rate ({len(stream['hr'])} samples) for "
+                                f"WorkoutSession {result['workoutSessionId']}")
+                    except GarminConnectTooManyRequestsError as e:
+                        log(f"  Garmin rate-limited heart-rate fetch at activity "
+                            f"{strength_payload['garminActivityId']}: {e}. Skipping the rest of this run.")
+                        hr_stopped = True
+                    except requests.HTTPError as e:
+                        log(f"  Failed to sync heart rate for activity {strength_payload['garminActivityId']}: {e}")
                 synced += 1
             except requests.HTTPError as e:
                 log(f"Failed to sync strength activity {strength_payload['garminActivityId']}: {e}")

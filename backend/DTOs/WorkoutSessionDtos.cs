@@ -30,3 +30,7 @@ public record CreateWorkoutSessionRequest(
     List<CreateExerciseSetRequest> Sets,
     List<CreateExerciseNoteRequest>? ExerciseNotes);
 
+
+// The heart-rate stream for one gym session. T is seconds from StartEpochMs;
+// only seconds with a reading are present, so gaps are real.
+public record HeartRateStreamDto(long StartEpochMs, List<int> T, List<int> Hr);

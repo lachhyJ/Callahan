@@ -4,6 +4,7 @@ using Callahan.Api.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace Callahan.Api.Controllers;
 
@@ -197,6 +198,50 @@ public class WorkoutSessionsController : ControllerBase
 
         return await GetById(session.Id);
     }
+
+    // HeartRateSamples.SamplesJson is written and read only through these two
+    // endpoints, so the stored shape stays {"t":[...],"hr":[...]}.
+    private static readonly JsonSerializerOptions HeartRateJson = new(JsonSerializerDefaults.Web);
+
+    // Called by garmin_sync.py once a strength activity has matched this
+    // session. Deletes-and-reinserts the single row, so a re-sync is idempotent.
+    [HttpPut("{id}/heart-rate")]
+    public async Task<IActionResult> ReplaceHeartRate(int id, HeartRateStreamDto request)
+    {
+        if (request.T.Count != request.Hr.Count || request.T.Count == 0)
+            return BadRequest(new { error = "t and hr must be the same non-zero length." });
+
+        if (!await _db.WorkoutSessions.AnyAsync(s => s.Id == id)) return NotFound();
+
+        var existing = await _db.WorkoutSessionHeartRates.FirstOrDefaultAsync(h => h.WorkoutSessionId == id);
+        if (existing is not null) _db.WorkoutSessionHeartRates.Remove(existing);
+
+        _db.WorkoutSessionHeartRates.Add(new WorkoutSessionHeartRate
+        {
+            WorkoutSessionId = id,
+            StartEpochMs = request.StartEpochMs,
+            SampleCount = request.T.Count,
+            SamplesJson = JsonSerializer.Serialize(new { t = request.T, hr = request.Hr }, HeartRateJson),
+        });
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    // 204 when the session has no stream (never matched to Garmin, or synced
+    // before this existed) so the page can just not draw a chart.
+    [HttpGet("{id}/heart-rate")]
+    public async Task<ActionResult<HeartRateStreamDto>> GetHeartRate(int id)
+    {
+        var row = await _db.WorkoutSessionHeartRates.AsNoTracking()
+            .FirstOrDefaultAsync(h => h.WorkoutSessionId == id);
+        if (row is null) return NoContent();
+
+        var samples = JsonSerializer.Deserialize<HeartRateSamples>(row.SamplesJson, HeartRateJson);
+        if (samples is null || samples.T.Count != samples.Hr.Count) return NoContent();
+        return Ok(new HeartRateStreamDto(row.StartEpochMs, samples.T, samples.Hr));
+    }
+
+    private sealed record HeartRateSamples(List<int> T, List<int> Hr);
 
     [HttpPut("{id}/name")]
     public async Task<IActionResult> UpdateName(int id, UpdateWorkoutSessionNameRequest request)

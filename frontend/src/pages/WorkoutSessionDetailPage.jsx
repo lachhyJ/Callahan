@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { deleteWorkoutSession, getWorkoutSession, restoreWorkoutSession, updateWorkoutSessionName } from '../api/client'
+import { deleteWorkoutSession, getWorkoutSession, getWorkoutSessionHeartRate, restoreWorkoutSession, updateWorkoutSessionName } from '../api/client'
+import SessionHeartRateChart from '../components/SessionHeartRateChart'
 import { workoutLabel } from '../utils/workoutLabel'
 import { formatDateLong, formatTimeOfDay } from '../dateUtils'
 import { SET_TYPE_LABELS, formatLoggedSet, formatSessionDuration } from '../utils/format'
@@ -50,13 +51,18 @@ export default function WorkoutSessionDetailPage() {
   const [error, setError] = useState(null)
   const [deleted, setDeleted] = useState(false)
   const [restoring, setRestoring] = useState(false)
+  const [heartRate, setHeartRate] = useState(null)
 
   useEffect(() => {
     setSession(null)
     setError(null)
     setDeleted(false)
     setRestoring(false)
+    setHeartRate(null)
     getWorkoutSession(sessionId).then(setSession).catch((err) => setError(err.message))
+    // Independent of the session itself and purely additive, so a failure just
+    // means no chart - never an error state for the page.
+    getWorkoutSessionHeartRate(sessionId).then(setHeartRate).catch(() => {})
   }, [sessionId])
 
   useEffect(() => {
@@ -136,6 +142,10 @@ export default function WorkoutSessionDetailPage() {
       {session.notes && <p className="notes">{session.notes}</p>}
       {session.garmin && garminSummary(session.garmin) && (
         <p className="session-garmin-stats">{garminSummary(session.garmin)}</p>
+      )}
+
+      {heartRate && heartRate.t.length > 1 && (
+        <SessionHeartRateChart stream={heartRate} sets={session.sets} />
       )}
 
       {exercises.length === 0 && (
