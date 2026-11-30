@@ -88,17 +88,29 @@ public class AppDbContext : DbContext
         // property" reasoning as the decimal conversion above - a DateTime
         // column added later inherits this instead of quietly reintroducing
         // the same silent trap.
+        //
+        // The exception is a wall-clock field, named "...Local" (Garmin's
+        // startTimeLocal): it has no zone, so it reads back Unspecified and
+        // serializes without a "Z". Tagging it UTC made the browser add the
+        // device's offset again, showing a 10:21 am session as 9:21 pm.
         var utcKind = new ValueConverter<DateTime, DateTime>(
             v => v,
             v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
         var utcKindNullable = new ValueConverter<DateTime?, DateTime?>(
             v => v,
             v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+        var wallClock = new ValueConverter<DateTime, DateTime>(
+            v => v,
+            v => DateTime.SpecifyKind(v, DateTimeKind.Unspecified));
+        var wallClockNullable = new ValueConverter<DateTime?, DateTime?>(
+            v => v,
+            v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Unspecified) : v);
         foreach (var property in modelBuilder.Model.GetEntityTypes()
                      .SelectMany(t => t.GetProperties()))
         {
-            if (property.ClrType == typeof(DateTime)) property.SetValueConverter(utcKind);
-            else if (property.ClrType == typeof(DateTime?)) property.SetValueConverter(utcKindNullable);
+            var local = property.Name.EndsWith("Local", StringComparison.Ordinal);
+            if (property.ClrType == typeof(DateTime)) property.SetValueConverter(local ? wallClock : utcKind);
+            else if (property.ClrType == typeof(DateTime?)) property.SetValueConverter(local ? wallClockNullable : utcKindNullable);
         }
 
         // Soft delete: everywhere in the app queries through these DbSets (or

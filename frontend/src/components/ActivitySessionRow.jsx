@@ -122,18 +122,20 @@ export default function ActivitySessionRow({ activity, sessionTypes, openPickerI
   }
 
   const isClub = isListedClubSession(activity)
+  // Inside the label, not its own flex item, so a long label wraps as one
+  // line of text instead of dropping below the time.
+  const timePrefix = activity.startTimeLocal ? `${formatTimeOfDay(activity.startTimeLocal)} · ` : ''
 
   return (
     <span className="activity-classify">
       <span className="activity-classify-row">
-        {activity.startTimeLocal && <span>{formatTimeOfDay(activity.startTimeLocal)} · </span>}
         {activity.type === 'Ultimate' ? (
           <Link to={isClub ? `/club-sessions/${activity.id}` : `/activities/${activity.id}`} className="activity-classify-link">
-            {activityLabel(activity)}
+            {timePrefix}{activityLabel(activity)}
             {teaser && <span className="activity-classify-teaser"> · {teaser}</span>}
           </Link>
         ) : (
-          <span>{activityLabel(activity)}</span>
+          <span>{timePrefix}{activityLabel(activity)}</span>
         )}
         {extraNames.length > 0 && (
           <span className="activity-classify-extra"> · {extraNames.join(', ')}</span>

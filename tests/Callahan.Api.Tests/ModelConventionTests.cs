@@ -69,4 +69,19 @@ public class ModelConventionTests : IDisposable
         Assert.Equal(DateTimeKind.Utc, read.StartedAt!.Value.Kind);
         Assert.Equal(started, read.StartedAt);
     }
+
+    // A wall-clock field must not gain a "Z" on the wire, or the browser adds
+    // the device offset a second time.
+    [Fact]
+    public async Task AWallClockFieldReadsBackWithoutAZone()
+    {
+        var local = new DateTime(2026, 11, 29, 10, 21, 0, DateTimeKind.Unspecified);
+        _db.Activities.Add(new Activity { Date = new DateOnly(2026, 11, 29), Type = ActivityType.Ultimate, StartTimeLocal = local });
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        var read = await _db.Activities.SingleAsync();
+        Assert.Equal(DateTimeKind.Unspecified, read.StartTimeLocal!.Value.Kind);
+        Assert.Equal("\"2026-11-29T10:21:00\"", System.Text.Json.JsonSerializer.Serialize(read.StartTimeLocal));
+    }
 }
