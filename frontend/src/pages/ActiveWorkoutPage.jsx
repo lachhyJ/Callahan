@@ -3,11 +3,11 @@ import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import DOMPurify from 'dompurify'
 import { createExercise, createWorkoutSession, getExerciseHistory, getFinishers, getPickableExercises, getProgramWarmup, getTaperRecommendation, startWorkoutTemplate, updateCue, updateRestSeconds, updateSupersetRestSeconds, updateTemplateLayout } from '../api/client'
-import { advanceHold, clearActiveWorkout, earliestStartedAt, isSupersetGroupConfigOwner, isSupersetGroupRestActive, isSupersetRestOwner, isTimeSet, loadActiveWorkout, nextIncompleteInGroup, restDescriptorAfterSet, restoreStartedAt, saveActiveWorkout, supersetGroupBounds, supersetGroupLabel, showsBreather, suppressesRest, unusedPreviousSet, noteTapHandledByPointer, consumeClickAfterPointerTap, canMoveSetRow, moveSetRow, insertIndexForPrevious, rememberRemovedWarmup, takeRemovedWarmup, warmupInsertIndex } from '../activeWorkout'
+import { advanceHold, holdBeepTimes, clearActiveWorkout, earliestStartedAt, isSupersetGroupConfigOwner, isSupersetGroupRestActive, isSupersetRestOwner, isTimeSet, loadActiveWorkout, nextIncompleteInGroup, restDescriptorAfterSet, restoreStartedAt, saveActiveWorkout, supersetGroupBounds, supersetGroupLabel, showsBreather, suppressesRest, unusedPreviousSet, noteTapHandledByPointer, consumeClickAfterPointerTap, canMoveSetRow, moveSetRow, insertIndexForPrevious, rememberRemovedWarmup, takeRemovedWarmup, warmupInsertIndex } from '../activeWorkout'
 import { shouldOfferCreate } from '../utils/exerciseCreate'
 import { useRestTimer } from '../useRestTimer'
 import { endWorkoutActivity } from '../restActivity'
-import { isNativeAudio, playBeepNow, restAudioDiagnostics, unlockAudio } from '../audio'
+import { cancelHoldBeeps, isNativeAudio, logDiary, playBeepNow, restAudioDiagnostics, scheduleHoldBeeps, unlockAudio } from '../audio'
 import { pressHeld, tapSetComplete } from '../haptics'
 import PushPrompt from '../components/PushPrompt'
 import { BellIcon, CheckIcon, PlateIcon, ReorderIcon } from '../icons'
@@ -356,6 +356,12 @@ export default function ActiveWorkoutPage() {
   // 1s `now` tick already running drives the display, and a dedicated effect
   // below re-prompts for side two / records the set when it hits zero.
   const [holdTimer, setHoldTimer] = useState(null)
+  // True once native has taken the running hold's beeps (scheduleHoldBeeps), so
+  // the tick below must not sound them a second time. Stays false on the web and
+  // on a native build without the method, where the tick beeps as it always did.
+  const nativeHoldBeepsRef = useRef(false)
+  // A hold left running when the page unmounts would keep beeping from native.
+  useEffect(() => () => { if (nativeHoldBeepsRef.current) cancelHoldBeeps() }, [])
   // The pending destructive action, or null: { kind, exIdx?, setIdx? }.
   //
   // Every confirmation on this screen used to be a window.confirm, which the OS
@@ -790,7 +796,10 @@ export default function ActiveWorkoutPage() {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         const row = document.getElementById(`set-${exIdx}-${setIdx}`)
-        if (!row) return
+        if (!row) {
+          logDiary(`scroll: row set-${exIdx}-${setIdx} not found`)
+          return
+        }
         const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
         const behavior = reduceMotion ? 'auto' : 'smooth'
         if (topOffset == null) {
@@ -847,6 +856,10 @@ export default function ActiveWorkoutPage() {
     const [groupStart, groupEnd] = supersetGroupBounds(updatedExercises, exIdx)
     if (groupEnd > groupStart) {
       if (!scrollToNextInSuperset(updatedExercises, groupStart, groupEnd, exIdx)) {
+        // Lands on the first unticked set anywhere, i.e. usually the top of the
+        // session. Logged because a hold-ended superset once jumped there with
+        // sets still owed inside the group (reported 2026-12-01, not reproduced).
+        logDiary(`scroll: no next set in superset ${groupStart}-${groupEnd} after ex ${exIdx}/set ${setIdx}, falling back to first incomplete set in session`)
         scrollToNextIncompleteSet(updatedExercises)
       }
     }
@@ -991,7 +1004,7 @@ export default function ActiveWorkoutPage() {
     // to track every possible route back into an active workout.
     unlockAudio()
     // Ticking (or un-ticking) a hold set by hand stops any countdown on it.
-    if (holdTimer && holdTimer.exIdx === exIdx && holdTimer.setIdx === setIdx) setHoldTimer(null)
+    if (holdTimer && holdTimer.exIdx === exIdx && holdTimer.setIdx === setIdx) stopHold()
     const nowCompleting = !set.completed
     if (nowCompleting) completedAtRef.current[tickKey] = Date.now()
     // A heavier set than anything logged last time invalidates the readiness
@@ -1026,15 +1039,34 @@ export default function ActiveWorkoutPage() {
     const seconds = Number(ex.sets[setIdx].durationSeconds) || Number(ex.targetDurationSeconds) || 0
     if (!(seconds > 0)) return
     unlockAudio()
+    const startedAt = Date.now()
+    const delaySeconds = Math.max(0, Math.round(Number(ex.perSideDelaySeconds) || 0))
     setHoldTimer({
       exIdx,
       setIdx,
-      endsAt: Date.now() + seconds * 1000,
+      endsAt: startedAt + seconds * 1000,
       phase: 'hold',
       side: 1,
       targetSeconds: seconds,
-      delaySeconds: Math.max(0, Math.round(Number(ex.perSideDelaySeconds) || 0)),
+      delaySeconds,
     })
+    // Hand native every beep up front: the countdown below runs in the webview,
+    // which iOS suspends the moment the phone locks, so on its own a locked hold
+    // stayed silent until you reopened the app.
+    nativeHoldBeepsRef.current = false
+    scheduleHoldBeeps(holdBeepTimes(startedAt, seconds, { isPerSide: !!ex.isPerSide, delaySeconds }))
+      .then((took) => { nativeHoldBeepsRef.current = took })
+  }
+
+  // Stopping a hold early (Stop, or ticking the set by hand): drop the beeps
+  // native still has queued. A hold that runs out goes through finishHold, which
+  // leaves its last beep alone.
+  function stopHold() {
+    setHoldTimer(null)
+    if (nativeHoldBeepsRef.current) {
+      nativeHoldBeepsRef.current = false
+      cancelHoldBeeps()
+    }
   }
 
   // Record the hold and mark the set done, then start the rest — same path a
@@ -1066,7 +1098,7 @@ export default function ActiveWorkoutPage() {
     if (!holdTimer) return
     const step = advanceHold(holdTimer, exercises[holdTimer.exIdx], now.getTime())
     if (!step) return
-    if (step.beep) playBeepNow()
+    if (step.beep && !nativeHoldBeepsRef.current) playBeepNow()
     if (step.type === 'advance') {
       setHoldTimer((h) => (h ? { ...h, ...step.holdTimer } : h))
     } else {
@@ -1929,7 +1961,7 @@ export default function ActiveWorkoutPage() {
                                     {ex.isPerSide && <span className="hold-side">side {holdTimer.side}</span>}
                                   </>
                                 )}
-                                <button type="button" className="hold-stop" onClick={() => setHoldTimer(null)}>
+                                <button type="button" className="hold-stop" onClick={stopHold}>
                                   Stop
                                 </button>
                               </>

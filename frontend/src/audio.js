@@ -60,6 +60,28 @@ export function scheduleBeep(endAt, { title, body } = {}) {
   RestAudio.schedule({ endAt, title, body }).catch(() => {})
 }
 
+// Arm every beep of a timed hold (absolute ms timestamps) on the native audio
+// clock, so they sound with the phone locked — the webview that drives the hold
+// countdown is suspended by then. Resolves true only when native took them; on
+// the web, or a native build that predates this method, it resolves false and
+// the caller keeps beeping from its own tick.
+export async function scheduleHoldBeeps(beeps) {
+  if (!isNative) return false
+  try {
+    const res = await RestAudio.scheduleHold({ beeps })
+    return res?.scheduled === true
+  } catch {
+    return false
+  }
+}
+
+// A hold stopped early (Stop pressed, or the set ticked by hand): drop the
+// beeps that have not sounded yet. Never call this for a hold that finished.
+export function cancelHoldBeeps() {
+  if (!isNative) return
+  RestAudio.cancelHold().catch(() => {})
+}
+
 // Temporary instrumentation for the rest-timer ducking (added 2026-09-05).
 // Returns the native side's event diary so a backgrounded rest can be read back
 // after the fact — see RestAudioPlugin's Diary section for why. Remove with it.

@@ -16,6 +16,7 @@ import {
   isSupersetRestOwner,
   isSupersetGroupConfigOwner,
   advanceHold,
+  holdBeepTimes,
   applyNativeCompletions,
   refreshedRestSlot,
   watchSlotStale,
@@ -586,6 +587,42 @@ describe('advanceHold', () => {
   it('a non-per-side hold just finishes when it hits zero', () => {
     const step = advanceHold({ ...side1, delaySeconds: 0 }, single, T0)
     expect(step).toEqual({ type: 'finish', beep: true, seconds: 30 })
+  })
+
+  it('chains the next phase from when this one was due, not from a late wake-up', () => {
+    // Phone locked through the end of side 1; the webview resumes 12s late.
+    const step = advanceHold(side1, perSide, T0 + 12_000)
+    expect(step.holdTimer).toMatchObject({ phase: 'gap', endsAt: T0 + 8000 })
+  })
+})
+
+describe('holdBeepTimes', () => {
+  const T0 = 5_000_000
+  it('a single hold beeps once, at the end', () => {
+    expect(holdBeepTimes(T0, 30)).toEqual([T0 + 30_000])
+  })
+
+  it('per-side with a gap: end of side 1, end of gap, end of side 2', () => {
+    expect(holdBeepTimes(T0, 30, { isPerSide: true, delaySeconds: 8 }))
+      .toEqual([T0 + 30_000, T0 + 38_000, T0 + 68_000])
+  })
+
+  it('per-side with no gap: the one beep ends side 1 and starts side 2', () => {
+    expect(holdBeepTimes(T0, 30, { isPerSide: true, delaySeconds: 0 }))
+      .toEqual([T0 + 30_000, T0 + 60_000])
+  })
+
+  it('agrees with advanceHold phase for phase', () => {
+    const ex = { isPerSide: true }
+    let h = { phase: 'hold', side: 1, targetSeconds: 30, delaySeconds: 8, endsAt: T0 + 30_000 }
+    const beeps = []
+    for (let i = 0; i < 4; i++) {
+      const step = advanceHold(h, ex, h.endsAt)
+      beeps.push(h.endsAt)
+      if (step.type === 'finish') break
+      h = { ...h, ...step.holdTimer }
+    }
+    expect(beeps).toEqual(holdBeepTimes(T0, 30, { isPerSide: true, delaySeconds: 8 }))
   })
 })
 

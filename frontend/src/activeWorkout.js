@@ -478,22 +478,46 @@ export function advanceHold(holdTimer, ex, nowMs) {
   if (!holdTimer) return null
   if (Math.round((holdTimer.endsAt - nowMs) / 1000) > 0) return null
 
+  // The next phase is chained from when this one was *due* to end, not from
+  // `nowMs`. A locked phone suspends the webview, so this runs late on resume;
+  // anchoring on `nowMs` shifted every later beep by however late that was and
+  // put JS's timeline out of step with the native beeps armed up front
+  // (holdBeepTimes). Chained, a late catch-up simply advances through each
+  // phase that has already elapsed.
+  const due = holdTimer.endsAt
+
   if (holdTimer.phase === 'gap') {
     return {
       type: 'advance',
       beep: true,
-      holdTimer: { ...holdTimer, phase: 'hold', side: 2, endsAt: nowMs + holdTimer.targetSeconds * 1000 },
+      holdTimer: { ...holdTimer, phase: 'hold', side: 2, endsAt: due + holdTimer.targetSeconds * 1000 },
     }
   }
 
   if (ex?.isPerSide && holdTimer.side === 1) {
     const patch = holdTimer.delaySeconds > 0
-      ? { phase: 'gap', endsAt: nowMs + holdTimer.delaySeconds * 1000 }
-      : { side: 2, endsAt: nowMs + holdTimer.targetSeconds * 1000 }
+      ? { phase: 'gap', endsAt: due + holdTimer.delaySeconds * 1000 }
+      : { side: 2, endsAt: due + holdTimer.targetSeconds * 1000 }
     return { type: 'advance', beep: true, holdTimer: { ...holdTimer, ...patch } }
   }
 
   return { type: 'finish', beep: true, seconds: holdTimer.targetSeconds }
+}
+
+// Every beep a hold will sound, as absolute ms timestamps, known the moment it
+// starts: the end of side 1, the end of the gap (per-side with a delay), and the
+// end of the final side. Handed to native up front so the tones sound with the
+// phone locked, when the webview that drives advanceHold is suspended. Must
+// match advanceHold's phases exactly, or the two would beep over each other.
+export function holdBeepTimes(startMs, seconds, { isPerSide = false, delaySeconds = 0 } = {}) {
+  const t = seconds * 1000
+  const first = startMs + t
+  if (!isPerSide) return [first]
+  if (delaySeconds > 0) {
+    const gapEnd = first + delaySeconds * 1000
+    return [first, gapEnd, gapEnd + t]
+  }
+  return [first, first + t]
 }
 
 // [startIdx, endIdx] (inclusive) of the maximal superset run containing exIdx —

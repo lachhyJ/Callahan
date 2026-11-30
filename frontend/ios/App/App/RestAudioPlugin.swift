@@ -69,6 +69,8 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "schedule", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "cancel", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "beepNow", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "scheduleHold", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cancelHold", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "diagnostics", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "logDiary", returnType: CAPPluginReturnPromise)
     ]
@@ -191,6 +193,21 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     /// scheduled to sound at. The duck monitor polls against this, not against
     /// a wall-clock delay — see `scheduleDuck` for why.
     private var armedAudioEnd: TimeInterval?
+    /// Beeps of a running timed hold still to be armed, soonest first. The hold
+    /// countdown lives in the webview, which iOS suspends when the phone locks, so
+    /// JS hands every beep over up front (`scheduleHold`) and the finish delegate
+    /// arms the next one itself — it keeps running because the keep-alive does.
+    private var holdQueue: [Date] = []
+    /// The current `player` is a hold beep (armed or sounding), not a rest's.
+    private var holdOwnsPlayer = false
+    /// The current `player` is an immediate `beepNow` tone.
+    private var immediateInFlight = false
+    /// A rest that was armed while a hold or immediate beep was still pending or
+    /// sounding. Arming it then stopped the pending tone or reconfigured the
+    /// session under the sounding one — the "beep cut off at the end of a hold"
+    /// report (2026-12-01). It is armed as soon as that beep finishes; `endAt` is
+    /// absolute, so waiting ~1s costs the rest nothing.
+    private var deferredRestEnd: Date?
     /// Kept so a re-arm can reissue the local notification unchanged.
     private var armedTitle = "Rest over"
     private var armedBody = "Next set."
@@ -667,7 +684,14 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     /// survives the app being backgrounded — a suspended process's timers do not
     /// fire, but an armed audio player keeps the app alive and sounds on time.
     @discardableResult
-    private func arm(for endAt: Date) -> Bool {
+    private func arm(for endAt: Date, hold: Bool = false) -> Bool {
+        if !hold, player != nil, holdOwnsPlayer || immediateInFlight {
+            deferredRestEnd = endAt
+            record(String(format: "deferred rest arm (+%.1fs) until the %@ beep finishes",
+                          endAt.timeIntervalSinceNow, holdOwnsPlayer ? "hold" : "immediate"))
+            return true
+        }
+        if !hold { deferredRestEnd = nil }
 
         let overdue = -endAt.timeIntervalSinceNow
         guard endAt.timeIntervalSinceNow > 0.25 else {
@@ -733,6 +757,8 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         }
 
         player = p
+        holdOwnsPlayer = hold
+        immediateInFlight = false
         armedEndAt = endAt
         armedAudioEnd = baseline + seconds
         let ok = p.play(atTime: baseline + seconds)
@@ -757,7 +783,13 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             previous?.stop()
         }
         scheduleDuck()
-        scheduleLocalNotification(inSeconds: seconds, title: armedTitle, body: armedBody)
+        if hold {
+            // The notification is the rest's "Rest over" banner; a hold beep has no
+            // banner, and a stale one for a rest this replaced must not fire.
+            cancelLocalNotification()
+        } else {
+            scheduleLocalNotification(inSeconds: seconds, title: armedTitle, body: armedBody)
+        }
         return ok
     }
 
@@ -798,6 +830,15 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Letting a beep you no longer strictly need finish is a third of a second;
     /// a truncated one sounds broken.
     private func standDown(reason: String) {
+        // A rest being torn down must not take a running hold's beeps with it: the
+        // webview resuming after a locked hold cancels its own long-expired rest
+        // on the way in, which would otherwise stop the hold's pending tone and
+        // leave the rest of the hold silent. Only `cancelHold` clears a hold.
+        if (holdOwnsPlayer || !holdQueue.isEmpty), !reason.hasPrefix("cancelHold") {
+            record("standDown ignored — a hold's beeps are running (caller=\(reason))")
+            deferredRestEnd = nil
+            return
+        }
         record("standDown (beepSounding=\(beepIsSounding), caller=\(reason))")
         cancelLocalNotification()
         armedEndAt = nil
@@ -833,6 +874,43 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         call.resolve()
     }
 
+    /// Arms every beep of a timed hold. `beeps` are absolute ms timestamps, in any
+    /// order — they are sorted here. See `holdQueue` for why native owns them
+    /// rather than the countdown effect.
+    @objc func scheduleHold(_ call: CAPPluginCall) {
+        let times = (call.getArray("beeps") ?? [])
+            .compactMap { ($0 as? NSNumber)?.doubleValue }
+            .map { Date(timeIntervalSince1970: $0 / 1000) }
+            .filter { $0.timeIntervalSinceNow > -Self.staleScheduleSeconds }
+            .sorted()
+        record("scheduleHold (\(times.count) beeps)")
+        holdQueue = times
+        deferredRestEnd = nil
+        armNextHoldBeep()
+        call.resolve(["scheduled": !times.isEmpty])
+    }
+
+    private func armNextHoldBeep() {
+        guard !holdQueue.isEmpty else { return }
+        let next = holdQueue.removeFirst()
+        arm(for: next, hold: true)
+    }
+
+    /// A hold stopped early. Drops the beeps not yet sounding; never cuts one that
+    /// is. A rest armed meanwhile (the hold's set ticked by hand) is let through.
+    @objc func cancelHold(_ call: CAPPluginCall) {
+        record("cancelHold (queued=\(holdQueue.count), ownsPlayer=\(holdOwnsPlayer))")
+        holdQueue.removeAll()
+        if holdOwnsPlayer {
+            holdOwnsPlayer = false
+            let deferred = deferredRestEnd
+            deferredRestEnd = nil
+            standDown(reason: "cancelHold")
+            if let deferred { arm(for: deferred) }
+        }
+        call.resolve()
+    }
+
     @objc func beepNow(_ call: CAPPluginCall) {
         playImmediately(caller: "beepNow (JS)")
         call.resolve()
@@ -849,6 +927,8 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         // not mistake this for an armed one arriving early.
         armedEndAt = nil
         armedAudioEnd = nil
+        holdOwnsPlayer = false
+        immediateInFlight = true
         activate(ducking: true)
         guard let p = loadPlayer() else { return }
         p.volume = Self.beepVolume
@@ -888,12 +968,30 @@ extension RestAudioPlugin: AVAudioPlayerDelegate {
            Date() < target.addingTimeInterval(-Self.earlyToleranceSeconds) {
             // Let the music back up for the gap, then re-arm on the remainder.
             stopDucking()
-            arm(for: target)
+            arm(for: target, hold: holdOwnsPlayer)
             return
         }
         armedEndAt = nil
         armedAudioEnd = nil
         self.player = nil
+        immediateInFlight = false
+        let wasHold = holdOwnsPlayer
+        holdOwnsPlayer = false
+        // More of a hold to sound: keep the session and the keep-alive up and arm
+        // the next beep now, in this callback — the webview that would normally
+        // drive it may be suspended behind a locked screen.
+        if wasHold, !holdQueue.isEmpty {
+            stopDucking()
+            armNextHoldBeep()
+            return
+        }
+        // A rest was armed while this beep was still sounding; arm it now.
+        if let deferred = deferredRestEnd {
+            deferredRestEnd = nil
+            stopDucking()
+            arm(for: deferred)
+            return
+        }
         // Drop ducking immediately so music comes back, then stand the session
         // down — the rest is over, so nothing needs the audio clock any more, and
         // nothing needs the app kept alive either. This also completes the

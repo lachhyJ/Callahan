@@ -96,6 +96,10 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
     /// already describe the set this rest was for, which is the same set the
     /// card should now be prompting, so nothing else needs to change.
     private func retireCountdown(reason: String) async {
+        // Behind any sync already in flight. Unordered, a JS sync that started
+        // first could land its (older) content after this retirement and put the
+        // countdown back.
+        await lastSync?.value
         await RestTimerStore.shared.clear()
         guard let activity = self.currentActivity as? Activity<RestActivityAttributes> else {
             diary("retireCountdown(\(reason)): no currentActivity, nothing to update")
@@ -206,8 +210,18 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         // endAt is optional now: the activity belongs to the workout, so it
         // stays up between sets with the countdown zeroed rather than being torn
         // down and rebuilt every time you finish resting.
-        let endAt = call.getDouble("endAt").map { Date(timeIntervalSince1970: $0 / 1000) }
-        let totalSeconds = call.getInt("totalSeconds") ?? 0
+        // A rest that has already ended is no rest. A webview resuming from a
+        // locked phone still holds the expired timer for a moment and syncs it
+        // before clearing it; pushed as-is, the card came back from the beep's
+        // "next set" readout to a "0:00" countdown with -15s/+15s/Skip and sat
+        // there (reported 2026-12-01). Treat it as no rest, which is what the
+        // beep finishing already told the card.
+        let requestedEndAt = call.getDouble("endAt").map { Date(timeIntervalSince1970: $0 / 1000) }
+        let endAt = requestedEndAt.flatMap { $0 > Date() ? $0 : nil }
+        if let requestedEndAt, endAt == nil {
+            diary(String(format: "sync: endAt already %.1fs past, treating as no rest", -requestedEndAt.timeIntervalSinceNow))
+        }
+        let totalSeconds = endAt == nil ? 0 : (call.getInt("totalSeconds") ?? 0)
 
         let sessionStartedAtMs = call.getDouble("sessionStartedAt") ?? Date().timeIntervalSince1970 * 1000
         let attributes = RestActivityAttributes(
