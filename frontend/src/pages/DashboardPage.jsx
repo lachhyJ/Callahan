@@ -4,7 +4,7 @@ import { getActivities, getLatestWellness, getNextMilestone, getRoutines, getMon
 import { peekCache, staleWhileRevalidate } from '../swrCache'
 import { wellnessRange } from '../wellnessMetrics'
 import { STATUS_BAND_DAYS, STATUS_LOOKBACK_DAYS, WELLNESS_ROWS_CACHE_KEY } from '../trainingStatus'
-import { isoDate, startOfWeek } from '../dateUtils'
+import { isoDate, startOfWeek, trainingDayIso } from '../dateUtils'
 import WellnessCard from '../components/WellnessCard'
 import DayDetailSheet from '../components/DayDetailSheet'
 import SyncGarminButton from '../components/SyncGarminButton'
@@ -59,6 +59,11 @@ function buildMonthGrid(year, month) {
 // Rolling window: `weekCount` Monday-first weeks ending with the week that
 // contains `anchorDate`. Every cell is a real date (no leading/trailing blanks),
 // so the grid height is fixed regardless of where month boundaries fall.
+// Local midnight of the current training day, as a Date.
+function trainingDayDate() {
+  return new Date(`${trainingDayIso()}T00:00:00`)
+}
+
 function buildRollingWeeks(anchorDate, weekCount = 6) {
   const endWeekStart = startOfWeek(anchorDate)
   const weeks = []
@@ -105,8 +110,8 @@ export default function DashboardPage() {
   const [activities, setActivities] = useState(null)
   const [error, setError] = useState(null)
   const [cursor, setCursor] = useState(() => {
-    const now = new Date()
-    return { year: now.getFullYear(), month: now.getMonth() }
+    const day = trainingDayDate()
+    return { year: day.getFullYear(), month: day.getMonth() }
   })
   const [calendarView, setCalendarView] = useState(readStoredCalendarView)
   const [selectedDate, setSelectedDate] = useState(null)
@@ -240,11 +245,15 @@ export default function DashboardPage() {
   if (workouts === null || activities === null) return <main className="page"><p>Loading dashboard…</p></main>
 
   const hasAnyHistory = workouts.length > 0 || activities.length > 0
-  const now = new Date()
+  // "Today" on the grid follows the training-day cutoff (see trainingDayIso),
+  // matching where a session logged at 01:00 is filed. Wellness is the
+  // exception below: Garmin keys it by the date the sleep ended.
+  const now = trainingDayDate()
   const isMonthView = calendarView === 'month'
   const weeks = isMonthView ? buildMonthGrid(cursor.year, cursor.month) : buildRollingWeeks(now)
-  const todayIso = isoDate(new Date())
-  const currentWeekStartIso = isoDate(startOfWeek(new Date()))
+  const todayIso = trainingDayIso()
+  const currentWeekStartIso = isoDate(startOfWeek(now))
+  const wellnessTodayIso = isoDate(new Date())
   const monthLabel = new Date(cursor.year, cursor.month, 1).toLocaleDateString(undefined, MONTH_FORMAT)
   const isViewingCurrentMonth = cursor.year === now.getFullYear() && cursor.month === now.getMonth()
   const selectedEntry = selectedDate ? byDate.get(selectedDate) : null
@@ -427,7 +436,7 @@ export default function DashboardPage() {
 
       {wellness && (
         <div className="section-gap">
-          <WellnessCard wellness={wellness} todayIso={todayIso} insight={wellnessInsight} rows={wellnessRows} />
+          <WellnessCard wellness={wellness} todayIso={wellnessTodayIso} insight={wellnessInsight} rows={wellnessRows} />
         </div>
       )}
 
