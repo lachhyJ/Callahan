@@ -1250,8 +1250,17 @@ td {
   padding-bottom: 0;
 }
 
+/* The page lays cards out in a flex column with a gap, which cut the rail
+   between members. Pull each member up over that gap so the rail runs
+   unbroken through the whole group; the only breaks left are between groups.
+   Adjacent-sibling only: in rearrange mode a link row sits between members,
+   so the rail (and the gap) stay broken there. */
 .superset-member + .superset-member {
   padding-top: var(--space-xs);
+}
+
+.superset-member + .superset-member:not(.superset-first) {
+  margin-top: calc(-1 * var(--space-sm));
 }
 
 .superset-pill-row {
