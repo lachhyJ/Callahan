@@ -65,10 +65,12 @@ export function scheduleBeep(endAt, { title, body } = {}) {
 // countdown is suspended by then. Resolves true only when native took them; on
 // the web, or a native build that predates this method, it resolves false and
 // the caller keeps beeping from its own tick.
-export async function scheduleHoldBeeps(beeps) {
+// `restSeconds` (when > 0) is the rest that follows the hold: native starts it
+// at the last beep, since the webview that would is suspended while locked.
+export async function scheduleHoldBeeps(beeps, { restSeconds = 0 } = {}) {
   if (!isNative) return false
   try {
-    const res = await RestAudio.scheduleHold({ beeps })
+    const res = await RestAudio.scheduleHold({ beeps, restSeconds })
     return res?.scheduled === true
   } catch {
     return false

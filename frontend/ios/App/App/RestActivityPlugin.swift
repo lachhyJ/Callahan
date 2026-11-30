@@ -64,6 +64,15 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             name: .callahanRestBeepFinished,
             object: nil
         )
+
+        // A timed hold ended while the webview was suspended and RestAudioPlugin
+        // started its rest; put that countdown on the card.
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleHoldRestStarted(_:)),
+            name: .callahanHoldRestStarted,
+            object: nil
+        )
     }
 
     /// An expired rest zeroes the countdown; it does not retire the card, which
@@ -82,6 +91,23 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         diary("beepFinished received (currentEndAt=\(currentEndAt.map { String($0.timeIntervalSince1970) } ?? "nil"))")
         currentEndAt = nil
         Task { await retireCountdown(reason: "beepFinished") }
+    }
+
+    @objc private func handleHoldRestStarted(_ note: Notification) {
+        guard let endAt = note.userInfo?["endAt"] as? Date,
+              let total = note.userInfo?["totalSeconds"] as? Int else { return }
+        currentEndAt = endAt
+        Task {
+            await lastSync?.value
+            await RestTimerStore.shared.set(endAt: endAt, totalSeconds: total)
+            for activity in Activity<RestActivityAttributes>.activities {
+                var state = activity.content.state
+                state.endAt = endAt
+                state.totalSeconds = total
+                await activity.update(ActivityContent(state: state, staleDate: endAt))
+            }
+            diary(String(format: "holdRestStarted: card counting down to %.0fs from now", endAt.timeIntervalSinceNow))
+        }
     }
 
     private func retireExpiredRest() {

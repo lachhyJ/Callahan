@@ -251,7 +251,10 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
   // enteredReps, nextSetNumber, totalSets, restSeconds }) rather than an
   // exercise + set number, so the caller can describe the next set of a
   // *different* exercise once one exercise is finished (see restDescriptorAfterSet).
-  async function startRestTimer(descriptor) {
+  // `startedAt` anchors the rest to a moment already past — the end of a timed
+  // hold that finished while the phone was locked — so its end time matches the
+  // rest native already started then, instead of restarting from this wake-up.
+  async function startRestTimer(descriptor, { startedAt } = {}) {
     if (restTimer?.timerId) {
       cancelRestTimer(restTimer.timerId).catch(() => {})
     }
@@ -263,8 +266,9 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
     // from the schedule effect.
     unlockAudio()
     watchSlotRef.current = descriptor
+    const endAt = (startedAt ?? Date.now()) + duration * 1000
     setRestTimer({
-      endAt: Date.now() + duration * 1000,
+      endAt,
       totalSeconds: duration,
       timerId: null,
       exerciseName: descriptor.exerciseName,
@@ -292,7 +296,11 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
     // PendingTimers has an entry for the Garmin watch data field to poll;
     // that's the one thing native itself has no server-side record of.
     try {
-      const { timerId } = await scheduleRestTimer(duration, { ...descriptor, doneLabel }, isNativeAudio)
+      // Server-side the timer is "N seconds from now"; for a rest anchored in the
+      // past that is what is left of it, and nothing at all if it has run out.
+      const remaining = Math.round((endAt - Date.now()) / 1000)
+      if (remaining < 1) return
+      const { timerId } = await scheduleRestTimer(remaining, { ...descriptor, doneLabel }, isNativeAudio)
       noteServerTimer(timerId)
       setRestTimer((prev) => (prev ? { ...prev, timerId } : prev))
     } catch {

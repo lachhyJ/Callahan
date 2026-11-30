@@ -208,6 +208,11 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     /// report (2026-12-01). It is armed as soon as that beep finishes; `endAt` is
     /// absolute, so waiting ~1s costs the rest nothing.
     private var deferredRestEnd: Date?
+    /// The rest that follows the running hold, and when the hold's last beep is
+    /// due. With the phone locked the webview cannot start it, so native does at
+    /// that beep; JS later anchors its own copy to the same end time.
+    private var holdRestSeconds: Int?
+    private var holdFinalAt: Date?
     /// Kept so a re-arm can reissue the local notification unchanged.
     private var armedTitle = "Rest over"
     private var armedBody = "Next set."
@@ -883,8 +888,11 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             .map { Date(timeIntervalSince1970: $0 / 1000) }
             .filter { $0.timeIntervalSinceNow > -Self.staleScheduleSeconds }
             .sorted()
-        record("scheduleHold (\(times.count) beeps)")
+        let restSeconds = call.getInt("restSeconds").flatMap { $0 > 0 ? $0 : nil }
+        record("scheduleHold (\(times.count) beeps, rest=\(restSeconds.map(String.init) ?? "none"))")
         holdQueue = times
+        holdRestSeconds = restSeconds
+        holdFinalAt = times.last
         deferredRestEnd = nil
         armNextHoldBeep()
         call.resolve(["scheduled": !times.isEmpty])
@@ -901,6 +909,8 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func cancelHold(_ call: CAPPluginCall) {
         record("cancelHold (queued=\(holdQueue.count), ownsPlayer=\(holdOwnsPlayer))")
         holdQueue.removeAll()
+        holdRestSeconds = nil
+        holdFinalAt = nil
         if holdOwnsPlayer {
             holdOwnsPlayer = false
             let deferred = deferredRestEnd
@@ -988,9 +998,28 @@ extension RestAudioPlugin: AVAudioPlayerDelegate {
         // A rest was armed while this beep was still sounding; arm it now.
         if let deferred = deferredRestEnd {
             deferredRestEnd = nil
+            holdRestSeconds = nil
+            holdFinalAt = nil
             stopDucking()
             arm(for: deferred)
             return
+        }
+        // The hold's last beep with nothing from JS to follow it (phone locked):
+        // start the rest here, timed from the beep rather than from now.
+        if wasHold, let seconds = holdRestSeconds, let final = holdFinalAt {
+            holdRestSeconds = nil
+            holdFinalAt = nil
+            let restEnd = final.addingTimeInterval(Double(seconds))
+            if restEnd.timeIntervalSinceNow > 0.25 {
+                record("hold finished, starting its \(seconds)s rest natively")
+                armedTitle = "Rest over"
+                armedBody = "Next set."
+                stopDucking()
+                arm(for: restEnd)
+                NotificationCenter.default.post(name: .callahanHoldRestStarted, object: nil,
+                                                userInfo: ["endAt": restEnd, "totalSeconds": seconds])
+                return
+            }
         }
         // Drop ducking immediately so music comes back, then stand the session
         // down — the rest is over, so nothing needs the audio clock any more, and

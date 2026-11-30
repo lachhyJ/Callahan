@@ -20,6 +20,10 @@ public extension Notification.Name {
     /// Live Activity's next-set display right then, rather than waiting for
     /// the app to next become active.
     static let callahanRestBeepFinished = Notification.Name("callahan.rest.beepFinished")
+    /// A timed hold's last beep sounded natively and the rest that follows it was
+    /// started there (userInfo: `endAt` Date, `totalSeconds` Int). Lets the Live
+    /// Activity show that countdown while the webview is suspended.
+    static let callahanHoldRestStarted = Notification.Name("callahan.rest.holdRestStarted")
 
     /// A plain diagnostic line for RestAudioPlugin's diary, posted by code
     /// outside that plugin (e.g. RestActivityPlugin) that has nothing else to

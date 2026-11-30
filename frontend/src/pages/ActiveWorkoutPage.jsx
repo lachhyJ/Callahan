@@ -852,7 +852,7 @@ export default function ActiveWorkoutPage() {
   // member is next in the rotation — including the group's last member ticking
   // a non-final set, which used to leave the view sitting there instead of
   // cycling back to whoever's turn is next.
-  function armRestAfterSet(updatedExercises, exIdx, setIdx) {
+  function armRestAfterSet(updatedExercises, exIdx, setIdx, { restStartedAt } = {}) {
     const [groupStart, groupEnd] = supersetGroupBounds(updatedExercises, exIdx)
     if (groupEnd > groupStart) {
       if (!scrollToNextInSuperset(updatedExercises, groupStart, groupEnd, exIdx)) {
@@ -873,7 +873,7 @@ export default function ActiveWorkoutPage() {
       postProgress(progress)
       return
     }
-    startRestTimer(restDescriptorAfterSet(updatedExercises, exIdx, setIdx))
+    startRestTimer(restDescriptorAfterSet(updatedExercises, exIdx, setIdx), { startedAt: restStartedAt })
   }
 
   // The tick button toggles on pointer-up rather than waiting for the click the
@@ -1054,8 +1054,20 @@ export default function ActiveWorkoutPage() {
     // which iOS suspends the moment the phone locks, so on its own a locked hold
     // stayed silent until you reopened the app.
     nativeHoldBeepsRef.current = false
-    scheduleHoldBeeps(holdBeepTimes(startedAt, seconds, { isPerSide: !!ex.isPerSide, delaySeconds }))
+    scheduleHoldBeeps(holdBeepTimes(startedAt, seconds, { isPerSide: !!ex.isPerSide, delaySeconds }),
+      { restSeconds: restAfterHold(exIdx, setIdx) })
       .then((took) => { nativeHoldBeepsRef.current = took })
+  }
+
+  // Seconds of rest this hold's set starts once ticked — 0 when it starts none
+  // (a non-last superset member). Mirrors armRestAfterSet so native can start the
+  // same rest at the last beep while the phone is locked.
+  function restAfterHold(exIdx, setIdx) {
+    const after = exercises.map((ex, i) =>
+      i !== exIdx ? ex : { ...ex, sets: ex.sets.map((s, j) => (j !== setIdx ? s : { ...s, completed: true })) }
+    )
+    if (suppressesRest(after, exIdx, setIdx)) return 0
+    return restDescriptorAfterSet(after, exIdx, setIdx).restSeconds || 90
   }
 
   // Stopping a hold early (Stop, or ticking the set by hand): drop the beeps
@@ -1071,7 +1083,7 @@ export default function ActiveWorkoutPage() {
 
   // Record the hold and mark the set done, then start the rest — same path a
   // manual tick takes.
-  function finishHold(exIdx, setIdx, seconds) {
+  function finishHold(exIdx, setIdx, seconds, dueAt) {
     setHoldTimer(null)
     const updatedExercises = exercises.map((ex, i) =>
       i !== exIdx
@@ -1079,13 +1091,15 @@ export default function ActiveWorkoutPage() {
         : {
             ...ex,
             sets: ex.sets.map((s, j) =>
-              j !== setIdx ? s : { ...s, durationSeconds: String(seconds), completed: true, completedAt: new Date().toISOString() }
+              j !== setIdx ? s : { ...s, durationSeconds: String(seconds), completed: true, completedAt: new Date(dueAt ?? Date.now()).toISOString() }
             ),
           }
     )
     setExercises(updatedExercises)
     tapSetComplete()
-    armRestAfterSet(updatedExercises, exIdx, setIdx)
+    // The rest runs from when the hold was due to end, not from this call: with
+    // the phone locked, native started that rest at the last beep.
+    armRestAfterSet(updatedExercises, exIdx, setIdx, { restStartedAt: dueAt })
   }
 
   // Drives the hold countdown off the same 1s `now` tick as the rest timer.
@@ -1102,7 +1116,7 @@ export default function ActiveWorkoutPage() {
     if (step.type === 'advance') {
       setHoldTimer((h) => (h ? { ...h, ...step.holdTimer } : h))
     } else {
-      finishHold(holdTimer.exIdx, holdTimer.setIdx, step.seconds)
+      finishHold(holdTimer.exIdx, holdTimer.setIdx, step.seconds, holdTimer.endsAt)
     }
     // finishHold reads `exercises`; re-run only when the tick or timer moves.
     // eslint-disable-next-line react-hooks/exhaustive-deps
