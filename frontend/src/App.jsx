@@ -13,6 +13,7 @@ import { startUsageTracking, trackAction, trackRoute } from './usage'
 import { hydratePlateCalcSettings } from './plateCalc'
 import { useLockDocumentScroll, useScrollFocusedFieldIntoView } from './useKeyboardInset'
 import { useScrollRestoration } from './useScrollRestoration'
+import { loadDashboardResume, saveDashboardResume } from './dashboardResume'
 import { BackIcon, DashboardIcon, PlayIcon, WorkoutIcon } from './icons'
 import LoginPage from './pages/LoginPage'
 import WorkoutTemplatesPage from './pages/WorkoutTemplatesPage'
@@ -61,6 +62,22 @@ function showsBackLink(pathname) {
     || pathname.startsWith('/club-sessions/')
 }
 
+
+function inDashboardArea(pathname) {
+  return pathname.startsWith('/dashboard') || showsBackLink(pathname)
+}
+
+// Stamps the Dashboard-area location on entry and again on the way out, so the
+// resume window counts from when you left, not from when you arrived.
+function useDashboardResumeTracking() {
+  const { pathname, search } = useLocation()
+  useEffect(() => {
+    if (!inDashboardArea(pathname)) return undefined
+    const to = pathname + search
+    saveDashboardResume(to)
+    return () => saveDashboardResume(to)
+  }, [pathname, search])
+}
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth()
@@ -167,12 +184,26 @@ function BottomTabBar() {
   const workoutTab = activeWorkout
     ? { to: `/workout/${activeWorkout.templateId}`, label: 'Workout', Icon: WorkoutIcon, end: true }
     : { to: '/', label: 'Workout', Icon: WorkoutIcon, end: true }
+  const location = useLocation()
+  const navigate = useNavigate()
   const tabs = [workoutTab, { ...DASHBOARD_TAB, end: false }]
 
   return (
     <nav className="bottom-tab-bar">
       {tabs.map(({ to, label, Icon, end }) => (
-        <NavLink key={label} to={to} end={end} className="tab-link" onClick={() => trackAction('bottom-tab', label)}>
+        <NavLink key={label} to={to} end={end} className="tab-link" onClick={(e) => {
+          trackAction('bottom-tab', label)
+          // Coming back to Dashboard from elsewhere: reopen the page you were
+          // last on there (if recent) rather than the Dashboard root.
+          if (to === DASHBOARD_TAB.to && !inDashboardArea(location.pathname)) {
+            const resume = loadDashboardResume()
+            if (resume) {
+              e.preventDefault()
+              trackAction('dashboard-resume')
+              navigate(resume)
+            }
+          }
+        }}>
           <Icon />
           <span>{label}</span>
         </NavLink>
@@ -302,6 +333,7 @@ function AppRoutes() {
   const { isAuthenticated } = useAuth()
   const { restTimer, isTicking, now } = useGlobalRestTimer()
   useRouteTracking(isAuthenticated)
+  useDashboardResumeTracking()
   useLockDocumentScroll()
   useScrollFocusedFieldIntoView()
   useScrollRestoration()
