@@ -198,6 +198,12 @@ be silently wrong under the hood; not crashing isn't the same as correct. If a f
 `DateTime` column is ever genuinely not UTC, it needs an explicit carve-out from this
 converter, not a workaround layered on top of it.
 
+**2026-12-01: the first carve-out.** Garmin's activity start time is a wall-clock value
+with no zone, and tagged as UTC it went out on the wire as `10:21Z`; the browser then
+added the phone's offset and showed a 10:21am session at 9:21pm. Properties named
+`…Local` now read back with no zone instead, and a convention test checks that they
+serialize without one. Everything else is still tagged UTC.
+
 ### Assistance is negative weight on one exercise, not a separate "(Assisted)" exercise
 **2026-09-01.** A pull-up is one exercise whose load runs continuously from assisted
 (negative) through bodyweight (zero) to weighted (positive). The separate
