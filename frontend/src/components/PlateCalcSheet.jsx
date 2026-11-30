@@ -502,7 +502,15 @@ export default function PlateCalcSheet({
             achievable = chosen === undefined ? null : chosen * 2
           }
           return { pct, achievable }
-        }).filter(({ achievable }) => achievable !== null)
+        }).filter(((seen) => ({ achievable }) => {
+          // Same rule as the pin-stack jumps: a chip must be a real step up
+          // from last time, and two percentages that snap to the same weight
+          // show once (50kg off 50kg, or +7.5% and +10% both landing on 55kg,
+          // used to appear as chips).
+          if (achievable === null || achievable <= previousTargetKg || seen.has(achievable)) return false
+          seen.add(achievable)
+          return true
+        })(new Set()))
       : []
 
   const perDumbbell = equipmentType === 'dumbbell' && hasTarget ? target / 2 : null
@@ -575,7 +583,10 @@ export default function PlateCalcSheet({
                       key={pct}
                       type="button"
                       className="plate-calc-chip plate-calc-chip--jump"
-                      onClick={() => onApplyWeight?.(achievable)}
+                      onClick={() => {
+                        onApplyWeight?.(achievable)
+                        onClose()
+                      }}
                     >
                       <span className="plate-calc-chip-pct">+{pct}%</span>
                       <span className="plate-calc-chip-kg">{roundDisplay(achievable)}kg</span>

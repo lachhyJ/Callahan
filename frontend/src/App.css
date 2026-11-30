@@ -1713,8 +1713,9 @@ td {
    the percentage over the resulting weight so four fit at phone width. */
 .plate-calc-chip-row--jumps {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  grid-auto-flow: column;
+  /* Four fixed columns, so a row with fewer chips (duplicates are dropped)
+     keeps the same chip size instead of stretching. */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .plate-calc-chip.plate-calc-chip--jump {
