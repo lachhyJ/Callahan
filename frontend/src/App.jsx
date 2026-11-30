@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import { daysUntil, getNativeStatus } from './nativeInfo'
@@ -68,6 +68,58 @@ function ProtectedRoute({ children }) {
   return children
 }
 
+// Same logic as the Back button. history.state.idx is react-router's own
+// index into the session history stack. idx === 0 means there's nothing
+// before us in *this* session's history, so navigate(-1) (bare browser
+// back) would walk off the top of the stack onto whatever document the
+// webview happens to have one entry back — which after a PWA resume can be
+// a stale bfcached page from before a deploy. Route to an explicit parent
+// instead of popping the document in that case.
+function goBack(navigate) {
+  if (window.history.state?.idx === 0) {
+    trackAction('back', 'fallback-dashboard')
+    navigate('/dashboard')
+  } else {
+    trackAction('back', 'history-pop')
+    navigate(-1)
+  }
+}
+
+// Swipe right from the left screen edge = Back, on the same routes that show
+// the Back button. A WKWebView only gives the native edge-swipe if the wrap
+// enables it, and a PWA never does, so this is done in JS.
+const EDGE_START_PX = 28
+const EDGE_MIN_DX = 70
+function useEdgeSwipeBack(enabled, onBack) {
+  const backRef = useRef(onBack)
+  backRef.current = onBack
+  useEffect(() => {
+    if (!enabled) return undefined
+    let start = null
+    const onStart = (e) => {
+      const t = e.touches[0]
+      start = e.touches.length === 1 && t.clientX <= EDGE_START_PX ? { x: t.clientX, y: t.clientY } : null
+    }
+    const onEnd = (e) => {
+      if (!start) return
+      const t = e.changedTouches[0]
+      const dx = t.clientX - start.x
+      const dy = Math.abs(t.clientY - start.y)
+      start = null
+      if (dx >= EDGE_MIN_DX && dy < dx / 2) backRef.current()
+    }
+    const cancel = () => { start = null }
+    document.addEventListener('touchstart', onStart, { passive: true })
+    document.addEventListener('touchend', onEnd, { passive: true })
+    document.addEventListener('touchcancel', cancel, { passive: true })
+    return () => {
+      document.removeEventListener('touchstart', onStart)
+      document.removeEventListener('touchend', onEnd)
+      document.removeEventListener('touchcancel', cancel)
+    }
+  }, [enabled])
+}
+
 function TopBar() {
   const { logout } = useAuth()
   const location = useLocation()
@@ -84,22 +136,9 @@ function TopBar() {
     if (window.confirm('Log out?')) logout()
   }
 
-  function handleBack() {
-    // history.state.idx is react-router's own index into the session
-    // history stack. idx === 0 means there's nothing before us in *this*
-    // session's history, so navigate(-1) (bare browser back) would walk off
-    // the top of the stack onto whatever document the webview happens to
-    // have one entry back — which after a PWA resume can be a stale
-    // bfcached page from before a deploy. Route to an explicit parent
-    // instead of popping the document in that case.
-    if (window.history.state?.idx === 0) {
-      trackAction('back', 'fallback-dashboard')
-      navigate('/dashboard')
-    } else {
-      trackAction('back', 'history-pop')
-      navigate(-1)
-    }
-  }
+  const handleBack = () => goBack(navigate)
+
+  useEdgeSwipeBack(showBack, handleBack)
 
   return (
     <div className={showResume ? 'top-bar' : 'top-bar idle'}>
