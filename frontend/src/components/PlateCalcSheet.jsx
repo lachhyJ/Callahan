@@ -569,16 +569,17 @@ export default function PlateCalcSheet({
                   </button>
                 </div>
                 {suggestionsExpanded && (
-                <div className="plate-calc-chip-row">
+                <div className="plate-calc-chip-row plate-calc-chip-row--jumps">
                   {progressionSuggestions.map(({ pct, achievable, lb }) => (
                     <button
                       key={pct}
                       type="button"
-                      className="plate-calc-chip"
+                      className="plate-calc-chip plate-calc-chip--jump"
                       onClick={() => onApplyWeight?.(achievable)}
                     >
-                      +{pct}% → {roundDisplay(achievable)}kg
-                      {equipmentType === 'hidden' && ` / ${lb}lb`}
+                      <span className="plate-calc-chip-pct">+{pct}%</span>
+                      <span className="plate-calc-chip-kg">{roundDisplay(achievable)}kg</span>
+                      {equipmentType === 'hidden' && <span className="plate-calc-chip-pct">{lb}lb</span>}
                     </button>
                   ))}
                 </div>
