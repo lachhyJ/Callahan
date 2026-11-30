@@ -1604,6 +1604,14 @@ td {
   overflow-y: auto;
 }
 
+/* The sheet is a flex column with a height cap, so anything that adds height
+   (the next-jump chips) made the children shrink to fit - the bar diagram
+   collapsed to a sliver - instead of the sheet scrolling. Children keep their
+   natural size; the overflow scrolls. */
+.plate-calc-sheet > * {
+  flex-shrink: 0;
+}
+
 .plate-calc-sheet-grab-zone {
   /* Whole non-interactive top of the sheet (handle, title, target weight)
      is swipe-to-close, not just the thin handle bar — the close button
