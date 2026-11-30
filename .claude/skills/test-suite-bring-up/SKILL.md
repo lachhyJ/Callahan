@@ -1,6 +1,6 @@
 ---
 name: test-suite-bring-up
-description: Validate a new or freshly-written test suite before trusting it, by mutation-checking — introduce known breakages and confirm each is caught. Use when standing up a test harness for the first time, adding tests to code written in the same session, when a suite passes green on the first run, or when asked whether tests actually cover something. Trigger on "add tests", "test harness", "all tests pass", "is this covered", "mutation", "why did this bug ship with tests passing".
+description: Validate a new or freshly-written test suite before trusting it, by mutation-checking — introduce known breakages and confirm each is caught. Also sets the search-before-adding rule for every new test (extend the closest existing test with a data row rather than adding a near-copy). Use whenever writing or adding any test, when standing up a test harness for the first time, adding tests to code written in the same session, when a suite passes green on the first run, or when asked whether tests actually cover something. Trigger on "add tests", "test harness", "all tests pass", "is this covered", "mutation", "why did this bug ship with tests passing".
 ---
 
 # Test Suite Bring-Up
@@ -18,6 +18,25 @@ attempt is equally consistent with the tests asserting nothing** — and tests
 written by the same author, in the same sitting, against the same mental model
 as the code, are exactly the case where a whole assertion can be vacuous
 without looking wrong.
+
+## Before writing any new test — search for the closest one first
+
+Almost every test here is written by an agent that never saw the rest of the
+suite, so without this step the suite grows by near-copies: a new test with one
+input changed, sitting next to the test it copies.
+
+For each test you are about to add, grep the matching test file (then the whole
+test project) for the closest existing test of the same unit, and state one of:
+
+- **extend**: the case goes in as a new data row on that test (`[InlineData]`
+  on an xUnit `[Theory]`, a row in vitest `it.each`). If the closest test is a
+  `[Fact]` / plain `it`, convert it to a parameterised test first.
+- **new test**: say why the closest one can't take it: different setup,
+  different behaviour, or a failure that would mean something different.
+
+Never add a near-copy of an existing test with one input changed. Never merge
+separate cases into one test's asserts either: each case must still fail on
+its own and name itself, which is what a data row gives you.
 
 ## Step 0 — commit the change under test first
 
@@ -141,6 +160,8 @@ rewrites snapshots that *fail*, and that one was passing on tolerance.
 
 ## Pre-flight
 
+- [ ] Every new test was checked against the closest existing one, and either
+      went in as a data row on it or has a stated reason to stand alone.
 - [ ] Before the first mutation, `git status` showed no uncommitted changes in
       the files being mutated (Step 0).
 - [ ] The suite has been watched to **fail**, not only to pass.
