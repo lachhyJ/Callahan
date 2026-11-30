@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useActivityClassification } from '../hooks/useActivityClassification'
 import ActivitySessionRow from './ActivitySessionRow'
 import { workoutLabel } from '../utils/workoutLabel'
+import { formatTimeOfDay } from '../dateUtils'
 
 // Compact preview, deliberately lighter than History's full log entries —
 // used anywhere someone's just checking "what did I do that day/week"
@@ -45,7 +46,7 @@ export default function SessionList({ workouts, runs, onLinkClick }) {
           const w = item
           return (
             <Link key={`w-${w.id}`} to={`/sessions/${w.id}`} className="session-link" onClick={onLinkClick}>
-              {workoutLabel(w)} · {w.setCount} set{w.setCount === 1 ? '' : 's'}
+              {w.startedAt && `${formatTimeOfDay(w.startedAt)} · `}{workoutLabel(w)} · {w.setCount} set{w.setCount === 1 ? '' : 's'}
             </Link>
           )
         }

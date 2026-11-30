@@ -23,25 +23,48 @@ export const CLUB_COLUMNS = [
   { key: 'sprints', label: 'Sprints', value: (s) => s.sprintCount },
 ]
 
-// Share of session time in each zone, for the zone bar. Null when Garmin gave
-// no zones. Percentages come from the zone total, not the session duration:
-// time below zone 1 isn't reported, so the bar is "of the time in a zone".
-export function zoneShares(zoneSeconds) {
+// Share of the whole session in each zone, for the zone bar. Null when Garmin
+// gave no zones. Garmin doesn't report time below zone 1, so that is the
+// session length minus the zone total, shown as its own leading segment;
+// without it a 2h session with 87 min in zones drew as 100% zoned. Falls back
+// to the zone total when the duration is missing or shorter than it.
+export const BELOW_ZONES_LABEL = 'Below zone 1'
+
+export function zoneShares(zoneSeconds, durationSeconds) {
   if (!zoneSeconds) return null
-  const total = zoneSeconds.reduce((a, b) => a + b, 0)
-  if (!total) return null
-  return zoneSeconds.map((sec) => ({ sec, pct: (sec / total) * 100 }))
+  const zoned = zoneSeconds.reduce((a, b) => a + b, 0)
+  if (!zoned) return null
+  const below = Math.max(0, (durationSeconds ?? 0) - zoned)
+  const total = zoned + below
+  const parts = [
+    { label: BELOW_ZONES_LABEL, zone: 0, sec: below },
+    ...zoneSeconds.map((sec, i) => ({ label: ZONE_LABELS[i], zone: i + 1, sec })),
+  ]
+  return parts
+    .filter((p) => p.zone !== 0 || p.sec > 0)
+    .map((p) => ({ ...p, pct: (p.sec / total) * 100 }))
 }
 
-// How a figure compares with the mean of the other sessions that have it: a
-// signed whole-number percent, or null with fewer than two sessions to
-// compare. Used on the detail page so a number reads as "above or below my
-// usual" rather than as a bare absolute.
+// How a figure compares with the mean of the other sessions that have it:
+// { pct, n } with pct a signed whole-number percent and n the number of
+// sessions behind the mean, or null with fewer than MIN_COMPARE others. Used
+// on the detail page so a number reads as "above or below my usual" rather
+// than as a bare absolute. The floor is 4 because a mean of two or three
+// sessions mostly reflects which sessions they happened to be.
+export const MIN_COMPARE = 4
+
 export function versusUsual(sessions, current, pick) {
   const others = sessions.filter((s) => s.id !== current.id).map(pick).filter((v) => v != null)
   const mine = pick(current)
-  if (mine == null || others.length < 2) return null
+  if (mine == null || others.length < MIN_COMPARE) return null
   const mean = others.reduce((a, b) => a + Number(b), 0) / others.length
   if (!mean) return null
-  return Math.round(((Number(mine) - mean) / mean) * 100)
+  return { pct: Math.round(((Number(mine) - mean) / mean) * 100), n: others.length }
+}
+
+// "+38%", "−38%" (a real minus sign) or "about the same" for a rounded 0.
+export function formatVersus({ pct, n }) {
+  const avg = `avg of ${n} sessions`
+  if (pct === 0) return `Same as ${avg}`
+  return `${pct > 0 ? '+' : '\u2212'}${Math.abs(pct)}% vs ${avg}`
 }

@@ -1,4 +1,4 @@
-import { formatClock } from './format'
+import { formatClock, formatHoursMinutes } from './format'
 
 // Centralizes per-type display text so Ultimate (no distance) never renders
 // a "0 km" or otherwise distance-shaped placeholder alongside a real run.
@@ -9,17 +9,20 @@ export function activityLabel(activity) {
     return `${label} · ${activity.distanceKm} km in ${duration}`
   }
   if (activity.type === 'Ultimate') {
+    // "1h 50min", not "110:28": a run's mm:ss is a race-time convention, but a
+    // field session reads as a length of time, as on the club-session page.
+    const length = formatHoursMinutes(activity.durationSeconds)
     // Garmin's auto-title for the sport is "<City> Ultimate Disc" (e.g.
     // "Melbourne Ultimate Disc") - not a name Lachlan chose, so treat it as
     // unnamed. A title he set himself is kept as-is.
     let name = activity.notes?.trim() || 'Ultimate'
     if (/ultimate disc$/i.test(name)) name = 'Ultimate'
     const category = activity.activitySessionTypeName
-    if (!category) return `${name} · ${duration}`
+    if (!category) return `${name} · ${length}`
     // Don't render "Pod · Pod" when the Garmin event was named the same as the
     // category we assigned.
-    if (name.toLowerCase() === category.toLowerCase()) return `${category} · ${duration}`
-    return `${name} · ${category} · ${duration}`
+    if (name.toLowerCase() === category.toLowerCase()) return `${category} · ${length}`
+    return `${name} · ${category} · ${length}`
   }
   return `${activity.type} · ${duration}`
 }

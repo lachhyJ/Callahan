@@ -4,6 +4,7 @@ import { activityLabel, livePlayTeaser } from '../utils/activityLabel'
 import { suggestRunSessionType } from '../utils/runSessionSuggestion'
 import { suggestUltimateSessionType } from '../utils/ultimateSessionSuggestion'
 import { isListedClubSession } from '../utils/clubSessions'
+import { formatTimeOfDay } from '../dateUtils'
 
 function suggestSessionType(activity, typesForActivity) {
   if (activity.type === 'Running') return suggestRunSessionType(activity, typesForActivity)
@@ -125,6 +126,7 @@ export default function ActivitySessionRow({ activity, sessionTypes, openPickerI
   return (
     <span className="activity-classify">
       <span className="activity-classify-row">
+        {activity.startTimeLocal && <span>{formatTimeOfDay(activity.startTimeLocal)} · </span>}
         {activity.type === 'Ultimate' ? (
           <Link to={isClub ? `/club-sessions/${activity.id}` : `/activities/${activity.id}`} className="activity-classify-link">
             {activityLabel(activity)}

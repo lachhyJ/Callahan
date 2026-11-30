@@ -1,21 +1,27 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getClubSession, getClubSessions } from '../api/client'
-import { formatDateLong } from '../dateUtils'
+import { formatDateLong, formatTimeOfDay } from '../dateUtils'
 import { formatHoursMinutes } from '../utils/format'
-import { ZONE_LABELS, zoneShares, versusUsual } from '../utils/clubSessions'
+import { zoneShares, versusUsual, formatVersus } from '../utils/clubSessions'
 
-function Stat({ label, value, unit, delta }) {
+function Stat({ label, value, unit, versus }) {
   if (value == null) return null
   return (
     <div className="stat-card">
       <span className="stat-label">{label}</span>
       <span className="stat-value">{value}{unit ? ` ${unit}` : ''}</span>
-      {delta != null && delta !== 0 && (
-        <span className="stat-label">{delta > 0 ? '+' : ''}{delta}% vs your usual</span>
-      )}
+      {versus && <span className="stat-label">{formatVersus(versus)}</span>}
     </div>
   )
+}
+
+// Garmin's aerobic / anaerobic training effect, one decimal each so "2" and
+// "2.2" don't sit side by side looking like different kinds of number.
+function trainingEffect(s) {
+  if (s.aerobicTrainingEffect == null) return null
+  const fmt = (v) => (v == null ? '–' : Number(v).toFixed(1))
+  return `${fmt(s.aerobicTrainingEffect)} aerobic · ${fmt(s.anaerobicTrainingEffect)} anaerobic`
 }
 
 export default function ClubSessionPage() {
@@ -49,35 +55,41 @@ export default function ClubSessionPage() {
   if (!session) return <main className="page"><p>Loading…</p></main>
 
   const vs = (pick) => versusUsual(all, session, pick)
-  const shares = zoneShares(session.zoneSeconds)
+  const shares = zoneShares(session.zoneSeconds, session.durationSeconds)
 
   return (
     <main className="page">
-      <p className="session-date">{[formatDateLong(session.date), formatHoursMinutes(session.durationSeconds)].join(' · ')}</p>
+      <p className="session-date">{[
+        formatDateLong(session.date),
+        session.startTimeLocal && formatTimeOfDay(session.startTimeLocal),
+        formatHoursMinutes(session.durationSeconds),
+      ].filter(Boolean).join(' · ')}</p>
       <h1 className="game-title">{session.title?.trim() || 'Club Training'}</h1>
 
+      {/* The track-derived figures lead: they are the ones Garmin doesn't give you. */}
       <div className="stat-grid">
-        <Stat label="Distance" value={session.distanceKm == null ? null : Number(session.distanceKm).toFixed(1)} unit="km" delta={vs((s) => s.distanceKm)} />
+        <Stat label="Distance" value={session.distanceKm == null ? null : Number(session.distanceKm).toFixed(1)} unit="km" versus={vs((s) => s.distanceKm)} />
+        <Stat label="High-speed distance" value={session.highSpeedDistanceM == null ? null : Math.round(session.highSpeedDistanceM)} unit="m" versus={vs((s) => s.highSpeedDistanceM)} />
+        <Stat label="Sprints" value={session.sprintCount} versus={vs((s) => s.sprintCount)} />
+        <Stat label="Training load" value={session.trainingLoad == null ? null : Math.round(session.trainingLoad)} versus={vs((s) => s.trainingLoad)} />
         <Stat label="Avg HR" value={session.avgHeartRate} unit="bpm" />
         <Stat label="Max HR" value={session.maxHeartRate} unit="bpm" />
-        <Stat label="Calories" value={session.calories} />
-        <Stat label="Training load" value={session.trainingLoad == null ? null : Math.round(session.trainingLoad)} delta={vs((s) => s.trainingLoad)} />
-        <Stat label="Training effect" value={session.aerobicTrainingEffect == null ? null : `${session.aerobicTrainingEffect} / ${session.anaerobicTrainingEffect ?? '–'}`} />
-        <Stat label="High-speed distance" value={session.highSpeedDistanceM == null ? null : Math.round(session.highSpeedDistanceM)} unit="m" delta={vs((s) => s.highSpeedDistanceM)} />
-        <Stat label="Sprints" value={session.sprintCount} delta={vs((s) => s.sprintCount)} />
       </div>
+      {trainingEffect(session) && (
+        <p className="club-training-effect">Training effect {trainingEffect(session)}</p>
+      )}
 
       {shares && (
         <section>
           <h2 className="trend-chart-title">Time in heart-rate zones</h2>
           <div className="club-zone-bar" role="img" aria-label="Share of time in each heart-rate zone">
-            {shares.map((z, i) => (
-              <div key={i} className={`club-zone club-zone-${i + 1}`} style={{ width: `${z.pct}%` }} />
+            {shares.map((z) => (
+              <div key={z.zone} className={`club-zone club-zone-${z.zone}`} style={{ width: `${z.pct}%` }} />
             ))}
           </div>
           <ul className="club-zone-legend">
-            {shares.map((z, i) => (
-              <li key={i}><i className={`club-zone-swatch club-zone-${i + 1}`} />{ZONE_LABELS[i]} {formatHoursMinutes(z.sec)} · {Math.round(z.pct)}%</li>
+            {shares.map((z) => (
+              <li key={z.zone}><i className={`club-zone-swatch club-zone-${z.zone}`} />{z.label} · {formatHoursMinutes(z.sec)} · {Math.round(z.pct)}%</li>
             ))}
           </ul>
         </section>
