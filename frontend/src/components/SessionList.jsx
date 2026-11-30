@@ -4,6 +4,7 @@ import { useActivityClassification } from '../hooks/useActivityClassification'
 import ActivitySessionRow from './ActivitySessionRow'
 import { workoutLabel } from '../utils/workoutLabel'
 import { formatTimeOfDay } from '../dateUtils'
+import { formatSessionDuration } from '../utils/format'
 
 // Compact preview, deliberately lighter than History's full log entries —
 // used anywhere someone's just checking "what did I do that day/week"
@@ -40,14 +41,22 @@ export default function SessionList({ workouts, runs, onLinkClick }) {
   )
 
   return (
-    <>
+    <div className="session-cards">
       {inDayOrder(workouts, runs).map(({ kind, item }) => {
         if (kind === 'w') {
           const w = item
+          const details = [
+            w.startedAt && formatTimeOfDay(w.startedAt),
+            `${w.setCount} set${w.setCount === 1 ? '' : 's'}`,
+            w.startedAt && w.finishedAt && formatSessionDuration((new Date(w.finishedAt) - new Date(w.startedAt)) / 1000),
+          ].filter(Boolean).join(' · ')
           return (
-            <Link key={`w-${w.id}`} to={`/sessions/${w.id}`} className="session-link" onClick={onLinkClick}>
-              {w.startedAt && `${formatTimeOfDay(w.startedAt)} · `}{workoutLabel(w)} · {w.setCount} set{w.setCount === 1 ? '' : 's'}
-            </Link>
+            <div key={`w-${w.id}`} className="session-card">
+              <div className="session-card-text">
+                <Link to={`/sessions/${w.id}`} className="session-card-link" onClick={onLinkClick}>{workoutLabel(w)}</Link>
+                <span className="session-card-meta">{details}</span>
+              </div>
+            </div>
           )
         }
         const r = item
@@ -61,9 +70,11 @@ export default function SessionList({ workouts, runs, onLinkClick }) {
             onTogglePicker={togglePicker}
             onSave={saveSessionTags}
             onConeDistanceChange={setConeDistance}
+            variant="card"
+            onLinkClick={onLinkClick}
           />
         )
       })}
-    </>
+    </div>
   )
 }

@@ -2,11 +2,12 @@ import { formatClock, formatHoursMinutes } from './format'
 
 // Centralizes per-type display text so Ultimate (no distance) never renders
 // a "0 km" or otherwise distance-shaped placeholder alongside a real run.
-export function activityLabel(activity) {
-  const duration = formatClock(activity.durationSeconds)
+// Split into a title and detail parts for layouts that stack them (the
+// day-sheet cards); activityLabel joins them into the one-line form.
+export function activityParts(activity) {
   if (activity.type === 'Running') {
     const label = activity.activitySessionTypeName ?? 'Run'
-    return `${label} · ${activity.distanceKm} km in ${duration}`
+    return { title: label, meta: [`${activity.distanceKm} km in ${formatClock(activity.durationSeconds)}`] }
   }
   if (activity.type === 'Ultimate') {
     // "1h 50min", not "110:28": a run's mm:ss is a race-time convention, but a
@@ -18,13 +19,18 @@ export function activityLabel(activity) {
     let name = activity.notes?.trim() || 'Ultimate'
     if (/ultimate disc$/i.test(name)) name = 'Ultimate'
     const category = activity.activitySessionTypeName
-    if (!category) return `${name} · ${length}`
+    if (!category) return { title: name, meta: [length] }
     // Don't render "Pod · Pod" when the Garmin event was named the same as the
     // category we assigned.
-    if (name.toLowerCase() === category.toLowerCase()) return `${category} · ${length}`
-    return `${name} · ${category} · ${length}`
+    if (name.toLowerCase() === category.toLowerCase()) return { title: category, meta: [length] }
+    return { title: name, meta: [category, length] }
   }
-  return `${activity.type} · ${duration}`
+  return { title: activity.type, meta: [formatClock(activity.durationSeconds)] }
+}
+
+export function activityLabel(activity) {
+  const { title, meta } = activityParts(activity)
+  return [title, ...meta].join(' · ')
 }
 
 // A one-glance teaser for the live-play data behind the game-detail link -

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { activityLabel, livePlayTeaser } from '../utils/activityLabel'
+import { activityLabel, activityParts, livePlayTeaser } from '../utils/activityLabel'
 import { suggestRunSessionType } from '../utils/runSessionSuggestion'
 import { suggestUltimateSessionType } from '../utils/ultimateSessionSuggestion'
 import { isListedClubSession } from '../utils/clubSessions'
@@ -81,7 +81,11 @@ function ConeDistanceInput({ activity, onConeDistanceChange }) {
 // throwing block on the same Garmin recording). The picker is a multi-select:
 // tick every type that applies, one is marked primary (drives the label and
 // the Game analysis gate), and nothing is written until "Done".
-export default function ActivitySessionRow({ activity, sessionTypes, openPickerId, onTogglePicker, onSave, onConeDistanceChange }) {
+// variant "card" (the day sheet): the whole card opens the activity, with the
+// title on its own line, details under it, and Change on top of the link.
+// The default inline variant is History's, where the row sits between a
+// date and a delete button.
+export default function ActivitySessionRow({ activity, sessionTypes, openPickerId, onTogglePicker, onSave, onConeDistanceChange, variant = 'inline', onLinkClick }) {
   const pickerOpen = openPickerId === activity.id
   const needsClassification = activity.source === 'Garmin' && !activity.activitySessionTypeId
   // Field-family types are cross-type: a field session gets recorded sometimes
@@ -126,28 +130,17 @@ export default function ActivitySessionRow({ activity, sessionTypes, openPickerI
   // line of text instead of dropping below the time.
   const timePrefix = activity.startTimeLocal ? `${formatTimeOfDay(activity.startTimeLocal)} · ` : ''
 
-  return (
-    <span className="activity-classify">
-      <span className="activity-classify-row">
-        {activity.type === 'Ultimate' ? (
-          <Link to={isClub ? `/club-sessions/${activity.id}` : `/activities/${activity.id}`} className="activity-classify-link">
-            {timePrefix}{activityLabel(activity)}
-            {teaser && <span className="activity-classify-teaser"> · {teaser}</span>}
-          </Link>
-        ) : (
-          <span>{timePrefix}{activityLabel(activity)}</span>
-        )}
-        {extraNames.length > 0 && (
-          <span className="activity-classify-extra"> · {extraNames.join(', ')}</span>
-        )}
-        <button
-          type="button"
-          className={needsClassification ? 'activity-classify-btn activity-classify-btn-needed' : 'activity-classify-btn'}
-          onClick={() => onTogglePicker(activity.id)}
-        >
-          {activity.activitySessionTypeId ? 'Change' : 'Classify'}
-        </button>
-      </span>
+  const classifyButton = (
+    <button
+      type="button"
+      className={needsClassification ? 'activity-classify-btn activity-classify-btn-needed' : 'activity-classify-btn'}
+      onClick={() => onTogglePicker(activity.id)}
+    >
+      {activity.activitySessionTypeId ? 'Change' : 'Classify'}
+    </button>
+  )
+  const extras = (
+    <>
       {isHighSpeedIntervals && onConeDistanceChange && (
         <ConeDistanceInput activity={activity} onConeDistanceChange={onConeDistanceChange} />
       )}
@@ -197,6 +190,47 @@ export default function ActivitySessionRow({ activity, sessionTypes, openPickerI
           </div>
         </>
       )}
+    </>
+  )
+  const href = activity.type === 'Ultimate' && isClub ? `/club-sessions/${activity.id}` : `/activities/${activity.id}`
+
+  if (variant === 'card') {
+    const { title, meta } = activityParts(activity)
+    const details = [
+      activity.startTimeLocal && formatTimeOfDay(activity.startTimeLocal),
+      ...meta,
+      ...extraNames,
+      teaser,
+    ].filter(Boolean).join(' · ')
+    return (
+      <div className="session-card">
+        <div className="session-card-text">
+          <Link to={href} className="session-card-link" onClick={onLinkClick}>{title}</Link>
+          <span className="session-card-meta">{details}</span>
+        </div>
+        <div className="session-card-actions">{classifyButton}</div>
+        <div className="session-card-extras">{extras}</div>
+      </div>
+    )
+  }
+
+  return (
+    <span className="activity-classify">
+      <span className="activity-classify-row">
+        {activity.type === 'Ultimate' ? (
+          <Link to={href} className="activity-classify-link">
+            {timePrefix}{activityLabel(activity)}
+            {teaser && <span className="activity-classify-teaser"> · {teaser}</span>}
+          </Link>
+        ) : (
+          <span>{timePrefix}{activityLabel(activity)}</span>
+        )}
+        {extraNames.length > 0 && (
+          <span className="activity-classify-extra"> · {extraNames.join(', ')}</span>
+        )}
+        {classifyButton}
+      </span>
+      {extras}
     </span>
   )
 }
