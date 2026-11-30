@@ -43,7 +43,7 @@ The workflow reads the NAS address and SSH user from repo secrets; third-party a
 
 ## Concurrent work — Callahan-specific
 `~/.claude/rules/concurrent-work.md` carries the worktree-per-thread workflow and the
-"ask before non-trivial work in the primary checkout" rule. Callahan-specific:
+"worktree by default, ask only to skip it for small changes" rule. Callahan-specific:
 
 - **Merging to `main` *is* the deploy decision** — deploy is automatic on push. Don't
   merge a thread's work until it's actually meant to go live, even if it's finished and
