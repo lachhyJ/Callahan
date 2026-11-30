@@ -20,7 +20,7 @@ export const CLUB_COLUMNS = [
   { key: 'km', label: 'km', value: (s) => (s.distanceKm == null ? null : Number(s.distanceKm).toFixed(1)) },
   { key: 'hr', label: 'Avg HR', value: (s) => s.avgHeartRate },
   { key: 'load', label: 'Load', value: (s) => (s.trainingLoad == null ? null : Math.round(s.trainingLoad)) },
-  { key: 'sprints', label: 'Sprints', value: (s) => s.sprintCount },
+  { key: 'sprints', label: 'Efforts', value: (s) => s.sprintCount },
 ]
 
 // Share of the whole session in each zone, for the zone bar. Null when Garmin

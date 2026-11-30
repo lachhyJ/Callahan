@@ -380,7 +380,7 @@ export default function GamesListPage() {
       <Link to="/club-sessions" className="season-admin-toggle season-link">
         <span className="season-admin-text">
           <span className="season-admin-name">Club sessions</span>
-          <span className="season-admin-meta">Distance, heart rate, load and sprints, session by session</span>
+          <span className="season-admin-meta">Distance, heart rate, load and high-speed efforts, session by session</span>
         </span>
       </Link>
 

@@ -70,7 +70,7 @@ export default function ClubSessionPage() {
       <div className="stat-grid">
         <Stat label="Distance" value={session.distanceKm == null ? null : Number(session.distanceKm).toFixed(1)} unit="km" versus={vs((s) => s.distanceKm)} />
         <Stat label="High-speed distance" value={session.highSpeedDistanceM == null ? null : Math.round(session.highSpeedDistanceM)} unit="m" versus={vs((s) => s.highSpeedDistanceM)} />
-        <Stat label="Sprints" value={session.sprintCount} versus={vs((s) => s.sprintCount)} />
+        <Stat label="High-speed efforts" value={session.sprintCount} versus={vs((s) => s.sprintCount)} />
         <Stat label="Training load" value={session.trainingLoad == null ? null : Math.round(session.trainingLoad)} versus={vs((s) => s.trainingLoad)} />
         <Stat label="Avg HR" value={session.avgHeartRate} unit="bpm" />
         <Stat label="Max HR" value={session.maxHeartRate} unit="bpm" />
@@ -95,11 +95,13 @@ export default function ClubSessionPage() {
         </section>
       )}
 
+      {/* Each sentence only when its figure is on the page: a session with no
+          synced track shows no high-speed tiles, and may have no distance either. */}
       <p className="game-method-note">
-        Distance is the whole recording, warm-up and rests included, since a club session is one
-        continuous activity. High-speed distance and sprints count movement above 5.5 m/s in the
-        GPS track; the threshold is provisional.
-        {session.sprintCount == null && ' No GPS track has synced for this session yet.'}
+        {session.distanceKm != null && 'Distance is the whole recording, warm-up and rests included, since a club session is one continuous activity. '}
+        {session.sprintCount == null
+          ? 'No GPS track has synced for this session yet, so there are no high-speed figures.'
+          : 'High-speed distance and efforts count running above 5.5 m/s in the GPS track: hard running, not only flat-out sprints. The threshold is provisional.'}
       </p>
       <p><Link to="/club-sessions" className="season-link club-back-link">All club sessions</Link></p>
     </main>

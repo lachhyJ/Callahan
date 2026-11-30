@@ -44,8 +44,9 @@ export default function ClubSessionsPage() {
         </div>
       )}
       <p className="game-method-note">
-        Sprints are efforts above 5.5 m/s from the GPS track. The threshold is provisional, so
-        compare sessions with each other rather than reading the count as exact.
+        Efforts are runs above 5.5 m/s in the GPS track: hard running, not only flat-out sprints.
+        The threshold is provisional, so compare sessions with each other rather than reading the
+        count as exact.
       </p>
     </main>
   )
