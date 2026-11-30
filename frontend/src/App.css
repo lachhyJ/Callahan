@@ -6330,7 +6330,7 @@ td {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
+  align-items: center;
   gap: var(--space-2xs) var(--space-sm);
   padding: var(--space-sm) var(--space-md);
   background: color-mix(in srgb, var(--surface-raised) 94%, var(--text-h));
