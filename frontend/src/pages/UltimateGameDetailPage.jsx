@@ -6,6 +6,7 @@ import { formatClock } from '../utils/format'
 import { formatDateLong } from '../dateUtils'
 import FieldTimeline from '../components/FieldTimeline'
 import FieldSplitBar from '../components/FieldSplitBar'
+import GarminNameEditor from '../components/GarminNameEditor'
 
 // How each LapFieldClassifier.Method value should read to someone who isn't
 // the one who built it — the honesty line under the stats, since
@@ -107,6 +108,9 @@ export default function UltimateGameDetailPage() {
         {[formatDateLong(activity.date), ...title.meta].join(' · ')}
       </p>
       <h1 className="game-title">{title.heading}</h1>
+      {activity.source === 'Garmin' && (
+        <GarminNameEditor key={activity.id} activityId={activity.id} name={activity.notes} pending={activity.garminNamePending} />
+      )}
 
       {activity.type === 'Ultimate' && (
         <div className="game-meta-row">

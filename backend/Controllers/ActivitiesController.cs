@@ -17,9 +17,14 @@ public class ActivitiesController : ControllerBase
 {
     private readonly AppDbContext _db;
 
-    public ActivitiesController(AppDbContext db)
+    private readonly GarminSyncClient? _garmin;
+
+    // GarminSyncClient is optional so unit tests can build the controller with
+    // just a context; in the app DI supplies it.
+    public ActivitiesController(AppDbContext db, GarminSyncClient? garmin = null)
     {
         _db = db;
+        _garmin = garmin;
     }
 
     private const int RecoveryWindowDays = 7;
@@ -334,7 +339,13 @@ public class ActivitiesController : ControllerBase
         // synced before the activity was classified) or back out of one.
         ApplyLapDerivedAggregates(activity, activity.Laps.ToList(), activity.Track);
 
+        // Setting the type by hand is the confirmation that the Garmin name
+        // can follow it (sync-time auto-tags never reach this endpoint).
+        var queuedName = await GarminActivityNamer.QueueAsync(_db, activity);
+
         await _db.SaveChangesAsync();
+
+        if (queuedName is not null && _garmin is not null) await _garmin.KickNamePushAsync();
 
         return Ok(await ToDtoAsync(activity));
     }
@@ -764,7 +775,7 @@ public class ActivitiesController : ControllerBase
         trackSampleCount,
         a.TournamentId, a.Tournament?.Name,
         a.FinalScoreFor, a.FinalScoreAgainst,
-        BuildSessionTypeList(a), a.WarmupRecorded, a.StartTimeLocal, a.Reflection);
+        BuildSessionTypeList(a), a.WarmupRecorded, a.StartTimeLocal, a.Reflection, a.GarminNamePending);
 
     // Primary first, then by SortOrder. Uses the loaded SessionTags when the
     // caller included them; otherwise falls back to the primary nav alone, so

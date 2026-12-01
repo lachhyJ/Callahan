@@ -107,6 +107,23 @@ every write is idempotent, so the two can even overlap harmlessly.
 service on every deploy, and since it's tagged `callahan-garmin-sync` that
 same build refreshes the cron's image.
 
+## Garmin renames (`--push-names`)
+
+Callahan's only write to Garmin. When a session type is set by hand on an
+activity still on Garmin's default name (`<City> Ultimate Disc`,
+`<City> Running`), the backend queues a name on it (`GarminActivityNamer`)
+and calls the trigger's `POST /push-names`, which answers `202` at once and
+pushes in a background thread under the same one-at-a-time lock. Every sync
+run (cron and button) also pushes whatever is still queued at its end, so a
+missed kick only delays a rename.
+
+Each push re-reads the live Garmin name first and skips the activity if it
+was renamed in Garmin since the last sync: a hand name always wins. The
+exception is a name typed on an activity page in Callahan (`PUT
+/api/garmin-names/{id}`), which is pushed regardless and from then on is
+treated as a hand name itself. Run it on
+its own with `--push-names` (add `--dry-run` to only log what it would do).
+
 ## Mapped activity types
 
 `TYPE_MAP` in `garmin_sync.py` currently covers:

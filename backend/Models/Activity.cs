@@ -35,6 +35,17 @@ public class Activity
     // not type-constrained at the DB level - a stray non-Ultimate row here is
     // harmless, not worth a check constraint for.
     public int? TournamentId { get; set; }
+
+    // Garmin rename state (see GarminActivityNamer). Pending is the name waiting
+    // to be pushed by the sync container; Set is the last name Callahan pushed,
+    // so a later re-tag can rename again while a hand-typed Garmin name is never
+    // overwritten.
+    public string? GarminNamePending { get; set; }
+    public string? GarminNameSet { get; set; }
+    // The pending name was typed by hand in Callahan: pushed without the
+    // live-name check, and once pushed it counts as a hand name (GarminNameSet
+    // stays null), so a later re-tag never overwrites it.
+    public bool GarminNameManual { get; set; }
     public Tournament? Tournament { get; set; }
 
     // Cached sum of ActivityLap.DistanceM where IntensityType == "ACTIVE",

@@ -58,7 +58,9 @@ public record ActivityDto(
     DateTime? StartTimeLocal = null,
     // Free-text post-game reflections. Single-activity reads only; list reads
     // leave it null so a long note never rides along on every list row.
-    string? Reflection = null);
+    string? Reflection = null,
+    // A Garmin rename still waiting to be pushed (see GarminNamesController).
+    string? GarminNamePending = null);
 
 // PUT /api/activities/{id}/reflection body. Blank or null clears it.
 public record UpdateActivityReflectionRequest(string? Reflection);
@@ -223,4 +225,5 @@ public record ClubSessionDto(
     string? TrainingEffectLabel,
     IReadOnlyList<int>? ZoneSeconds,
     decimal? HighSpeedDistanceM,
-    int? SprintCount);
+    int? SprintCount,
+    string? GarminNamePending = null);

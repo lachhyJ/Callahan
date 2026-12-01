@@ -70,4 +70,34 @@ public class GarminSyncClient(HttpClient http, IConfiguration config, ILogger<Ga
 
         return body;
     }
+
+    // Asks the trigger container to push queued Garmin renames now. Best
+    // effort: the trigger answers 202 at once and does the work in the
+    // background, and anything it misses stays queued on the activity for the
+    // nightly sync, so a failure here only delays the rename. Logged, never
+    // thrown, so it can't fail the request that queued the name.
+    public async Task KickNamePushAsync()
+    {
+        var baseUrl = config["Sync:TriggerBaseUrl"];
+        if (string.IsNullOrWhiteSpace(baseUrl)) return;
+
+        var url = $"{baseUrl.TrimEnd('/')}/push-names";
+        using var request = new HttpRequestMessage(HttpMethod.Post, url);
+        var token = config["Sync:TriggerToken"];
+        if (!string.IsNullOrWhiteSpace(token)) request.Headers.Add("X-Sync-Token", token);
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            using var response = await http.SendAsync(request, cts.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("Garmin name push kick returned {Status}; names stay queued for the nightly sync", (int)response.StatusCode);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            logger.LogWarning(ex, "Garmin name push kick failed; names stay queued for the nightly sync");
+        }
+    }
 }

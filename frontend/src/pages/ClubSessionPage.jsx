@@ -4,6 +4,7 @@ import { getClubSession, getClubSessions } from '../api/client'
 import { formatDateLong, formatTimeOfDay } from '../dateUtils'
 import { formatHoursMinutes } from '../utils/format'
 import { zoneShares, versusUsual, formatVersus } from '../utils/clubSessions'
+import GarminNameEditor from '../components/GarminNameEditor'
 
 function Stat({ label, value, unit, versus }) {
   if (value == null) return null
@@ -65,6 +66,7 @@ export default function ClubSessionPage() {
         formatHoursMinutes(session.durationSeconds),
       ].filter(Boolean).join(' · ')}</p>
       <h1 className="game-title">{session.title?.trim() || 'Club Training'}</h1>
+      <GarminNameEditor key={session.id} activityId={session.id} name={session.title} pending={session.garminNamePending} />
 
       {/* The track-derived figures lead: they are the ones Garmin doesn't give you. */}
       <div className="stat-grid">

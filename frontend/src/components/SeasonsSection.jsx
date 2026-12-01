@@ -15,6 +15,7 @@ const BLANK = () => ({
   startDate: isoDate(new Date()),
   endDate: isoDate(new Date()),
   targetTournamentId: '',
+  clubName: '',
 })
 
 // Same rule the backend uses to link tournaments to a season: the tournament's
@@ -38,6 +39,7 @@ function SeasonForm({ initial, tournaments, submitLabel, onSubmit }) {
         startDate: form.startDate,
         endDate: form.endDate,
         targetTournamentId: form.targetTournamentId === '' ? null : Number(form.targetTournamentId),
+        clubName: form.clubName.trim() === '' ? null : form.clubName.trim(),
       })
     } catch (err) {
       setFormError(err.message)
@@ -88,6 +90,15 @@ function SeasonForm({ initial, tournaments, submitLabel, onSubmit }) {
               <option key={t.id} value={t.id}>{t.name}</option>
             ))}
         </select>
+      </label>
+      <label>
+        Club
+        <input
+          type="text"
+          value={form.clubName}
+          onChange={(e) => setForm((f) => ({ ...f, clubName: e.target.value }))}
+          placeholder="e.g. Chilly, for “Chilly Training” in Garmin"
+        />
       </label>
       {formError && <p className="error">{formError}</p>}
       <button type="submit" disabled={saving}>{saving ? 'Saving…' : submitLabel}</button>
@@ -167,6 +178,7 @@ export function SeasonActions({ season, tournaments, onChanged, onDeleted }) {
               startDate: season.startDate,
               endDate: season.endDate,
               targetTournamentId: season.targetTournamentId ?? '',
+              clubName: season.clubName ?? '',
             }}
             tournaments={tournaments}
             submitLabel="Save changes"

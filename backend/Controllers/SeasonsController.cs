@@ -20,7 +20,7 @@ public class SeasonsController : ControllerBase
     }
 
     private static SeasonDto ToDto(Season s, int tournamentCount) =>
-        new(s.Id, s.Name, s.StartDate, s.EndDate, s.TargetTournamentId, s.TargetTournament?.Name, tournamentCount);
+        new(s.Id, s.Name, s.StartDate, s.EndDate, s.TargetTournamentId, s.TargetTournament?.Name, tournamentCount, s.ClubName);
 
     [HttpGet]
     public async Task<ActionResult<List<SeasonDto>>> GetAll()
@@ -31,7 +31,8 @@ public class SeasonsController : ControllerBase
                 s.Id, s.Name, s.StartDate, s.EndDate,
                 s.TargetTournamentId,
                 s.TargetTournament != null ? s.TargetTournament.Name : null,
-                s.Tournaments.Count))
+                s.Tournaments.Count,
+                s.ClubName))
             .ToListAsync();
 
         return Ok(seasons);
@@ -56,6 +57,7 @@ public class SeasonsController : ControllerBase
             StartDate = request.StartDate,
             EndDate = request.EndDate,
             TargetTournamentId = request.TargetTournamentId,
+            ClubName = string.IsNullOrWhiteSpace(request.ClubName) ? null : request.ClubName.Trim(),
         };
         _db.Seasons.Add(season);
         await _db.SaveChangesAsync();
@@ -84,6 +86,7 @@ public class SeasonsController : ControllerBase
         season.StartDate = request.StartDate;
         season.EndDate = request.EndDate;
         season.TargetTournamentId = request.TargetTournamentId;
+        season.ClubName = string.IsNullOrWhiteSpace(request.ClubName) ? null : request.ClubName.Trim();
         await _db.SaveChangesAsync();
         await _db.Entry(season).Reference(s => s.TargetTournament).LoadAsync();
 

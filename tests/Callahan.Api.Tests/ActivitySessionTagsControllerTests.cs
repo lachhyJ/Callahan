@@ -194,4 +194,33 @@ public class ActivitySessionTagsControllerTests
         Assert.Contains(dto.SessionTypes!, t => t.Name == "Throws");
         Assert.NotNull(dto.LapClassifierVersion);
     }
+
+    // Setting a type by hand queues the Garmin rename (the naming rules are in
+    // GarminActivityNamerTests); re-tagging to a type with no Garmin name
+    // drops the queued one rather than pushing a stale name.
+    [Fact]
+    public async Task ManualTagQueuesGarminRename_AndRetagToGameDropsIt()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = NewDb(conn);
+        var controller = new ActivitiesController(db);
+        var a = new Activity
+        {
+            Date = new DateOnly(2026, 11, 4),
+            Type = ActivityType.Ultimate,
+            Source = ActivitySource.Garmin,
+            DurationSeconds = 3600,
+            Notes = "Melbourne Ultimate Disc",
+            GarminActivityId = "777",
+            RawJson = """{"locationName":"Melbourne"}""",
+        };
+        db.Activities.Add(a);
+        await db.SaveChangesAsync();
+
+        Ok(await controller.UpdateSessionTypes(a.Id, new UpdateActivitySessionTagsRequest(Field1, new List<int> { Throws })));
+        Assert.Equal("Field 1 + Throws", (await db.Activities.SingleAsync(x => x.Id == a.Id)).GarminNamePending);
+
+        Ok(await controller.UpdateSessionTypes(a.Id, new UpdateActivitySessionTagsRequest(Game, null)));
+        Assert.Null((await db.Activities.SingleAsync(x => x.Id == a.Id)).GarminNamePending);
+    }
 }

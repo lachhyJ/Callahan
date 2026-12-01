@@ -68,6 +68,15 @@ namespace Callahan.Api.Migrations
                     b.Property<string>("GarminActivityId")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("GarminNameManual")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("GarminNamePending")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GarminNameSet")
+                        .HasColumnType("TEXT");
+
                     b.Property<double?>("HighSpeedDistanceM")
                         .HasColumnType("REAL");
 
@@ -218,6 +227,9 @@ namespace Callahan.Api.Migrations
                     b.Property<int>("Family")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("GarminName")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -235,6 +247,7 @@ namespace Callahan.Api.Migrations
                             Id = 1,
                             ActivityType = 0,
                             Family = 0,
+                            GarminName = "{city} - HS Intervals",
                             Name = "High Speed Intervals",
                             SortOrder = 1
                         },
@@ -243,6 +256,7 @@ namespace Callahan.Api.Migrations
                             Id = 2,
                             ActivityType = 0,
                             Family = 0,
+                            GarminName = "{city} - Speed",
                             Name = "Speed & Acceleration",
                             SortOrder = 2
                         },
@@ -251,6 +265,7 @@ namespace Callahan.Api.Migrations
                             Id = 3,
                             ActivityType = 0,
                             Family = 0,
+                            GarminName = "{city} - Easy Run",
                             Name = "Easy Aerobic Run",
                             SortOrder = 3
                         },
@@ -259,6 +274,7 @@ namespace Callahan.Api.Migrations
                             Id = 4,
                             ActivityType = 1,
                             Family = 2,
+                            GarminName = "Throws",
                             Name = "Solo",
                             SortOrder = 1
                         },
@@ -267,6 +283,7 @@ namespace Callahan.Api.Migrations
                             Id = 5,
                             ActivityType = 1,
                             Family = 2,
+                            GarminName = "Throws",
                             Name = "Throws",
                             SortOrder = 2
                         },
@@ -275,6 +292,7 @@ namespace Callahan.Api.Migrations
                             Id = 6,
                             ActivityType = 1,
                             Family = 2,
+                            GarminName = "Pod",
                             Name = "Pod",
                             SortOrder = 3
                         },
@@ -283,6 +301,7 @@ namespace Callahan.Api.Migrations
                             Id = 7,
                             ActivityType = 1,
                             Family = 2,
+                            GarminName = "{club} Training",
                             Name = "Club Training",
                             SortOrder = 4
                         },
@@ -299,6 +318,7 @@ namespace Callahan.Api.Migrations
                             Id = 9,
                             ActivityType = 0,
                             Family = 1,
+                            GarminName = "Field 1",
                             Name = "Field 1",
                             SortOrder = 4
                         },
@@ -307,6 +327,7 @@ namespace Callahan.Api.Migrations
                             Id = 10,
                             ActivityType = 0,
                             Family = 1,
+                            GarminName = "Field 2",
                             Name = "Field 2",
                             SortOrder = 5
                         });
@@ -1394,6 +1415,9 @@ namespace Callahan.Api.Migrations
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("ClubName")
+                        .HasColumnType("TEXT");
 
                     b.Property<DateOnly>("EndDate")
                         .HasColumnType("TEXT");

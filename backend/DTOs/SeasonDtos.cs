@@ -7,10 +7,11 @@ public record SeasonDto(
     DateOnly EndDate,
     int? TargetTournamentId,
     string? TargetTournamentName,
-    int TournamentCount);
+    int TournamentCount,
+    string? ClubName = null);
 
-public record CreateSeasonRequest(string Name, DateOnly StartDate, DateOnly EndDate, int? TargetTournamentId);
+public record CreateSeasonRequest(string Name, DateOnly StartDate, DateOnly EndDate, int? TargetTournamentId, string? ClubName = null);
 
-public record UpdateSeasonRequest(string Name, DateOnly StartDate, DateOnly EndDate, int? TargetTournamentId);
+public record UpdateSeasonRequest(string Name, DateOnly StartDate, DateOnly EndDate, int? TargetTournamentId, string? ClubName = null);
 
 public record AttachTournamentsResponse(int Attached);

@@ -19,4 +19,10 @@ public class Season
     // Tournaments assigned to this season (via Tournament.SeasonId). Optional
     // association — a tournament need not belong to any season.
     public List<Tournament> Tournaments { get; set; } = new();
+
+    // The club played for this season ("Chilly"). Fills `{club}` in a session
+    // type's GarminName, so a confirmed Club Training is renamed in Garmin to
+    // "Chilly Training". Null off-season or when unset: the name falls back to
+    // the session type's own name.
+    public string? ClubName { get; set; }
 }

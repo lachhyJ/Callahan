@@ -48,7 +48,13 @@ Run modes:
                     pulled and PUT to .../laps; Ultimate activities without a
                     GPS track get get_activity_details projected and PUT to
                     .../track (that's what geometric on/off-field runs on).
-                    Skip with --no-laps / --no-tracks.
+                    Skip with --no-laps / --no-tracks. Then pushes any
+                    queued Garmin renames (see --push-names).
+  --push-names      Only push the Garmin renames Callahan has queued
+                    (activities whose session type was set by hand while
+                    still on Garmin's default name). Each live Garmin name is
+                    re-checked first; a hand rename in Garmin is never
+                    overwritten. Works with --dry-run.
 
 Config comes entirely from environment variables (see .env.example) — this
 script is meant to be invoked from a NAS cron job with a gitignored env
@@ -230,6 +236,59 @@ def put_track(api_base, token, callahan_activity_id, track):
 
 def put_heart_rate(api_base, token, workout_session_id, stream):
     return callahan_request("PUT", api_base, f"/api/workoutsessions/{workout_session_id}/heart-rate", token, stream)
+
+
+def cmd_push_names(client, api_base, dry_run=False):
+    """Push Garmin renames Callahan has queued (GarminNamesController).
+
+    Re-reads each activity's live Garmin name and only renames when it is still
+    the name Callahan last saw: a rename typed in Garmin since the last sync
+    wins, and is reported back as "skipped" so Callahan stops trying. A name
+    typed in Callahan ("manual") is the exception and always goes through. A
+    failure leaves the entry queued for the next run (nightly or the app's
+    trigger)."""
+    token = callahan_token(api_base)
+    pending, token = callahan_request("GET", api_base, "/api/garmin-names/pending", token, None)
+    if not pending:
+        log("No Garmin renames queued.")
+        return
+    renamed = skipped = failed = 0
+    for p in pending:
+        gid = p["garminActivityId"]
+        try:
+            live = (client.get_activity(gid) or {}).get("activityName")
+            if live != p["currentName"] and not p.get("manual"):
+                log(f"Skipped rename of {gid}: Garmin has {live!r}, Callahan expected "
+                    f"{p['currentName']!r} (renamed in Garmin since the last sync).")
+                result = {"outcome": "skipped", "name": p["name"], "liveName": live}
+                skipped += 1
+            elif dry_run:
+                log(f"[dry run] Would rename {gid}: {live!r} -> {p['name']!r}")
+                continue
+            else:
+                client.set_activity_name(gid, p["name"])
+                log(f"Renamed {gid}: {live!r} -> {p['name']!r}")
+                result = {"outcome": "renamed", "name": p["name"]}
+                renamed += 1
+            if not dry_run:
+                _, token = callahan_request("POST", api_base, f"/api/garmin-names/{p['id']}/result", token, result)
+        except GarminConnectTooManyRequestsError as e:
+            log(f"Garmin rate-limited the rename of {gid}: {e}. Leaving the rest queued.")
+            failed += 1
+            break
+        except Exception as e:
+            log(f"Failed to rename {gid}: {e}. Left queued for the next run.")
+            failed += 1
+    log(f"Renames: {renamed} renamed, {skipped} skipped, {failed} failed.")
+
+
+def push_names_after_sync(client, api_base, dry_run=False):
+    """cmd_push_names for the end of a sync run: a rename failure is logged,
+    never allowed to fail the sync that already succeeded."""
+    try:
+        cmd_push_names(client, api_base, dry_run)
+    except Exception as e:
+        log(f"Garmin rename push failed: {e}. Renames stay queued.")
 
 
 def to_int(value):
@@ -1069,6 +1128,8 @@ def main():
                          help="With --wellness: sync only body weight (one Garmin call, whole window). "
                               "Normal --wellness runs already include weights; use this with --wellness-start "
                               "to backfill history without re-fetching every day's wellness.")
+    parser.add_argument("--push-names", action="store_true",
+                        help="Only push the Garmin renames Callahan has queued.")
     parser.add_argument("--dry-run", action="store_true",
                          help="Build payloads but don't POST/PUT them (applies to --wellness too).")
     args = parser.parse_args()
@@ -1085,7 +1146,9 @@ def main():
     except (GarminConnectAuthenticationError, GarminConnectTooManyRequestsError, GarminConnectConnectionError):
         sys.exit(1)
 
-    if args.dump:
+    if args.push_names:
+        cmd_push_names(client, api_base, args.dry_run)
+    elif args.dump:
         cmd_dump(client, args.days)
     elif args.dump_wellness:
         cdate = args.wellness_date or (date.today() - timedelta(days=1)).isoformat()
@@ -1127,6 +1190,7 @@ def main():
                  sync_laps=not args.no_laps, force_laps=args.force_laps,
                  sync_tracks=not args.no_tracks, force_tracks=args.force_tracks,
                  start=start, end=end)
+        push_names_after_sync(client, api_base, args.dry_run)
 
 
 if __name__ == "__main__":

@@ -3,8 +3,10 @@
 
 Runs as its own long-lived container (see docker-compose.prod.yml's
 `garmin-sync-trigger` service), on the compose network, with no host port.
-The backend's `POST /api/sync/garmin` is the only thing that calls it; that
-in turn is the "Sync Garmin" button in the app.
+The backend's `POST /api/sync/garmin` calls `/sync`; that in turn is the
+"Sync Garmin" button in the app. `/push-names` pushes queued Garmin renames
+(the backend calls it when a session type is set by hand); it answers 202 at
+once and does the work in a background thread.
 
 It runs the *same* `garmin_sync` module the nightly TrueNAS cron job does —
 `cmd_sync` (activities/laps/tracks) and optionally `cmd_sync_wellness`. The
@@ -54,6 +56,7 @@ def _run_sync(wellness):
         with redirect_stderr(buf):
             client = garmin_sync.garmin_login()
             garmin_sync.cmd_sync(client, SYNC_DAYS, False, API_BASE)
+            garmin_sync.push_names_after_sync(client, API_BASE)
             if wellness:
                 garmin_sync.cmd_sync_wellness(client, WELLNESS_DAYS, None, False, API_BASE)
     except Exception as e:  # report any failure back to the caller, don't crash the server
@@ -67,6 +70,18 @@ def _run_sync(wellness):
         "error": err,
         "log": lines[-25:],
     }
+
+
+def _push_names_then_release():
+    """Background push of queued Garmin renames; holds _lock until done so it
+    never overlaps a sync's Garmin calls."""
+    try:
+        client = garmin_sync.garmin_login()
+        garmin_sync.cmd_push_names(client, API_BASE)
+    except Exception as e:  # stays queued; the next sync or kick retries
+        print(f"push-names failed: {type(e).__name__}: {e}", flush=True)
+    finally:
+        _lock.release()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -87,11 +102,23 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path.split("?", 1)[0] != "/sync":
+        route = self.path.split("?", 1)[0]
+        if route not in ("/sync", "/push-names"):
             self._send(404, {"error": "not found"})
             return
         if TOKEN and self.headers.get("X-Sync-Token") != TOKEN:
             self._send(401, {"error": "bad or missing X-Sync-Token"})
+            return
+
+        if route == "/push-names":
+            # Answer at once: the backend calls this from the request that
+            # queued the name and must not wait on Garmin. If a sync holds the
+            # lock it pushes names itself at its end, so there's nothing to do.
+            if not _lock.acquire(blocking=False):
+                self._send(202, {"started": False, "reason": "a sync is running and pushes names at its end"})
+                return
+            threading.Thread(target=_push_names_then_release, daemon=True).start()
+            self._send(202, {"started": True})
             return
 
         # Drain any request body so the connection closes cleanly; params come

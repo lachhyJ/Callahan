@@ -6359,3 +6359,43 @@ td {
   touch-action: manipulation;
   user-select: none;
 }
+
+/* The activity's Garmin name under a session heading, with a Rename control
+   (GarminNameEditor). Same small-print scale as the date line above it. */
+.garmin-name-row {
+  display: flex;
+  /* Row, explicitly: the editing state is a <form>, and the global form rule
+     is a flex column, which turned the input's flex-basis into a height. */
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: calc(-1 * var(--space-xs)) 0 var(--space-md);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.garmin-name-label {
+  color: var(--text-tertiary);
+}
+
+.garmin-name-value {
+  color: var(--text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.garmin-name-pending {
+  color: var(--text-tertiary);
+  font-style: italic;
+}
+
+.garmin-name-input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+/* "Save" is short enough to fall under the 44px tap width. */
+.garmin-name-row .activity-classify-btn {
+  min-width: 44px;
+}

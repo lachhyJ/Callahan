@@ -526,6 +526,15 @@ export function updateActivityReflection(id, reflection) {
   })
 }
 
+// Rename the activity in Garmin by hand. Returns { name, pending }: the sync
+// container pushes `pending` within seconds (or at the next sync).
+export function setGarminName(id, name) {
+  return apiFetch(`/api/garmin-names/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify({ name }),
+  })
+}
+
 // "Was a warmup recorded?" for an Ultimate game: true, false, or null (don't
 // know). The server reclassifies the game and returns the updated activity.
 export function updateWarmupRecorded(id, warmupRecorded) {
@@ -597,17 +606,17 @@ export function getSeasons() {
   return apiFetch('/api/seasons')
 }
 
-export function createSeason({ name, startDate, endDate, targetTournamentId }) {
+export function createSeason({ name, startDate, endDate, targetTournamentId, clubName }) {
   return apiFetch('/api/seasons', {
     method: 'POST',
-    body: JSON.stringify({ name, startDate, endDate, targetTournamentId: targetTournamentId ?? null }),
+    body: JSON.stringify({ name, startDate, endDate, targetTournamentId: targetTournamentId ?? null, clubName: clubName ?? null }),
   })
 }
 
-export function updateSeason(id, { name, startDate, endDate, targetTournamentId }) {
+export function updateSeason(id, { name, startDate, endDate, targetTournamentId, clubName }) {
   return apiFetch(`/api/seasons/${id}`, {
     method: 'PUT',
-    body: JSON.stringify({ name, startDate, endDate, targetTournamentId: targetTournamentId ?? null }),
+    body: JSON.stringify({ name, startDate, endDate, targetTournamentId: targetTournamentId ?? null, clubName: clubName ?? null }),
   })
 }
 
