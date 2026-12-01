@@ -227,6 +227,9 @@ namespace Callahan.Api.Migrations
                     b.Property<int>("Family")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("GarminExtraName")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("GarminName")
                         .HasColumnType("TEXT");
 
@@ -274,7 +277,8 @@ namespace Callahan.Api.Migrations
                             Id = 4,
                             ActivityType = 1,
                             Family = 2,
-                            GarminName = "Throws",
+                            GarminExtraName = "Throws",
+                            GarminName = "Throws Solo",
                             Name = "Solo",
                             SortOrder = 1
                         },

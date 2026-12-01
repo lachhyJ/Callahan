@@ -325,7 +325,7 @@ public class AppDbContext : DbContext
             new ActivitySessionType { Id = 1, Name = "High Speed Intervals", ActivityType = ActivityType.Running, SortOrder = 1, Family = SessionTypeFamily.Run, GarminName = "{city} - HS Intervals" },
             new ActivitySessionType { Id = 2, Name = "Speed & Acceleration", ActivityType = ActivityType.Running, SortOrder = 2, Family = SessionTypeFamily.Run, GarminName = "{city} - Speed" },
             new ActivitySessionType { Id = 3, Name = "Easy Aerobic Run", ActivityType = ActivityType.Running, SortOrder = 3, Family = SessionTypeFamily.Run, GarminName = "{city} - Easy Run" },
-            new ActivitySessionType { Id = 4, Name = "Solo", ActivityType = ActivityType.Ultimate, SortOrder = 1, Family = SessionTypeFamily.Ultimate, GarminName = "Throws" },
+            new ActivitySessionType { Id = 4, Name = "Solo", ActivityType = ActivityType.Ultimate, SortOrder = 1, Family = SessionTypeFamily.Ultimate, GarminName = "Throws Solo", GarminExtraName = "Throws" },
             new ActivitySessionType { Id = 5, Name = "Throws", ActivityType = ActivityType.Ultimate, SortOrder = 2, Family = SessionTypeFamily.Ultimate, GarminName = "Throws" },
             new ActivitySessionType { Id = 6, Name = "Pod", ActivityType = ActivityType.Ultimate, SortOrder = 3, Family = SessionTypeFamily.Ultimate, GarminName = "Pod" },
             new ActivitySessionType { Id = 7, Name = "Club Training", ActivityType = ActivityType.Ultimate, SortOrder = 4, Family = SessionTypeFamily.Ultimate, GarminName = "{club} Training" },

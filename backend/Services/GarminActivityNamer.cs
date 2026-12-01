@@ -61,9 +61,11 @@ public static class GarminActivityNamer
     // A type's GarminName with its placeholders filled. Falls back to the
     // type's own Name when a placeholder can't be filled (no season club, no
     // Garmin location), and null when the type has no GarminName.
-    public static string? Render(ActivitySessionType type, string? club, string? city)
+    // asExtra: the type is an extra tag, so its GarminExtraName is used when it
+    // has one (Solo is "Throws Solo" alone but "+ Throws" after Field 1).
+    public static string? Render(ActivitySessionType type, string? club, string? city, bool asExtra = false)
     {
-        var template = type.GarminName;
+        var template = asExtra && !string.IsNullOrWhiteSpace(type.GarminExtraName) ? type.GarminExtraName : type.GarminName;
         if (string.IsNullOrWhiteSpace(template)) return null;
         if ((template.Contains("{club}") && string.IsNullOrWhiteSpace(club))
             || (template.Contains("{city}") && string.IsNullOrWhiteSpace(city)))
@@ -74,7 +76,9 @@ public static class GarminActivityNamer
     }
 
     // Primary's name, then each extra tag's name joined with " + " in sort
-    // order ("Field 1 + Throws"). Null when the primary has no GarminName.
+    // order ("Field 1 + Throws"). An extra already said by an earlier part is
+    // dropped ("Throws Solo", not "Throws Solo + Throws"). Null when the
+    // primary has no GarminName.
     public static string? DesiredName(Activity a, string? club)
     {
         var primary = a.ActivitySessionType;
@@ -89,8 +93,8 @@ public static class GarminActivityNamer
                      .Where(t => t is not null && t.Id != primary.Id)
                      .OrderBy(t => t!.SortOrder).ThenBy(t => t!.Id))
         {
-            var part = Render(tag!, club, city);
-            if (part is not null && !parts.Contains(part)) parts.Add(part);
+            var part = Render(tag!, club, city, asExtra: true);
+            if (part is not null && !parts.Any(p => p.Contains(part))) parts.Add(part);
         }
         return string.Join(" + ", parts);
     }

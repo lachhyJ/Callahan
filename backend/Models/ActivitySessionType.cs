@@ -18,4 +18,9 @@ public class ActivitySessionType
     // ClubName) and `{city}` (Garmin's locationName). Null means never rename:
     // games are named by hand with the opponent, which Callahan doesn't know.
     public string? GarminName { get; set; }
+
+    // The same, used when this type is an extra tag after another ("Field 1 +
+    // Throws" for Solo, whose own GarminName is "Throws Solo"). Null means use
+    // GarminName.
+    public string? GarminExtraName { get; set; }
 }

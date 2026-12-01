@@ -17,7 +17,10 @@ public class GarminActivityNamerTests
     // Garmin default names are replaced.
     [InlineData("Ultimate", "Melbourne Ultimate Disc", "Melbourne", 6, "", null, null, true, "Pod")]
     [InlineData("Ultimate", "Melbourne Ultimate Disc", "Melbourne", 9, "4", null, null, true, "Field 1 + Throws")]
-    [InlineData("Ultimate", "Melbourne Ultimate Disc", "Melbourne", 4, "5", null, null, true, "Throws")]
+    // Solo alone uses its own name; as an extra it uses the short one; an
+    // extra the primary already says is dropped.
+    [InlineData("Ultimate", "Melbourne Ultimate Disc", "Melbourne", 4, "", null, null, true, "Throws Solo")]
+    [InlineData("Ultimate", "Melbourne Ultimate Disc", "Melbourne", 4, "5", null, null, true, "Throws Solo")]
     [InlineData("Running", "Melbourne Running", "Melbourne", 1, "", null, null, true, "Melbourne - HS Intervals")]
     [InlineData("Running", "Seattle Running", "Seattle", 3, "", null, null, true, "Seattle - Easy Run")]
     // The club comes from the season covering the date, else the type's name.
@@ -27,6 +30,7 @@ public class GarminActivityNamerTests
     [InlineData("Running", "Running", null, 3, "", null, null, true, "Easy Aerobic Run")]
     // A name Callahan pushed earlier can be replaced on a re-tag...
     [InlineData("Ultimate", "Pod", "Melbourne", 7, "", "Chilly", "Pod", true, "Chilly Training")]
+    [InlineData("Ultimate", "Throws", "Melbourne", 4, "", null, "Throws", true, "Throws Solo")]
     // ...but not when it already matches.
     [InlineData("Ultimate", "Pod", "Melbourne", 6, "", null, "Pod", true, null)]
     // Hand names are never replaced.
