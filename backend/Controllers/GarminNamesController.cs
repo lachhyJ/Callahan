@@ -62,6 +62,17 @@ public class GarminNamesController(AppDbContext db, GarminSyncClient? garmin = n
         return NoContent();
     }
 
+    // Where a rename stands, for the activity page's "sending…" line to poll.
+    [HttpGet("{id}")]
+    public async Task<ActionResult<GarminNameStatusDto>> GetStatus(int id)
+    {
+        var status = await db.Activities
+            .Where(a => a.Id == id)
+            .Select(a => new GarminNameStatusDto(a.Notes, a.GarminNamePending))
+            .FirstOrDefaultAsync();
+        return status is null ? NotFound() : Ok(status);
+    }
+
     // Rename by hand from an activity page. Overrides any name, including one
     // typed in Garmin: the sync container skips its live-name check for it.
     [HttpPut("{id}")]

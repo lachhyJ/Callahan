@@ -118,6 +118,20 @@ public class GarminNamesControllerTests
         Assert.False(after.GarminNameManual);
     }
 
+    [Fact]
+    public async Task StatusReportsNameAndPending_AndNotFoundForUnknownId()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var a = await AddDefaultNamedPod(db, "Pod");
+        var controller = new GarminNamesController(db);
+
+        var status = Assert.IsType<GarminNameStatusDto>(Assert.IsType<OkObjectResult>((await controller.GetStatus(a.Id)).Result).Value);
+
+        Assert.Equal(("Melbourne Ultimate Disc", "Pod"), (status.Name, status.Pending));
+        Assert.IsType<NotFoundResult>((await controller.GetStatus(a.Id + 1)).Result);
+    }
+
     [Theory]
     [InlineData(true, null)]
     [InlineData(false, "Pod")]

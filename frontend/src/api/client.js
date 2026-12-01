@@ -526,6 +526,10 @@ export function updateActivityReflection(id, reflection) {
   })
 }
 
+export function getGarminNameStatus(id) {
+  return apiFetch(`/api/garmin-names/${id}`)
+}
+
 // Rename the activity in Garmin by hand. Returns { name, pending }: the sync
 // container pushes `pending` within seconds (or at the next sync).
 export function setGarminName(id, name) {
