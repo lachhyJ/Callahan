@@ -274,6 +274,13 @@ public class ActivitiesController : ControllerBase
                     activity.ActivitySessionTypeId = sessionType.Id;
                     activity.ActivitySessionType = sessionType;
                     activity.SessionTags.Add(new ActivitySessionTag { ActivitySessionTypeId = sessionType.Id, SessionType = sessionType });
+
+                    // Club Training is the one auto-tag trusted enough to rename
+                    // on: it follows the fixed club slot. Other auto-tags stay
+                    // guesses until set by hand. Nothing to kick: the sync run
+                    // pushes queued names at its end.
+                    if (sessionType.Name == UltimateSessionClassifier.ClubTraining)
+                        await GarminActivityNamer.QueueAsync(_db, activity);
                 }
             }
         }

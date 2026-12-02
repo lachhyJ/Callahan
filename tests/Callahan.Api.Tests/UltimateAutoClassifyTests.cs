@@ -77,6 +77,26 @@ public class UltimateAutoClassifyTests
         Assert.Null(await Tagged(db, Req("Ultimate", "2026-09-06 12:00:00", 10800)));
     }
 
+    // A Club Training auto-tag queues the Garmin rename, but only over Garmin's
+    // default name; an untagged session queues nothing.
+    [Theory]
+    [InlineData("Melbourne Ultimate Disc", "2026-09-09 19:10:00", "Chilly Training")]  // slot fallback
+    [InlineData("Chilly Training", "2026-09-09 19:10:00", null)]                       // already named
+    [InlineData("Melbourne Ultimate Disc", "2026-09-09 13:00:00", null)]               // no tag
+    public async Task ClubTrainingAutoTag_QueuesTheGarminRename(string title, string start, string? expected)
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        db.Seasons.Add(new Season { Name = "26/27", StartDate = new DateOnly(2026, 8, 1), EndDate = new DateOnly(2027, 4, 1), ClubName = "Chilly" });
+        await db.SaveChangesAsync();
+        var req = Req(title, start, 7000, new DateOnly(2026, 9, 9)) with
+        {
+            RawJson = $$"""{"activityId":1,"startTimeLocal":"{{start}}","locationName":"Melbourne"}""",
+        };
+        await new ActivitiesController(db).Create(req);
+        Assert.Equal(expected, (await db.Activities.SingleAsync()).GarminNamePending);
+    }
+
     [Fact]
     public async Task ReSync_NeverOverwritesAManualTagOrClear()
     {
