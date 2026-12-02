@@ -15,4 +15,10 @@ public record CalendarEvent(
     string? Href = null,
     // The event's whole iCalendar resource as read, so a move can change the time and
     // leave everything else (notes, alarms, a time zone) as it was.
-    string? Ics = null);
+    string? Ics = null,
+    // Exact wall-clock start and end, for the Tonight agenda. Null when an event was built
+    // without them (the planner never needs them). An all-day event has Part == null and
+    // an exclusive End on the day after it finishes.
+    DateTime? Start = null,
+    DateTime? End = null,
+    string? Location = null);

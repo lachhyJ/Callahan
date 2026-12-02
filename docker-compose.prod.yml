@@ -24,6 +24,13 @@ services:
       # loudly rather than silently mounting an empty directory and leaving the
       # Program page showing "not configured".
       - "${PROGRAM_DOCS_HOST_PATH:?set PROGRAM_DOCS_HOST_PATH in .env beside docker-compose.prod.yml}:/app/ProgramDocs:ro"
+      # Read-only: where the phone last reported itself, for the Tonight widget's
+      # weather. Written nightly by the NAS's phone-loc gate into Moxie's workspace; the
+      # same file Moxie's weather.py reads. The DIRECTORY is mounted, not the file: the
+      # writer replaces the file atomically, which would leave a file mount pointing at
+      # the old inode. If it is missing or unreadable the widget falls back to home. The
+      # container side must match Tonight:LocationFile's default (WeatherClient).
+      - "${PHONE_LOCATION_HOST_PATH:-/root/.openclaw/workspace/location}:/app/PhoneLocation:ro"
     # Gates the frontend's depends_on below: /api/health round-trips the DB
     # connection, so "healthy" means the backend can actually serve requests,
     # not just that the process started. Without this a deploy's container

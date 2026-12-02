@@ -28,6 +28,13 @@ public interface ICalendarClient
     Task<IReadOnlyList<CalendarEvent>> GetClubEventsAsync(DateOnly from, DateOnly to, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<CalendarEvent>>([]);
 
+    // Everything on the Training and club calendars from `from` to `to` (training days),
+    // recurring series expanded, with exact start and end times. Read-only; this is what
+    // the Tonight widget lists. Throws CalendarUnavailableException when a calendar can't
+    // be read; empty when nothing is configured.
+    Task<IReadOnlyList<CalendarEvent>> GetAgendaAsync(DateOnly from, DateOnly to, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<CalendarEvent>>([]);
+
     // Writes. Only ever to the Training calendar. A new event is written at the part
     // of the day's default start; a move keeps the event's length and everything else
     // about it; a delete removes the event. Moves and deletes carry the ETag the event

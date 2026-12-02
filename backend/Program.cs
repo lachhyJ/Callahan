@@ -1,3 +1,4 @@
+using Callahan.Api.Services.Tonight;
 using System.Text;
 using System.Threading.RateLimiting;
 using Callahan.Api;
@@ -55,6 +56,7 @@ builder.Services.AddHttpClient<ICalendarClient, CalDavCalendarClient>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(15);
 });
+builder.Services.AddHttpClient<IWeatherClient, WeatherClient>();
 builder.Services.AddHttpClient<WatchRebuildClient>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(45);

@@ -54,6 +54,8 @@ public static class IcalEventParser
             if (Start(dtstart.Value, userZone) is not { } first) continue;
             var allDay = dtstart.Value.Trim().Length == 8;
             var title = p.TryGetValue("SUMMARY", out var s) ? Unescape(s.Value).Trim() : "";
+            var location = LocationOf(p);
+            var length = EndOf(p, first, userZone, allDay) is { } firstEnd ? firstEnd - first : (TimeSpan?)null;
             var excluded = p.ExDates
                 .SelectMany(v => v.Split(','))
                 .Select(v => Start(v, userZone))
@@ -79,7 +81,8 @@ public static class IcalEventParser
                 if (excluded.Contains(start.Date) || replaced.Contains((uid.Value.Trim(), start.Date))) continue;
                 var (day, part) = allDay ? (DateOnly.FromDateTime(start), null) : Bucket(start);
                 if (day < from || day > to) continue;
-                result.Add(new CalendarEvent(uid.Value.Trim(), title, day, part, etag, href, ics));
+                result.Add(new CalendarEvent(uid.Value.Trim(), title, day, part, etag, href, ics,
+                    start, length is { } l ? start + l : null, location));
             }
         }
 
@@ -218,13 +221,38 @@ public static class IcalEventParser
         if (!p.TryGetValue("DTSTART", out var dtstart) || Start(dtstart.Value, zone) is not { } start) return null;
 
         var title = p.TryGetValue("SUMMARY", out var s) ? Unescape(s.Value) : "";
-        if (dtstart.Value.Trim().Length == 8)
+        var allDay = dtstart.Value.Trim().Length == 8;
+        var end = EndOf(p, start, zone, allDay);
+        var location = LocationOf(p);
+        if (allDay)
         {
-            return new CalendarEvent(uid.Value.Trim(), title.Trim(), DateOnly.FromDateTime(start), null, etag, href, raw);
+            return new CalendarEvent(uid.Value.Trim(), title.Trim(), DateOnly.FromDateTime(start), null, etag, href, raw, start, end, location);
         }
 
         var (day, part) = TimeOfDayBuckets.FromStart(start);
-        return new CalendarEvent(uid.Value.Trim(), title.Trim(), day, part, etag, href, raw);
+        return new CalendarEvent(uid.Value.Trim(), title.Trim(), day, part, etag, href, raw, start, end, location);
+    }
+
+    private static string? LocationOf(Props p) =>
+        p.TryGetValue("LOCATION", out var l) && Unescape(l.Value).Trim() is { Length: > 0 } text ? text.Replace('\n', ' ') : null;
+
+    // DTEND, else DTSTART + DURATION; null when the event gives neither. For an all-day
+    // event with no end the iCalendar default is one day.
+    private static DateTime? EndOf(Props p, DateTime start, TimeZoneInfo zone, bool allDay)
+    {
+        if (p.TryGetValue("DTEND", out var dtend) && Start(dtend.Value, zone) is { } end) return end;
+        if (p.TryGetValue("DURATION", out var dur) && Duration(dur.Value) is { } d) return start + d;
+        return allDay ? start.AddDays(1) : null;
+    }
+
+    // The simple forms Calendar writes: PT1H, PT45M, P1D, P1W, PT1H30M.
+    private static TimeSpan? Duration(string v)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(v.Trim(),
+            @"^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$");
+        if (!m.Success) return null;
+        int G(int i) => m.Groups[i].Success ? int.Parse(m.Groups[i].Value) : 0;
+        return TimeSpan.FromDays(G(1) * 7 + G(2)) + TimeSpan.FromHours(G(3)) + TimeSpan.FromMinutes(G(4)) + TimeSpan.FromSeconds(G(5));
     }
 
     // Unfolds continuation lines (a leading space or tab) and splits NAME;PARAMS:VALUE.

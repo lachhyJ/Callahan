@@ -9,5 +9,6 @@ struct CallahanWidgetsBundle: WidgetBundle {
         WeekWidget()
         QuotesWidget()
         OverviewWidget()
+        TonightWidget()
     }
 }

@@ -4,6 +4,7 @@ using Callahan.Api.Data;
 using Callahan.Api.DTOs;
 using Callahan.Api.Services;
 using Callahan.Api.Services.Calendar;
+using Callahan.Api.Services.Tonight;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -39,9 +40,11 @@ public class WidgetController : ControllerBase
     private readonly IConfiguration _config;
     private readonly TimeProvider _time;
     private readonly ICalendarClient? _calendar;
+    private readonly IWeatherClient? _weather;
 
-    public WidgetController(AppDbContext db, IConfiguration config, TimeProvider? time = null, ICalendarClient? calendar = null)
+    public WidgetController(AppDbContext db, IConfiguration config, TimeProvider? time = null, ICalendarClient? calendar = null, IWeatherClient? weather = null)
     {
+        _weather = weather;
         _db = db;
         _config = config;
         _time = time ?? TimeProvider.System;
@@ -55,6 +58,12 @@ public class WidgetController : ControllerBase
     {
         if (!KeyMatches()) return NotFound();
 
+        var status = await LoadTrainingStatusAsync();
+        return status is null ? NoContent() : Ok(status);
+    }
+
+    private async Task<WidgetTrainingStatusDto?> LoadTrainingStatusAsync()
+    {
         var cutoff = _time.Today().AddDays(-WindowDays);
         var row = await _db.DailyWellness
             .Where(w => w.Date >= cutoff && w.TrainingStatusCode != null)
@@ -63,7 +72,7 @@ public class WidgetController : ControllerBase
                 w.Date, w.TrainingStatusCode!.Value, w.AcwrRatio, w.AcuteLoad, w.ChronicLoad))
             .FirstOrDefaultAsync();
 
-        if (row is null) return NoContent();
+        if (row is null) return null;
 
         // Up to a week of ACWR readings ending on the status day, for the sparkline.
         var trendFrom = row.Date.AddDays(-WindowDays);
@@ -73,7 +82,7 @@ public class WidgetController : ControllerBase
             .Take(TrendPoints)
             .Select(w => new { w.Date, Acwr = w.AcwrRatio!.Value })
             .ToListAsync();
-        return Ok(row with { Trend = readings.OrderBy(r => r.Date).Select(r => r.Acwr).ToList() });
+        return row with { Trend = readings.OrderBy(r => r.Date).Select(r => r.Acwr).ToList() };
     }
 
     // How much of the program's week is done, from what was logged (see
@@ -101,6 +110,55 @@ public class WidgetController : ControllerBase
             .Select(q => new WidgetQuoteDto(q.Id, q.Text, q.PinnedAt != null))
             .ToListAsync();
         return Ok(quotes);
+    }
+
+    // Everything the Tonight widget shows, in one payload. "Tomorrow" is the training day
+    // after today's (3 am cutoff), so a widget opened at 1 am still looks ahead to the
+    // day that is about to start. Each block fails on its own: a dead calendar or weather
+    // source leaves that block empty and the rest intact.
+    [HttpGet("tonight")]
+    public async Task<ActionResult<WidgetTonightDto>> GetTonight(CancellationToken ct = default)
+    {
+        if (!KeyMatches()) return NotFound();
+
+        var today = CalendarDates.TrainingDay(_time.LocalNow());
+        var tomorrow = today.AddDays(1);
+
+        // Fetched together: the calendar and weather are slow, the database is not.
+        var agendaTask = LoadAgendaAsync(tomorrow, ct);
+        var weatherTask = _weather is null ? Task.FromResult<WidgetTonightWeatherDto?>(null) : _weather.ForecastAsync(tomorrow, ct);
+
+        // Week as of tomorrow: its Planned chip on tomorrow's day is the planned session,
+        // and Left is what is still to do from then. Crossing into a new week resets both.
+        var week = await WeekSoFarLoader.LoadAsync(_db, tomorrow, _calendar, ct);
+        var status = await LoadTrainingStatusAsync();
+        var recovery = await _db.DailyWellness
+            .Where(w => w.Date >= today.AddDays(-2) && w.SleepSeconds != null)
+            .OrderByDescending(w => w.Date)
+            .Select(w => new WidgetTonightRecoveryDto(w.Date, w.SleepSeconds, w.SleepScore, w.HrvLastNightAvg, w.HrvWeeklyAvg, w.HrvStatus))
+            .FirstOrDefaultAsync(ct);
+        var quotes = await _db.Quotes
+            .OrderBy(q => q.Id)
+            .Select(q => new WidgetQuoteDto(q.Id, q.Text, q.PinnedAt != null))
+            .ToListAsync(ct);
+
+        var (agenda, unavailable) = await agendaTask;
+        return Ok(new WidgetTonightDto(today, tomorrow, agenda, unavailable, week, status, recovery, await weatherTask, quotes));
+    }
+
+    private async Task<(List<WidgetTonightEventDto> Agenda, bool Unavailable)> LoadAgendaAsync(DateOnly day, CancellationToken ct)
+    {
+        if (_calendar is not { IsConfigured: true }) return ([], false);
+        try
+        {
+            // A week back, so a multi-day all-day event that began earlier still shows.
+            var events = await _calendar.GetAgendaAsync(day.AddDays(-7), day, ct);
+            return (TonightAgenda.For(day, events), false);
+        }
+        catch (CalendarUnavailableException)
+        {
+            return ([], true);
+        }
     }
 
     private bool KeyMatches()

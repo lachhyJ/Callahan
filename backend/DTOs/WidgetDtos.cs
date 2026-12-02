@@ -48,3 +48,50 @@ public record WidgetWeekDto(
 public record WidgetDistanceDayDto(int DayOfWeek, double? Km, double? LastWeekKm);
 
 public record WidgetDistanceDto(double WeekKm, double LastWeekKm, List<WidgetDistanceDayDto> Days);
+
+// The Tonight widget (Sleep Focus page): everything it shows, built server-side so the
+// widget only renders. `Day` is tomorrow's training day (3 am cutoff, the user-switchable
+// zone), sent back so the widget never works it out from the device clock. Any block can
+// be null or empty when its source is down; the widget leaves it out rather than failing.
+public record WidgetTonightDto(
+    DateOnly Today,
+    DateOnly Day,
+    List<WidgetTonightEventDto> Agenda,
+    // True when a calendar is configured but couldn't be read, so "nothing on" isn't shown
+    // as if it were a fact.
+    bool AgendaUnavailable,
+    WidgetWeekDto? Week,
+    WidgetTrainingStatusDto? Status,
+    WidgetTonightRecoveryDto? Recovery,
+    WidgetTonightWeatherDto? Weather,
+    // The whole live list; the widget picks the day's quote itself (see QuotePicker.swift).
+    List<WidgetQuoteDto> Quotes);
+
+// Wall-clock minutes from midnight on the day, not instants: calendar times in this app
+// are wall-clock (see CalendarEvent), so "9am" reads as 9am on a trip too. `EndMinute`
+// can pass 1440 for an event that runs past midnight. Both are null for an all-day event.
+public record WidgetTonightEventDto(string Title, int? StartMinute, int? EndMinute, bool AllDay, string? Location);
+
+// Last night's sleep and HRV against the baseline Garmin already supplies. Not the
+// readiness insight's wording: the widget has room for the figures, not the sentence.
+public record WidgetTonightRecoveryDto(
+    DateOnly Date,
+    int? SleepSeconds,
+    int? SleepScore,
+    int? HrvLastNight,
+    int? HrvWeeklyAvg,
+    string? HrvStatus);
+
+// One day's forecast for the phone's location. `Place` is null at home. `Note` says the
+// location is stale ("location 2d old"). `RainWindow` is the span of hours with a 50%
+// chance or better ("Rain likely 3pm-7pm"), null on a dry day.
+public record WidgetTonightWeatherDto(
+    string? Place,
+    string Word,
+    int? HighC,
+    int GustKmh,
+    int RainChance,
+    double RainMmMin,
+    double RainMmMax,
+    string? RainWindow,
+    string? Note);

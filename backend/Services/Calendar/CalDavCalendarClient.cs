@@ -45,6 +45,20 @@ public class CalDavCalendarClient(
         return await ReadAsync(name, from, to, expand: true, ct);
     }
 
+    // Both calendars, expanded, for the Tonight agenda. Nothing here is written back, so
+    // expanding the Training calendar is safe (see GetClubEventsAsync for why it isn't
+    // done for the planner).
+    public async Task<IReadOnlyList<CalendarEvent>> GetAgendaAsync(DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        if (!IsConfigured) return [];
+        var names = new List<string> { TrainingCalendarName };
+        if (ClubCalendarName is { Length: > 0 } club && !string.Equals(club, TrainingCalendarName, StringComparison.OrdinalIgnoreCase)) names.Add(club);
+
+        var events = new List<CalendarEvent>();
+        foreach (var name in names) events.AddRange(await ReadAsync(name, from, to, expand: true, ct));
+        return events;
+    }
+
     private string TrainingCalendarName => config["Calendar:CalendarName"] is { Length: > 0 } n ? n : "Training";
 
     // Empty turns the club calendar off; unset means "Mine".
