@@ -88,6 +88,13 @@ enum TonightFormat {
         return min == 0 ? "\(h12) \(suffix)" : "\(h12):" + String(format: "%02d", min) + " \(suffix)"
     }
 
+    /// 480 -> "8am", 1320 -> "10pm", 1500 -> "1am". Whole hours only, for the strip's scale.
+    static func hourLabel(minutes: Int) -> String {
+        let h24 = (((minutes / 60) % 24) + 24) % 24
+        let h12 = h24 % 12 == 0 ? 12 : h24 % 12
+        return "\(h12)" + (h24 < 12 ? "am" : "pm")
+    }
+
     /// 25920 -> "7h 12m".
     static func duration(seconds: Int) -> String {
         let minutes = seconds / 60
@@ -230,12 +237,15 @@ private struct TonightContent: View {
     let fetchFailed: Bool
     let now: Date
 
-    /// Rows that fit under the header without crowding the lines below.
-    private let maxRows = 6
+    /// Rows that fit under the header and the day strip without crowding the lines below.
+    private let maxRows = 5
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
+            if !payload.agendaUnavailable, payload.agenda.contains(where: { !$0.allDay && $0.startMinute != nil }) {
+                DayStrip(events: payload.agenda)
+            }
             agenda
             Spacer(minLength: 0)
             Divider()
@@ -308,7 +318,7 @@ private struct TonightContent: View {
                     Text("+\(payload.agenda.count - shown.count) more")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .padding(.leading, 62)
+                        .padding(.leading, EventRow.timeWidth + 8)
                 }
             }
         }
@@ -340,7 +350,9 @@ private struct TonightContent: View {
             let style = StatusStyle.forCode(status.code)
             parts.append(status.acwrRatio.map { "\(style.label) · ACWR " + String(format: "%.1f", $0) } ?? style.label)
         }
-        if let week = payload.week, !week.left.isEmpty { parts.append(week.leftText) }
+        // Planned chips are program sessions not yet done, so they are a subset of Left;
+        // when they are all of it, "Left" would repeat the planned session.
+        if let week = payload.week, !week.left.isEmpty, week.left.count > planned.count { parts.append(week.leftText) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -358,14 +370,26 @@ private struct TonightContent: View {
 }
 
 private struct EventRow: View {
+    /// Wide enough for "12:45 pm" on one line at caption size.
+    static let timeWidth: CGFloat = 62
+
     let event: TonightPayload.Event
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(event.allDay ? "All day" : TonightFormat.clock(minutes: event.startMinute ?? 0))
-                .font(.caption.weight(.semibold).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 54, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(event.allDay ? "All day" : TonightFormat.clock(minutes: event.startMinute ?? 0))
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                if !event.allDay, let end = event.endMinute {
+                    Text(TonightFormat.clock(minutes: end))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .fixedSize()
+            .frame(width: Self.timeWidth, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) {
                 Text(event.title)
                     .font(.subheadline.weight(.medium))
@@ -378,6 +402,62 @@ private struct EventRow: View {
                 }
             }
         }
+    }
+}
+
+/// The day's timed events as blocks on one line, so the shape of the day (a long shift,
+/// a free afternoon) shows at a glance, like the system Calendar widget's time blocks
+/// but without its empty early-morning hours: the strip spans 8 am to 10 pm, widened to
+/// the whole hour around anything earlier or later. Overlaps draw on top of each other,
+/// each block translucent so they still read. Shape only, so it survives Clear and Tinted.
+struct DayStrip: View {
+    let events: [TonightPayload.Event]
+
+    /// (start, end) minutes for the timed events; an event with no end gets a sliver.
+    private var spans: [(Int, Int)] {
+        events.compactMap { e in
+            guard !e.allDay, let start = e.startMinute else { return nil }
+            return (start, max(e.endMinute ?? start, start + 15))
+        }
+    }
+
+    private var range: (lo: Int, hi: Int) {
+        let lo = min(8 * 60, (spans.map(\.0).min() ?? 480) / 60 * 60)
+        let latest = spans.map(\.1).max() ?? 1320
+        // Past midnight is allowed (a late shift), capped at 3 am.
+        let hi = min(max(22 * 60, (latest + 59) / 60 * 60), 27 * 60)
+        return (lo, hi)
+    }
+
+    var body: some View {
+        let (lo, hi) = range
+        let width = Double(hi - lo)
+        VStack(spacing: 2) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.primary.opacity(0.12))
+                    ForEach(Array(spans.enumerated()), id: \.offset) { _, span in
+                        let start = Double(max(span.0, lo) - lo) / width
+                        let end = Double(min(span.1, hi) - lo) / width
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(.primary.opacity(0.55))
+                            .frame(width: max(3, (end - start) * geo.size.width))
+                            .offset(x: start * geo.size.width)
+                    }
+                }
+            }
+            .frame(height: 10)
+            HStack {
+                Text(TonightFormat.hourLabel(minutes: lo))
+                Spacer()
+                Text(TonightFormat.hourLabel(minutes: (lo + hi) / 2 / 60 * 60))
+                Spacer()
+                Text(TonightFormat.hourLabel(minutes: hi))
+            }
+            .font(.system(size: 9).monospacedDigit())
+            .foregroundStyle(.secondary)
+        }
+        .widgetAccentable()
     }
 }
 
