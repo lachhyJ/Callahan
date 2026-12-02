@@ -251,8 +251,19 @@ public static class IcalEventParser
         var m = System.Text.RegularExpressions.Regex.Match(v.Trim(),
             @"^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$");
         if (!m.Success) return null;
-        int G(int i) => m.Groups[i].Success ? int.Parse(m.Groups[i].Value) : 0;
-        return TimeSpan.FromDays(G(1) * 7 + G(2)) + TimeSpan.FromHours(G(3)) + TimeSpan.FromMinutes(G(4)) + TimeSpan.FromSeconds(G(5));
+        // Bounded so a malformed value is one event without an end, never an overflow
+        // that fails the whole calendar read (and the Plan page with it).
+        const long maxSeconds = 366L * 86400;
+        long total = 0;
+        long[] scale = [7 * 86400, 86400, 3600, 60, 1];
+        for (var i = 1; i <= 5; i++)
+        {
+            if (!m.Groups[i].Success) continue;
+            if (!long.TryParse(m.Groups[i].Value, out var n) || n > maxSeconds) return null;
+            total += n * scale[i - 1];
+            if (total > maxSeconds) return null;
+        }
+        return TimeSpan.FromSeconds(total);
     }
 
     // Unfolds continuation lines (a leading space or tab) and splits NAME;PARAMS:VALUE.

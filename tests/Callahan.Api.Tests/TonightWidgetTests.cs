@@ -54,6 +54,18 @@ public class TonightWidgetTests
         Assert.Equal(new DateTime(2026, 12, 3, 10, 30, 0), e.End);
     }
 
+    [Theory]
+    [InlineData("PT99999999999999999999H")]
+    [InlineData("P9999999W")]
+    public void AnAbsurdDurationLeavesTheEndUnsetRatherThanFailingTheRead(string duration)
+    {
+        var ics = $"BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a\nDTSTART:20261203T090000\nDURATION:{duration}\nSUMMARY:Gym\nEND:VEVENT\nEND:VCALENDAR";
+
+        var e = Assert.Single(IcalEventParser.Parse(ics, Melbourne));
+
+        Assert.Null(e.End);
+    }
+
     [Fact]
     public void AnAllDayEventEndsTheDayAfterItsLastDay()
     {
