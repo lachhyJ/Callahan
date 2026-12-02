@@ -92,4 +92,58 @@ public class ClubSessionsTests
         Assert.IsType<OkObjectResult>(one.Result);
         Assert.IsType<NotFoundResult>((await new ClubSessionsController(db).Get(99999)).Result);
     }
+
+    [Fact]
+    public async Task Stream_ReturnsSpeedHrAndLapWindows_ClampedToTheTrack()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var id = await Add(db, ClubTraining, new DateOnly(2026, 11, 25), "{}", track: false);
+        var a = db.Activities.Single(x => x.Id == id);
+        var start = new DateTime(2026, 11, 25, 8, 0, 0, DateTimeKind.Utc);
+        a.Track = new ActivityTrack
+        {
+            StartEpochMs = new DateTimeOffset(start).ToUnixTimeMilliseconds(), SampleCount = 4,
+            SamplesJson = """{"t":[0,2,4,600],"lat":[0,0,0,0],"lon":[0,0,0,0],"spd":[1,6.5,2,0],"hr":[90,null,140,120]}""",
+        };
+        // Lap 1 starts 30 s before the first sample, lap 2 runs past the last one.
+        db.ActivityLaps.Add(new ActivityLap { ActivityId = id, LapIndex = 1, StartTimeGmt = start.AddSeconds(-30), DurationSeconds = 330 });
+        db.ActivityLaps.Add(new ActivityLap { ActivityId = id, LapIndex = 2, StartTimeGmt = start.AddSeconds(300), DurationSeconds = 900 });
+        db.ActivityLaps.Add(new ActivityLap { ActivityId = id, LapIndex = 3, StartTimeGmt = null, DurationSeconds = 10 });
+        await db.SaveChangesAsync();
+
+        var s = (Callahan.Api.DTOs.ClubSessionStreamDto)((OkObjectResult)(await new ClubSessionsController(db).GetStream(id)).Result!).Value!;
+        Assert.Equal(new[] { 0, 2, 4, 600 }, s.T);
+        Assert.Equal(6.5, s.Spd[1]);
+        Assert.Equal(new int?[] { 90, null, 140, 120 }, s.Hr);
+        Assert.Equal(new[] { (1, 0, 300), (2, 300, 600) }, s.Laps.Select(l => (l.Index, l.StartSec, l.EndSec)));
+    }
+
+    [Fact]
+    public async Task Stream_OldTrackHasNoHr_OneLapGivesNoBands_NoTrackIs204()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var withTrack = await Add(db, ClubTraining, new DateOnly(2026, 11, 25), "{}", track: true);
+        db.ActivityLaps.Add(new ActivityLap { ActivityId = withTrack, LapIndex = 1, StartTimeGmt = DateTime.UnixEpoch, DurationSeconds = 2 });
+        await db.SaveChangesAsync();
+        var badHr = await Add(db, ClubTraining, new DateOnly(2026, 11, 27), "{}", track: false);
+        db.Activities.Single(x => x.Id == badHr).Track = new ActivityTrack
+        {
+            SampleCount = 3, // hr one short: dropped rather than drawn misaligned
+            SamplesJson = """{"t":[0,1,2],"lat":[0,0,0],"lon":[0,0,0],"spd":[1,2,3],"hr":[90,95]}""",
+        };
+        await db.SaveChangesAsync();
+        var noTrack = await Add(db, ClubTraining, new DateOnly(2026, 11, 26), "{}", track: false);
+        var notClub = await Add(db, Pod, new DateOnly(2026, 11, 26), "{}", track: true);
+
+        var c = new ClubSessionsController(db);
+        var s = (Callahan.Api.DTOs.ClubSessionStreamDto)((OkObjectResult)(await c.GetStream(withTrack)).Result!).Value!;
+        Assert.Null(s.Hr);
+        Assert.Empty(s.Laps);
+        var bad = (Callahan.Api.DTOs.ClubSessionStreamDto)((OkObjectResult)(await c.GetStream(badHr)).Result!).Value!;
+        Assert.Null(bad.Hr);
+        Assert.IsType<NoContentResult>((await c.GetStream(noTrack)).Result);
+        Assert.IsType<NotFoundResult>((await c.GetStream(notClub)).Result);
+    }
 }

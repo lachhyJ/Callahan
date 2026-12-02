@@ -4378,6 +4378,29 @@ td {
   font-variant-numeric: tabular-nums;
 }
 
+.club-stream-chart {
+  margin: var(--space-sm) 0;
+}
+
+.club-stream-svg {
+  touch-action: pan-y;
+}
+
+.club-stream-line {
+  stroke-width: 1.25;
+}
+
+.club-stream-threshold {
+  stroke: var(--text-tertiary);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.club-stream-panel-label {
+  fill: var(--text-tertiary);
+  font-size: var(--text-2xs);
+}
+
 .trend-chart-caption {
   display: block;
   margin-top: var(--space-2xs);

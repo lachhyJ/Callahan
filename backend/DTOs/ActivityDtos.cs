@@ -126,12 +126,15 @@ public record ActivityLapsResponse(List<ActivityLapDto> Laps, decimal? HighSpeed
 
 // PUT /api/activities/{id}/track body. Samples are four parallel arrays; T is
 // seconds from StartEpochMs. Same shape the sync builds and the test fixtures
-// carry.
+// carry. Hr is the wrist heart rate per sample, null where a sample had no
+// reading; the whole array is absent on tracks synced before it was kept
+// (2026-12-03), so readers must treat it as optional.
 public record TrackSamplesDto(
     List<double> T,
     List<double> Lat,
     List<double> Lon,
-    List<double> Spd);
+    List<double> Spd,
+    List<int?>? Hr = null);
 
 public record UpsertTrackRequest(
     long StartEpochMs,
@@ -227,3 +230,16 @@ public record ClubSessionDto(
     decimal? HighSpeedDistanceM,
     int? SprintCount,
     string? GarminNamePending = null);
+
+// GET /api/club-sessions/{id}/stream: speed and heart rate across the session
+// for the chart, plus the lap windows to band behind them. T is seconds from
+// the first sample; Hr is null when the track predates HR being kept, and an
+// entry is null where that sample had no reading. Laps is empty unless the
+// session has at least two timed laps (one lap is just the whole recording).
+public record ClubSessionStreamDto(
+    IReadOnlyList<int> T,
+    IReadOnlyList<double> Spd,
+    IReadOnlyList<int?>? Hr,
+    IReadOnlyList<ClubSessionLapDto> Laps);
+
+public record ClubSessionLapDto(int Index, int StartSec, int EndSec);

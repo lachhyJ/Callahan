@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { getClubSession, getClubSessions } from '../api/client'
+import { getClubSession, getClubSessions, getClubSessionStream } from '../api/client'
 import { formatDateLong, formatTimeOfDay } from '../dateUtils'
 import { formatHoursMinutes } from '../utils/format'
 import { zoneShares, versusUsual, formatVersus } from '../utils/clubSessions'
 import GarminNameEditor from '../components/GarminNameEditor'
+import ClubSessionStreamChart from '../components/ClubSessionStreamChart'
 
 function Stat({ label, value, unit, versus }) {
   if (value == null) return null
@@ -29,6 +30,7 @@ export default function ClubSessionPage() {
   const { sessionId } = useParams()
   const [session, setSession] = useState(null)
   const [all, setAll] = useState([])
+  const [stream, setStream] = useState(null)
   const [error, setError] = useState(null)
 
   useEffect(() => {
@@ -38,6 +40,13 @@ export default function ClubSessionPage() {
       // 404 covers a deleted activity, one no longer tagged Club Training, and one from before the club-session count start.
       err.status === 404 ? 'This isn\'t in the club sessions list. It may have been retagged or deleted, or be from before 18 Nov, when club sessions start counting.' : err.message,
     ))
+  }, [sessionId])
+
+  // Silent like the comparison: the chart is an extra, and a failed or empty
+  // (204) read just leaves it off the page.
+  useEffect(() => {
+    setStream(null)
+    getClubSessionStream(sessionId).then(setStream).catch(() => {})
   }, [sessionId])
 
   // Silent: the comparison is an extra, never allowed to block the figures.
@@ -79,6 +88,13 @@ export default function ClubSessionPage() {
       </div>
       {trainingEffect(session) && (
         <p className="club-training-effect">Training effect {trainingEffect(session)}</p>
+      )}
+
+      {stream?.t?.length > 1 && (
+        <section>
+          <h2 className="trend-chart-title">{stream.hr ? 'Speed and heart rate' : 'Speed'}</h2>
+          <ClubSessionStreamChart stream={stream} />
+        </section>
       )}
 
       {shares && (
