@@ -5,16 +5,19 @@ import { HIGH_SPEED_MPS, bucketStream, hrRuns, lapAt, nearestPoint } from '../ut
 import ChartGridLines from './ChartGridLines'
 
 const WIDTH = 320
-const PAD_LEFT = 34
-const PAD_RIGHT = 12
+// Just wide enough for a three-digit bpm label, so the plot lines up with the
+// text column above it instead of sitting indented.
+const PAD_LEFT = 25
+const PAD_RIGHT = 4
 const PAD_TOP = 18 // room for lap numbers above the speed panel
 const PANEL_H = 96
 const PANEL_GAP = 22 // room for the HR panel's title
 const PAD_BOTTOM = 22
 const PLOT_W = WIDTH - PAD_LEFT - PAD_RIGHT
-// Bucket so there are roughly two points per plot unit: a 2 h session gets
-// ~25 s buckets, a short one never goes below the stream's own spacing.
-const POINTS = PLOT_W * 2
+// About one point per plot unit (~28 s slices on a 2 h session). Twice that
+// read as a sawtooth at phone width; each point still keeps its slice's peak
+// speed, so sprints survive the coarser slicing.
+const POINTS = PLOT_W
 
 // A lap number is only drawn when its band is wide enough to hold one.
 const MIN_LABEL_WIDTH = 9
