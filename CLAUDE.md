@@ -39,6 +39,12 @@ the next resume (the webview reloads itself then if the served bundle differs), 
 that while a workout is active it keeps the old bundle until that session ends. The
 user should not have to remember either.
 
+After a push to `main` from a worktree, once the deploy is green, fast-forward the
+primary checkout (`git pull --ff-only`) before reporting — unless its uncommitted
+files overlap the incoming diff, in which case say so. Xcode builds from the primary
+checkout, so a native change isn't on the phone until this happens. (Missed twice,
+2026-09-05 and 2026-12-02, while it lived only in memory.)
+
 The workflow reads the NAS address and SSH user from repo secrets; third-party actions are pinned to commit SHAs (bump deliberately).
 
 ## Concurrent work — Callahan-specific
