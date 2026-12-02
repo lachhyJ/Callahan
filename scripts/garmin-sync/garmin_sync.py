@@ -62,13 +62,17 @@ file, the same pattern backend.env already uses for the API itself.
 """
 
 import argparse
+import io
 import json
 import os
 import sys
 import time
+import zipfile
 from datetime import date, timedelta
 from pathlib import Path
 
+import fitdecode
+import fitdecode.types
 import garminconnect
 import requests
 from garminconnect import (
@@ -234,6 +238,10 @@ def put_track(api_base, token, callahan_activity_id, track):
     return callahan_request("PUT", api_base, f"/api/activities/{callahan_activity_id}/track", token, track)
 
 
+def put_watch_data(api_base, token, callahan_activity_id, data):
+    return callahan_request("PUT", api_base, f"/api/activities/{callahan_activity_id}/watch-data", token, data)
+
+
 def put_heart_rate(api_base, token, workout_session_id, stream):
     return callahan_request("PUT", api_base, f"/api/workoutsessions/{workout_session_id}/heart-rate", token, stream)
 
@@ -395,6 +403,65 @@ def fetch_laps(client, garmin_activity_id):
         }
         for l in lap_dtos
     ]
+
+
+# FIT developer fields the Callahan watch app writes on every lap: the
+# ActivitySessionType id picked at start, and the block the lap belongs to.
+# Garmin's API doesn't return developer fields, so they're read from the
+# original file. Prefixed so another Connect IQ app's fields can't be taken
+# for ours.
+WATCH_TYPE_FIELD = "callahan_type"
+WATCH_BLOCK_FIELD = "callahan_block"
+WATCH_KIND_FIELD = "callahan_kind"
+
+
+def watch_data_from_fit(fit_bytes):
+    """The watch app data in one FIT file: {sessionTypeId, blocks:[{name,
+    kind, startSeconds, endSeconds}]}, consecutive laps of the same block
+    merged, times from the session start. None for a recording made without
+    the watch app (no lap carries the type field)."""
+    session_start = None
+    laps = []
+    with fitdecode.FitReader(io.BytesIO(fit_bytes)) as fr:
+        for frame in fr:
+            if not isinstance(frame, fitdecode.FitDataMessage):
+                continue
+            if frame.name == "session" and frame.has_field("start_time"):
+                session_start = frame.get_value("start_time")
+            elif frame.name == "lap":
+                dev = {f.name: f.value for f in frame.fields if isinstance(f.field_def, fitdecode.types.DevFieldDefinition)}
+                laps.append((frame.get_value("start_time"), frame.get_value("total_elapsed_time"), dev))
+    typed = [dev[WATCH_TYPE_FIELD] for _, _, dev in laps if dev.get(WATCH_TYPE_FIELD) is not None]
+    if not typed or not laps:
+        return None
+    start = session_start or laps[0][0]
+    blocks = []
+    for lap_start, elapsed, dev in laps:
+        name, kind = dev.get(WATCH_BLOCK_FIELD), dev.get(WATCH_KIND_FIELD)
+        if not name or not kind or lap_start is None or elapsed is None:
+            continue
+        s = round((lap_start - start).total_seconds())
+        e = round(s + elapsed)
+        if e <= s:
+            continue  # a zero-length lap (two quick presses)
+        if blocks and s < blocks[-1]["endSeconds"]:
+            # FIT lap starts are whole seconds, elapsed times aren't: let the
+            # later lap's start win so rounding can't overlap two blocks.
+            blocks[-1]["endSeconds"] = s
+            if blocks[-1]["endSeconds"] <= blocks[-1]["startSeconds"]:
+                blocks.pop()
+        if blocks and blocks[-1]["name"] == name and blocks[-1]["kind"] == kind:
+            blocks[-1]["endSeconds"] = e
+        else:
+            blocks.append({"name": name, "kind": kind, "startSeconds": s, "endSeconds": e})
+    return {"sessionTypeId": typed[0], "blocks": blocks}
+
+
+def fetch_watch_data(client, garmin_activity_id):
+    archive = client.download_activity(str(garmin_activity_id), dl_fmt=client.ActivityDownloadFormat.ORIGINAL)
+    with zipfile.ZipFile(io.BytesIO(archive)) as z:
+        name = next((n for n in z.namelist() if n.lower().endswith(".fit")), None)
+        return watch_data_from_fit(z.read(name)) if name else None
 
 
 # Callahan-side wire/storage keys for the projected track.
@@ -947,6 +1014,7 @@ def cmd_sync(client, days, dry_run, api_base, sync_laps=True, force_laps=False,
     synced, skipped = 0, 0
     laps_stopped = False
     tracks_stopped = False
+    watch_stopped = False
     hr_stopped = False
 
     for a in activities:
@@ -1021,6 +1089,9 @@ def cmd_sync(client, days, dry_run, api_base, sync_laps=True, force_laps=False,
             skipped += 1
             continue
 
+        # Captured before the lap push below changes what "new" means.
+        first_sync = result.get("lapCount", 0) == 0
+
         # Laps are pulled for runs and Ultimate activities. lapCount > 0 means
         # this activity's laps were already fetched on a previous run, so a
         # normal re-sync costs one extra Garmin request per *new* activity,
@@ -1063,6 +1134,28 @@ def cmd_sync(client, days, dry_run, api_base, sync_laps=True, force_laps=False,
                 tracks_stopped = True
             except requests.HTTPError as e:
                 log(f"  Failed to sync track for activity {payload['garminActivityId']}: {e}")
+
+        # Watch app data, last so the laps and track are in when the session
+        # type it carries is applied (a Game needs them for the field split).
+        # One original-file download per new Ultimate activity; most are
+        # native recordings and come back None.
+        if (sync_laps and not watch_stopped
+                and activity_type == "Ultimate"
+                and (force_laps or first_sync)):
+            try:
+                watch = fetch_watch_data(client, a.get("activityId"))
+                if watch:
+                    _, token = put_watch_data(api_base, token, result["id"], watch)
+                    log(f"  Synced watch app data ({len(watch['blocks'])} blocks) for "
+                        f"activity {payload['garminActivityId']}")
+            except GarminConnectTooManyRequestsError as e:
+                log(f"  Garmin rate-limited the recording download at activity {payload['garminActivityId']}: {e}. "
+                    f"Skipping watch app data for the rest of this run.")
+                watch_stopped = True
+            except requests.HTTPError as e:
+                log(f"  Failed to sync watch app data for activity {payload['garminActivityId']}: {e}")
+            except (zipfile.BadZipFile, fitdecode.FitError) as e:
+                log(f"  Couldn't read the recording for activity {payload['garminActivityId']}: {e}")
 
     log(f"Done: {synced} synced, {skipped} skipped.")
 

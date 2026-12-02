@@ -7,3 +7,4 @@
 # names first.
 garminconnect==0.3.10
 requests>=2.31
+fitdecode==0.11.0

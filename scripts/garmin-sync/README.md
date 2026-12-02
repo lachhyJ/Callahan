@@ -228,6 +228,19 @@ it; `--force-tracks` re-pulls every in-window Ultimate track (capped to
 in `fetch_track`. `get_activity_details` is heavier than the lap call, so a
 tournament weekend is fine but don't `--force-tracks` a wide window.
 
+## Watch app data in the normal sync
+
+Sessions recorded with the Callahan watch app carry the session type picked
+on the watch and the block each lap belongs to, as FIT developer fields
+(`callahan_type`, `callahan_block`, `callahan_kind`) on every lap. Garmin's
+API doesn't return developer fields, so for each new Ultimate activity the
+sync downloads the original recording, reads them with `fitdecode`, merges
+consecutive laps of one block, and PUTs the result to
+`/api/activities/{id}/watch-data`. A native recording has none of the fields
+and sends nothing. That's one extra download per new Ultimate activity, and
+`--force-laps` re-reads them; Callahan then refreshes the blocks but keeps the
+session type, which may have been changed by hand since.
+
 ### Backfilling a past date range
 
 The normal sync counts back `--days` from today. To pull a fixed historical

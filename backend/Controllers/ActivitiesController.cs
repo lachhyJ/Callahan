@@ -648,7 +648,7 @@ public class ActivitiesController : ControllerBase
     // they can't drift. Pure function of (activity, laps, track) - stays static,
     // no _db. Mutates each lap's FieldState and the activity's cached columns;
     // the caller saves. Requires activity.ActivitySessionType to be loaded.
-    private static void ApplyLapDerivedAggregates(Activity activity, List<ActivityLap> laps, ActivityTrack? track)
+    internal static void ApplyLapDerivedAggregates(Activity activity, List<ActivityLap> laps, ActivityTrack? track)
     {
         // Running: high-speed distance is Garmin's own ACTIVE labelling. The
         // field-state columns don't apply.

@@ -1577,6 +1577,64 @@ namespace Callahan.Api.Migrations
                     b.ToTable("UsageEvents");
                 });
 
+            modelBuilder.Entity("Callahan.Api.Models.WatchBlock", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("EndSeconds")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Index")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("StartSeconds")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("WatchSessionId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WatchSessionId");
+
+                    b.ToTable("WatchBlocks");
+                });
+
+            modelBuilder.Entity("Callahan.Api.Models.WatchSession", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ActivityId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ActivitySessionTypeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActivityId")
+                        .IsUnique();
+
+                    b.HasIndex("ActivitySessionTypeId");
+
+                    b.ToTable("WatchSessions");
+                });
+
             modelBuilder.Entity("Callahan.Api.Models.WorkoutSession", b =>
                 {
                     b.Property<int>("Id")
@@ -2225,6 +2283,36 @@ namespace Callahan.Api.Migrations
                     b.Navigation("Season");
                 });
 
+            modelBuilder.Entity("Callahan.Api.Models.WatchBlock", b =>
+                {
+                    b.HasOne("Callahan.Api.Models.WatchSession", "WatchSession")
+                        .WithMany("Blocks")
+                        .HasForeignKey("WatchSessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("WatchSession");
+                });
+
+            modelBuilder.Entity("Callahan.Api.Models.WatchSession", b =>
+                {
+                    b.HasOne("Callahan.Api.Models.Activity", "Activity")
+                        .WithOne()
+                        .HasForeignKey("Callahan.Api.Models.WatchSession", "ActivityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Callahan.Api.Models.ActivitySessionType", "SessionType")
+                        .WithMany()
+                        .HasForeignKey("ActivitySessionTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Activity");
+
+                    b.Navigation("SessionType");
+                });
+
             modelBuilder.Entity("Callahan.Api.Models.WorkoutSession", b =>
                 {
                     b.HasOne("Callahan.Api.Models.WorkoutTemplate", "WorkoutTemplate")
@@ -2302,6 +2390,11 @@ namespace Callahan.Api.Migrations
                     b.Navigation("Activities");
 
                     b.Navigation("TaperCheckIns");
+                });
+
+            modelBuilder.Entity("Callahan.Api.Models.WatchSession", b =>
+                {
+                    b.Navigation("Blocks");
                 });
 
             modelBuilder.Entity("Callahan.Api.Models.WorkoutSession", b =>

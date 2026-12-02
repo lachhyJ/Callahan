@@ -31,6 +31,8 @@ public class AppDbContext : DbContext
     public DbSet<ActivityTrack> ActivityTracks => Set<ActivityTrack>();
     public DbSet<WorkoutSessionHeartRate> WorkoutSessionHeartRates => Set<WorkoutSessionHeartRate>();
     public DbSet<Tournament> Tournaments => Set<Tournament>();
+    public DbSet<WatchSession> WatchSessions => Set<WatchSession>();
+    public DbSet<WatchBlock> WatchBlocks => Set<WatchBlock>();
     public DbSet<Season> Seasons => Set<Season>();
     public DbSet<UsageEvent> UsageEvents => Set<UsageEvent>();
     public DbSet<Routine> Routines => Set<Routine>();
@@ -183,6 +185,21 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ActivityTrack>()
             .HasIndex(t => t.ActivityId)
             .IsUnique();
+
+        // One set of watch app data per activity, gone with the activity.
+        modelBuilder.Entity<WatchSession>().HasIndex(w => w.ActivityId).IsUnique();
+        modelBuilder.Entity<WatchSession>()
+            .HasOne(w => w.Activity).WithOne()
+            .HasForeignKey<WatchSession>(w => w.ActivityId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<WatchSession>()
+            .HasOne(w => w.SessionType).WithMany()
+            .HasForeignKey(w => w.ActivitySessionTypeId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<WatchSession>()
+            .HasMany(w => w.Blocks).WithOne(b => b.WatchSession!)
+            .HasForeignKey(b => b.WatchSessionId)
+            .OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<Activity>()
             .HasOne(a => a.Track)
             .WithOne(t => t.Activity)
