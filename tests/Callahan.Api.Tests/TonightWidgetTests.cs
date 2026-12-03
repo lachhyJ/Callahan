@@ -119,13 +119,13 @@ public class TonightWidgetTests
         var agenda = TonightAgenda.For(day, [
             Timed("Lunch", 12, 30, 60),
             AllDay("Birthday", new DateTime(2026, 12, 3), new DateTime(2026, 12, 4)),
-            Timed("Gym", 7, 0, 60, "Anytime"),
+            Timed("Gym", 7, 0, 60, "Anytime") with { Color = "#CC73E1" },
         ]);
 
         Assert.Equal(["Birthday", "Gym", "Lunch"], agenda.Select(a => a.Title));
         Assert.True(agenda[0].AllDay);
         Assert.Null(agenda[0].StartMinute);
-        Assert.Equal((420, 480, "Anytime"), (agenda[1].StartMinute, agenda[1].EndMinute, agenda[1].Location));
+        Assert.Equal((420, 480, "Anytime", "#CC73E1"), (agenda[1].StartMinute, agenda[1].EndMinute, agenda[1].Location, agenda[1].Color));
     }
 
     [Fact]

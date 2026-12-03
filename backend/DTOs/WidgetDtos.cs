@@ -70,7 +70,8 @@ public record WidgetTonightDto(
 // Wall-clock minutes from midnight on the day, not instants: calendar times in this app
 // are wall-clock (see CalendarEvent), so "9am" reads as 9am on a trip too. `EndMinute`
 // can pass 1440 for an event that runs past midnight. Both are null for an all-day event.
-public record WidgetTonightEventDto(string Title, int? StartMinute, int? EndMinute, bool AllDay, string? Location);
+// `Color` is the event's calendar colour as "#RRGGBB", null when the server didn't send one.
+public record WidgetTonightEventDto(string Title, int? StartMinute, int? EndMinute, bool AllDay, string? Location, string? Color = null);
 
 // Last night's sleep and HRV against the baseline Garmin already supplies. Not the
 // readiness insight's wording: the widget has room for the figures, not the sentence.

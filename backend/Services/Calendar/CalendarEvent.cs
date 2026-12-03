@@ -21,4 +21,6 @@ public record CalendarEvent(
     // an exclusive End on the day after it finishes.
     DateTime? Start = null,
     DateTime? End = null,
-    string? Location = null);
+    string? Location = null,
+    // The calendar's own colour ("#RRGGBB"), set only on the Tonight agenda's read.
+    string? Color = null);

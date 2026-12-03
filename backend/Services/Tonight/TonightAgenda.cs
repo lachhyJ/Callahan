@@ -3,7 +3,8 @@ using Callahan.Api.Services.Calendar;
 
 namespace Callahan.Api.Services.Tonight;
 
-// Tomorrow's list for the Tonight widget: a time-ordered agenda, not an hourly grid.
+// Tomorrow's events for the Tonight widget, time-ordered. The widget lays them out as a
+// day grid itself; the server only picks and orders them.
 public static class TonightAgenda
 {
     public const int MaxEvents = 12;
@@ -24,12 +25,12 @@ public static class TonightAgenda
             .ThenBy(x => x.Event.Title, StringComparer.OrdinalIgnoreCase)
             .Take(MaxEvents)
             .Select(x => x.Event.Part is null
-                ? new WidgetTonightEventDto(x.Event.Title, null, null, true, x.Event.Location)
+                ? new WidgetTonightEventDto(x.Event.Title, null, null, true, x.Event.Location, x.Event.Color)
                 : new WidgetTonightEventDto(
                     x.Event.Title,
                     Minutes(x.Start, midnight),
                     x.Event.End is { } end ? Minutes(end, midnight) : null,
-                    false, x.Event.Location))
+                    false, x.Event.Location, x.Event.Color))
             .ToList();
     }
 
