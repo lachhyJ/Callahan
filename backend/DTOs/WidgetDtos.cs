@@ -50,8 +50,9 @@ public record WidgetDistanceDayDto(int DayOfWeek, double? Km, double? LastWeekKm
 public record WidgetDistanceDto(double WeekKm, double LastWeekKm, List<WidgetDistanceDayDto> Days);
 
 // The Tonight widget (Sleep Focus page): everything it shows, built server-side so the
-// widget only renders. `Day` is tomorrow's training day (3 am cutoff, the user-switchable
-// zone), sent back so the widget never works it out from the device clock. Any block can
+// widget only renders. `Day` is the day shown: today's training day from 3 am to midday
+// (a morning briefing), the next one otherwise (the bedtime look-ahead). Sent back so the
+// widget never works it out from the device clock; it says "Today" when Day == Today. Any block can
 // be null or empty when its source is down; the widget leaves it out rather than failing.
 public record WidgetTonightDto(
     DateOnly Today,

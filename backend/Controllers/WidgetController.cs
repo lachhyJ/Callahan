@@ -121,16 +121,17 @@ public class WidgetController : ControllerBase
     {
         if (!KeyMatches()) return NotFound();
 
-        var today = CalendarDates.TrainingDay(_time.LocalNow());
-        var tomorrow = today.AddDays(1);
+        var now = _time.LocalNow();
+        var today = CalendarDates.TrainingDay(now);
+        var day = ShowsToday(now) ? today : today.AddDays(1);
 
         // Fetched together: the calendar and weather are slow, the database is not.
-        var agendaTask = LoadAgendaAsync(tomorrow, ct);
-        var weatherTask = _weather is null ? Task.FromResult<WidgetTonightWeatherDto?>(null) : _weather.ForecastAsync(tomorrow, ct);
+        var agendaTask = LoadAgendaAsync(day, ct);
+        var weatherTask = _weather is null ? Task.FromResult<WidgetTonightWeatherDto?>(null) : _weather.ForecastAsync(day, ct);
 
-        // Week as of tomorrow: its Planned chip on tomorrow's day is the planned session,
+        // Week as of the shown day: its Planned chip on that day is the planned session,
         // and Left is what is still to do from then. Crossing into a new week resets both.
-        var week = await WeekSoFarLoader.LoadAsync(_db, tomorrow, _calendar, ct);
+        var week = await WeekSoFarLoader.LoadAsync(_db, day, _calendar, ct);
         var status = await LoadTrainingStatusAsync();
         var recovery = await _db.DailyWellness
             .Where(w => w.Date >= today.AddDays(-2) && w.SleepSeconds != null)
@@ -143,8 +144,16 @@ public class WidgetController : ControllerBase
             .ToListAsync(ct);
 
         var (agenda, unavailable) = await agendaTask;
-        return Ok(new WidgetTonightDto(today, tomorrow, agenda, unavailable, week, status, recovery, await weatherTask, quotes));
+        return Ok(new WidgetTonightDto(today, day, agenda, unavailable, week, status, recovery, await weatherTask, quotes));
     }
+
+    // From the 3 am cutoff until midday the widget is a morning briefing for the day
+    // under way; from midday, through the evening and past midnight, it looks ahead to
+    // the next training day.
+    public const int TonightLooksAheadFromHour = 12;
+
+    internal static bool ShowsToday(DateTime localNow) =>
+        localNow.Hour >= CalendarDates.TrainingDayCutoffHour && localNow.Hour < TonightLooksAheadFromHour;
 
     private async Task<(List<WidgetTonightEventDto> Agenda, bool Unavailable)> LoadAgendaAsync(DateOnly day, CancellationToken ct)
     {

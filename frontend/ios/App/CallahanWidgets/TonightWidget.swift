@@ -182,13 +182,19 @@ extension TonightPayload {
 struct TonightProvider: TimelineProvider {
 
     private static let cacheKey = "callahan.widget.lastTonight"
-    /// The widget is seen at night, so it refreshes often from the evening to the
-    /// small hours and once an afternoon otherwise. An app launch or a write also
-    /// forces a reload (`WidgetBridge.reload()`).
+    /// Seen at night and first thing in the morning, so it refreshes every half hour
+    /// from the evening to the small hours, hourly through the morning, and not at all
+    /// over the afternoon. It also refreshes on the hours the server changes which day
+    /// it shows (3 am and midday). An app launch or a write also forces a reload
+    /// (`WidgetBridge.reload()`).
     private static let eveningInterval: TimeInterval = 30 * 60
+    private static let morningInterval: TimeInterval = 60 * 60
     private static let errorRetryInterval: TimeInterval = 15 * 60
     private static let eveningStartHour = 17
-    private static let eveningEndHour = 3
+    /// The training-day cutoff, and the hour the server stops briefing on today and
+    /// looks ahead (`WidgetController.TonightLooksAheadFromHour`).
+    private static let cutoffHour = 3
+    private static let middayHour = 12
 
     func placeholder(in context: Context) -> TonightEntry {
         TonightEntry(date: .now, state: .ok(.sample, fetchFailed: false))
@@ -206,12 +212,19 @@ struct TonightProvider: TimelineProvider {
         }
     }
 
-    /// 30 minutes while it is evening or night, otherwise until 5 pm.
+    /// Half-hourly in the evening and night, hourly in the morning, otherwise not until
+    /// 5 pm; never past the next 3 am, midday or 5 pm, so the day shown flips on time.
     static func nextRefresh(after now: Date, calendar: Calendar = .current) -> TimeInterval {
         let hour = calendar.component(.hour, from: now)
-        if hour >= eveningStartHour || hour < eveningEndHour { return eveningInterval }
-        let evening = calendar.date(bySettingHour: eveningStartHour, minute: 0, second: 0, of: now) ?? now.addingTimeInterval(3 * 3600)
-        return max(evening.timeIntervalSince(now), eveningInterval)
+        let interval: TimeInterval
+        if hour >= eveningStartHour || hour < cutoffHour { interval = eveningInterval }
+        else if hour < middayHour { interval = morningInterval }
+        else { interval = .infinity }
+        let boundary = [cutoffHour, middayHour, eveningStartHour]
+            .compactMap { calendar.nextDate(after: now, matching: DateComponents(hour: $0, minute: 0, second: 0), matchingPolicy: .nextTime) }
+            .min()
+            .map { $0.timeIntervalSince(now) } ?? interval
+        return max(min(interval, boundary), 60)
     }
 
     private static func load(now: Date) async -> (TonightState, TimeInterval) {
@@ -295,7 +308,7 @@ private struct TonightContent: View {
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("TOMORROW")
+                Text(payload.day == payload.today ? "TODAY" : "TOMORROW")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Text(TonightFormat.dayLabel(payload.day))
