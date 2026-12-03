@@ -45,6 +45,10 @@ class GpsStatus {
 }
 
 module Fmt {
+    function km(m as Float) as String {
+        return (m / 1000.0).format("%.2f") + " km";
+    }
+
     function clock(ms as Number) as String {
         var s = ms / 1000;
         var h = s / 3600;

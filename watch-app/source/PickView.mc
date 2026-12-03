@@ -51,7 +51,8 @@ class PickDelegate extends WatchUi.BehaviorDelegate {
 
     function onSelect() as Boolean {
         _engine.start(_view.index);
-        WatchUi.switchToView(new RecordView(_engine, _gps), new RecordDelegate(_engine, _gps), WatchUi.SLIDE_UP);
+        var view = new RecordView(_engine, _gps);
+        WatchUi.switchToView(view, new RecordDelegate(_engine, _gps, view), WatchUi.SLIDE_UP);
         return true;
     }
 

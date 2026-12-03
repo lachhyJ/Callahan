@@ -1,4 +1,6 @@
+import Toybox.Activity;
 import Toybox.Graphics;
+import Toybox.System;
 import Toybox.Lang;
 import Toybox.Timer;
 import Toybox.WatchUi;
@@ -6,6 +8,10 @@ import Toybox.WatchUi;
 // While recording: the current block and its time, the session time, laps.
 // BACK/LAP adds a lap in the block; START opens the menu (new block, save).
 class RecordView extends WatchUi.View {
+    // UP/DOWN pages, copied from the native Ultimate data screens:
+    // session, current lap, last lap.
+    static const PAGES = 3;
+    var page as Number = 0;
     private var _engine as BlockEngine;
     private var _gps as GpsStatus;
     private var _timer as Timer.Timer = new Timer.Timer();
@@ -26,33 +32,74 @@ class RecordView extends WatchUi.View {
         var cx = dc.getWidth() / 2;
         var cy = dc.getHeight() / 2;
         var j = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+        var info = Activity.getActivityInfo();
+        var hr = (info != null && info.currentHeartRate != null) ? info.currentHeartRate as Number : null;
+
+        HeartGauge.draw(dc, hr);
+
+        var clock = System.getClockTime();
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, cy - 150, Graphics.FONT_XTINY,
+            clock.hour.format("%d") + ":" + clock.min.format("%02d"), j);
+        dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, cy - 108, Graphics.FONT_SMALL,
+            _engine.blockName() + "  ·  Lap " + _engine.lapsInBlock().format("%d"), j);
+
+        var label;
+        var time;
+        var dist;
+        if (page == 0) {
+            label = "TIMER";
+            time = Fmt.clock(_engine.elapsedMs());
+            dist = Fmt.km(_engine.distanceM());
+        } else if (page == 1) {
+            label = "LAP";
+            time = Fmt.clock(_engine.lapMs());
+            dist = Fmt.km(_engine.lapM());
+        } else {
+            label = "LAST LAP";
+            var ms = _engine.lastLapMs();
+            var m = _engine.lastLapM();
+            time = ms != null ? Fmt.clock(ms) : "--";
+            dist = m != null ? Fmt.km(m) : "--";
+        }
 
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, cy - 120, Graphics.FONT_XTINY, SessionTypes.label(_engine.typeIndex()), j);
-        dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, cy - 75, Graphics.FONT_SMALL, _engine.blockName(), j);
+        dc.drawText(cx, cy - 62, Graphics.FONT_XTINY, label, j);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, cy - 5, Graphics.FONT_NUMBER_MEDIUM, Fmt.clock(_engine.blockElapsedMs()), j);
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, cy + 60, Graphics.FONT_SMALL,
-            "Lap " + _engine.lapsInBlock().format("%d") + "   Total " + Fmt.clock(_engine.elapsedMs()), j);
-        dc.drawText(cx, cy + 110, Graphics.FONT_XTINY, _gps.label(), j);
+        dc.drawText(cx, cy - 8, Graphics.FONT_NUMBER_MEDIUM, time, j);
+        dc.drawText(cx, cy + 62, Graphics.FONT_NUMBER_MILD, dist, j);
+        dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, cy + 128, Graphics.FONT_SMALL,
+            (hr != null ? hr.format("%d") : "--") + " bpm", j);
     }
 }
 
 class RecordDelegate extends WatchUi.BehaviorDelegate {
     private var _engine as BlockEngine;
     private var _gps as GpsStatus;
+    private var _view as RecordView;
 
-    function initialize(engine as BlockEngine, gps as GpsStatus) {
+    function initialize(engine as BlockEngine, gps as GpsStatus, view as RecordView) {
         BehaviorDelegate.initialize();
         _engine = engine;
         _gps = gps;
+        _view = view;
     }
 
     // BACK is the LAP button while recording, as in a native activity.
     function onBack() as Boolean {
         _engine.lap();
+        WatchUi.requestUpdate();
+        return true;
+    }
+
+    function onNextPage() as Boolean { return turn(1); }
+    function onPreviousPage() as Boolean { return turn(-1); }
+
+    private function turn(by as Number) as Boolean {
+        var view = _view;
+        view.page = (view.page + by + RecordView.PAGES) % RecordView.PAGES;
         WatchUi.requestUpdate();
         return true;
     }

@@ -17,6 +17,12 @@ class BlockEngine {
     private var _lapsInBlock as Number = 1;
     private var _blocks as Number = 0;
     private var _kindCounts as Array<Number> = [0, 0, 0, 0];
+    // Lap figures for the data pages: where the current lap started, and the
+    // last finished lap. Kept here because Activity.Info has no lap fields.
+    private var _lapStartMs as Number = 0;
+    private var _lapStartM as Float = 0.0;
+    private var _lastLapMs as Number? = null;
+    private var _lastLapM as Float? = null;
 
     function isRecording() as Boolean { return _session != null; }
     function typeIndex() as Number { return _typeIndex; }
@@ -36,6 +42,10 @@ class BlockEngine {
         _data = new WatchAppData(session);
         _kindCounts = [0, 0, 0, 0];
         _blocks = 0;
+        _lapStartMs = 0;
+        _lapStartM = 0.0;
+        _lastLapMs = null;
+        _lastLapM = null;
         // Everything before the first chosen block.
         enterBlock("Warm-up", BlockKinds.MISC);
         session.start();
@@ -46,6 +56,7 @@ class BlockEngine {
         var session = _session;
         if (session == null) { return; }
         session.addLap();
+        closeLap();
         _lapsInBlock += 1;
         writeData();
     }
@@ -55,6 +66,7 @@ class BlockEngine {
         var session = _session;
         if (session == null) { return; }
         session.addLap();
+        closeLap();
         enterBlock(nextName(kind), kind);
     }
 
@@ -85,6 +97,25 @@ class BlockEngine {
     function blockElapsedMs() as Number {
         var ms = elapsedMs() - _blockStartMs;
         return ms > 0 ? ms : 0;
+    }
+
+    function distanceM() as Float {
+        var info = Activity.getActivityInfo();
+        return (info != null && info.elapsedDistance != null) ? info.elapsedDistance as Float : 0.0;
+    }
+
+    function lapMs() as Number { var ms = elapsedMs() - _lapStartMs; return ms > 0 ? ms : 0; }
+    function lapM() as Float { var m = distanceM() - _lapStartM; return m > 0 ? m : 0.0; }
+    function lastLapMs() as Number? { return _lastLapMs; }
+    function lastLapM() as Float? { return _lastLapM; }
+
+    private function closeLap() as Void {
+        var now = elapsedMs();
+        var dist = distanceM();
+        _lastLapMs = now - _lapStartMs;
+        _lastLapM = dist - _lapStartM;
+        _lapStartMs = now;
+        _lapStartM = dist;
     }
 
     private function enterBlock(name as String, kind as Number) as Void {
