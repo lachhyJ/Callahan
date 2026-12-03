@@ -1,0 +1,6 @@
+<strings>
+    <string id="AppName">Callahan</string>
+    <string id="TypeLabel">Session type</string>
+    <string id="BlockLabel">Block</string>
+    <string id="KindLabel">Block kind</string>
+</strings>
