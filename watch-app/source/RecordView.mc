@@ -67,8 +67,14 @@ class RecordView extends WatchUi.View {
         // Lap (or point) count shares the top line with the clock, so the
         // block name has its line to itself and never clips. The clock is
         // white and a size up: light grey XTINY was hard to read in daylight.
-        var count = (gameplay ? "Pt " : "Lap ") + _engine.lapsInBlock().format("%d");
+        var count = "Lap " + _engine.lapsInBlock().format("%d");
         var countColour = Graphics.COLOR_LT_GRAY;
+        if (gameplay) {
+            // Live state: green while a point is on, orange between points.
+            var point = _engine.inPoint();
+            count = point ? "POINT " + (_engine.lapsInBlock() / 2).format("%d") : "REST";
+            countColour = point ? Graphics.COLOR_GREEN : Graphics.COLOR_ORANGE;
+        }
         if (_engine.isPaused()) {
             countColour = Graphics.COLOR_YELLOW;
             count = "PAUSED";
@@ -90,8 +96,8 @@ class RecordView extends WatchUi.View {
             label = "TIMER"; main = Fmt.clock(_engine.elapsedMs());
             leftLabel = "DIST"; leftValue = Fmt.km(_engine.distanceM());
         } else if (page == 1 && gameplay) {
-            label = "POINT"; main = Fmt.clock(_engine.lapMs());
-            leftLabel = "POINTS"; leftValue = (_engine.lapsInBlock() - 1).format("%d");
+            label = _engine.inPoint() ? "POINT" : "REST"; main = Fmt.clock(_engine.lapMs());
+            leftLabel = "POINTS"; leftValue = _engine.pointsDone().format("%d");
         } else if (page == 1) {
             label = "LAP TIME"; main = Fmt.clock(_engine.lapMs());
             leftLabel = "DIST"; leftValue = Fmt.km(_engine.lapM());

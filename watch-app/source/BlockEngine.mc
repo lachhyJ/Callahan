@@ -33,6 +33,11 @@ class BlockEngine {
     function lapsInBlock() as Number { return _lapsInBlock; }
     function blocks() as Number { return _blocks; }
     function isGameplay() as Boolean { return BlockKinds.wire(_blockKind).equals("gameplay"); }
+    // In a gameplay block laps alternate: the first is the line-up before the
+    // first point (rest), then point, rest, point... Lachlan presses at the
+    // start and the end of every point.
+    function inPoint() as Boolean { return isGameplay() && _lapsInBlock % 2 == 0; }
+    function pointsDone() as Number { return (_lapsInBlock - 1) / 2; }
     function isWarmup() as Boolean { return _blocks == 1; }
 
     function start(typeIndex as Number) as Void {
