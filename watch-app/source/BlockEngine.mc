@@ -193,7 +193,8 @@ class BlockEngine {
     private function writeData() as Void {
         var data = _data;
         if (data != null) {
-            data.set(SessionTypes.id(_typeIndex), _blockName, BlockKinds.wire(_blockKind), _joined);
+            data.set(SessionTypes.id(_typeIndex), _blockName, BlockKinds.wire(_blockKind), _joined,
+                !isGameplay() ? 0 : (inPoint() ? 1 : 2));
         }
     }
 
