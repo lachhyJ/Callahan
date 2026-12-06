@@ -85,6 +85,15 @@ dropped the task a whole risk tier. So: any item claiming a migration,
 schema change, or db backup gets checked against `backend/Models/` and
 `backend/Migrations/` **before** the heavy path is invoked, never after.
 
+**"Reuse the existing X" hides what X throws away.** A backlog item said the
+agenda would read calendars "over the existing CalDAV login". True, but the
+existing reader reduces events to a day plus a coarse time-of-day bucket, so
+the exact times an agenda needs were not available, and it was first
+misreported as "your main calendar isn't read". Whenever an item says reuse
+X, read X's output type and list which fields the new feature needs that X
+drops. A component being reachable is not the same as it exposing the data
+the new use needs.
+
 **Name-based role inference.** An approved plan said to extend
 `scripts/ultimate-stream-explore/explore.py` as "the existing offline
 sandbox." That file is the *abandoned* speed-thresholding attempt, kept
@@ -334,6 +343,21 @@ Converse checked?  [looked for records that fit the precondition but not
 Verdict:           [finding | hypothesis | needs more work]
 ```
 
+**A count read off printed rows is an estimate; only an aggregate query is a
+measurement.** Listing 78 activities and telling the user "17 Ultimate, 5
+runs" still on default names was wrong: a later GROUP BY gave 14 and 8. The
+total (22) matched, which hid the error. A count or breakdown goes through
+`COUNT`/`GROUP BY`/`wc -l` before it is stated, never by scanning output,
+and a matching total does not validate the breakdown.
+
+**A count over a span cannot distinguish evenly sparse from holey.** "Half
+the seconds have no HR reading" came from samples divided by time span. The
+stream was irregular, about one sample every 2 s with a maximum gap of 17 s,
+not 1 Hz with holes. Before describing coverage or density of a time series,
+look at the inter-sample gap distribution (median, max, histogram), not just
+count over span; the claim had already shaped a design decision before this
+was checked.
+
 **A split by provenance needs a validated discriminator.** Imported vs
 app-logged sessions: `DeletedAt` was all NULL, `StartedAt` was backfilled by
 the importer, `WorkoutTemplateId` was NULL for early in-app rows. Each gave a
@@ -548,7 +572,11 @@ Re-read this file and confirm:
     provenance — our own prior conclusions don't corroborate.
 12. Any data-repair verification was taken *after* the preventing fix went
     live, or is reported with the re-corruption window stated.
-13. A shipped change's out-of-repo inputs were read on prod, and any
+13. Any count or breakdown I stated came from an aggregate query, not from
+    reading printed rows; any claim about a time series' coverage looked at
+    the gap distribution; any "reuse X" backlog claim listed the fields X
+    drops that the new feature needs.
+14. A shipped change's out-of-repo inputs were read on prod, and any
     non-code plan step is a backlog item, not a sentence in the plan.
 
 If one is unmet, fix it before delivering, and say what was missed.
