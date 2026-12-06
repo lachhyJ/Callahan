@@ -62,6 +62,8 @@ public class UltimateAutoClassifyTests
     [Theory]
     [InlineData("2026-09-06 12:05:00", 10800, true)]
     [InlineData("2026-09-06 15:00:00", 10200, true)]
+    [InlineData("2026-12-06 15:35:10", 8951, true)]    // 2:29, missed the old 3 h +-30 min window by 49 s
+    [InlineData("2026-09-06 12:05:00", 4800, false)]   // 80 min, too short
     [InlineData("2026-09-06 09:00:00", 10800, false)]
     [InlineData("2026-09-07 12:00:00", 10800, false)]  // Monday
     public void TimeSlotFallback_Sunday(string start, int seconds, bool expectClub) =>
