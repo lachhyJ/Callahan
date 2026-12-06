@@ -29,6 +29,8 @@ class BlockEngine {
     function blockName() as String { return _blockName; }
     function lapsInBlock() as Number { return _lapsInBlock; }
     function blocks() as Number { return _blocks; }
+    function isGameplay() as Boolean { return BlockKinds.wire(_blockKind).equals("gameplay"); }
+    function isWarmup() as Boolean { return _blocks == 1; }
 
     function start(typeIndex as Number) as Void {
         if (_session != null) { return; }

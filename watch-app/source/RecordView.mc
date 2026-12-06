@@ -26,52 +26,71 @@ class RecordView extends WatchUi.View {
     function onHide() as Void { _timer.stop(); }
     function tick() as Void { WatchUi.requestUpdate(); }
 
+    // Layout B: heart rate on the left (zone gauge on the edge, bpm beside
+    // it), then block line, one big number, and a split row. Block time sits
+    // bottom-right on every page. Positions are for the FR965's 454 px face.
     function onUpdate(dc as Graphics.Dc) as Void {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
-        var cx = dc.getWidth() / 2;
-        var cy = dc.getHeight() / 2;
         var j = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         var info = Activity.getActivityInfo();
         var hr = (info != null && info.currentHeartRate != null) ? info.currentHeartRate as Number : null;
+        var gameplay = _engine.isGameplay();
 
         HeartGauge.draw(dc, hr);
-
-        var clock = System.getClockTime();
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, cy - 150, Graphics.FONT_XTINY,
-            clock.hour.format("%d") + ":" + clock.min.format("%02d"), j);
-        dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, cy - 108, Graphics.FONT_SMALL,
-            _engine.blockName() + "  ·  Lap " + _engine.lapsInBlock().format("%d"), j);
-
-        var label;
-        var time;
-        var dist;
-        if (page == 0) {
-            label = "TIMER";
-            time = Fmt.clock(_engine.elapsedMs());
-            dist = Fmt.km(_engine.distanceM());
-        } else if (page == 1) {
-            label = "LAP";
-            time = Fmt.clock(_engine.lapMs());
-            dist = Fmt.km(_engine.lapM());
-        } else {
-            label = "LAST LAP";
-            var ms = _engine.lastLapMs();
-            var m = _engine.lastLapM();
-            time = ms != null ? Fmt.clock(ms) : "--";
-            dist = m != null ? Fmt.km(m) : "--";
+        dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(76, 205, Graphics.FONT_XTINY, "HR", j);
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(76, 250, Graphics.FONT_NUMBER_MILD, hr != null ? hr.format("%d") : "--", j);
+        for (var d = 0; d < PAGES; d++) {
+            if (d == page) { dc.fillCircle(126, 205 + d * 22, 5); } else { dc.drawCircle(126, 205 + d * 22, 5); }
         }
 
+        var cx = 278;
+        var clock = System.getClockTime();
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, cy - 62, Graphics.FONT_XTINY, label, j);
+        // Lap (or point) count shares the top line with the clock, so the
+        // block name has its line to itself and never clips.
+        var count = (gameplay ? "Pt " : "Lap ") + _engine.lapsInBlock().format("%d");
+        dc.drawText(227, 62, Graphics.FONT_XTINY, clock.hour.format("%d") + ":" + clock.min.format("%02d") + "  " + count, j);
+        dc.setColor(_engine.isWarmup() ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, 108, Graphics.FONT_SMALL, _engine.blockName(), j);
+
+        var label;
+        var main;
+        var leftLabel;
+        var leftValue;
+        if (page == 0) {
+            label = "TIMER"; main = Fmt.clock(_engine.elapsedMs());
+            leftLabel = "DIST"; leftValue = Fmt.km(_engine.distanceM());
+        } else if (page == 1 && gameplay) {
+            label = "POINT"; main = Fmt.clock(_engine.lapMs());
+            leftLabel = "POINTS"; leftValue = (_engine.lapsInBlock() - 1).format("%d");
+        } else if (page == 1) {
+            label = "LAP TIME"; main = Fmt.clock(_engine.lapMs());
+            leftLabel = "DIST"; leftValue = Fmt.km(_engine.lapM());
+        } else {
+            var ms = _engine.lastLapMs();
+            var m = _engine.lastLapM();
+            label = "LAST LAP"; main = ms != null ? Fmt.clock(ms) : "--";
+            leftLabel = "DIST"; leftValue = m != null ? Fmt.km(m) : "--";
+        }
+
+        dc.setColor(Graphics.COLOR_PURPLE, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(2);
+        dc.drawLine(198, 140, 400, 140);
+        dc.drawLine(198, 272, 400, 272);
+        dc.drawLine(cx, 282, cx, 372);
+        dc.setPenWidth(1);
+
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, 168, Graphics.FONT_XTINY, label, j);
+        dc.drawText(cx - 62, 300, Graphics.FONT_XTINY, leftLabel, j);
+        dc.drawText(cx + 62, 300, Graphics.FONT_XTINY, "BLOCK", j);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, cy - 8, Graphics.FONT_NUMBER_MEDIUM, time, j);
-        dc.drawText(cx, cy + 62, Graphics.FONT_NUMBER_MILD, dist, j);
-        dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, cy + 128, Graphics.FONT_SMALL,
-            (hr != null ? hr.format("%d") : "--") + " bpm", j);
+        dc.drawText(cx, 222, main.length() > 5 ? Graphics.FONT_NUMBER_MILD : Graphics.FONT_NUMBER_MEDIUM, main, j);
+        dc.drawText(cx - 62, 338, Graphics.FONT_SMALL, leftValue, j);
+        dc.drawText(cx + 62, 338, Graphics.FONT_SMALL, Fmt.clock(_engine.blockElapsedMs()), j);
     }
 }
 
@@ -157,10 +176,9 @@ class DiscardDelegate extends WatchUi.ConfirmationDelegate {
 
     function onResponse(response as WatchUi.Confirm) as Boolean {
         if (response == WatchUi.CONFIRM_YES) {
+            // Nothing left to show: a discarded session closes the app.
             _engine.discard();
-            // The confirmation pops itself; then the menu, then show the result.
-            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
-            WatchUi.switchToView(new DoneView("Discarded", ""), new DoneDelegate(), WatchUi.SLIDE_UP);
+            System.exit();
         }
         return true;
     }
