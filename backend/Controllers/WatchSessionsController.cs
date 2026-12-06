@@ -61,6 +61,14 @@ public class WatchSessionsController(AppDbContext db) : ControllerBase
             });
         }
 
+        // Undone lap presses: fold each flagged lap back into the one before.
+        var removedLaps = LapJoiner.Join(activity.Laps.ToList(), request.JoinedLapStarts ?? []);
+        if (removedLaps.Count > 0)
+        {
+            db.ActivityLaps.RemoveRange(removedLaps);
+            foreach (var lap in removedLaps) activity.Laps.Remove(lap);
+        }
+
         var session = await db.WatchSessions.Include(w => w.Blocks).Include(w => w.SessionType)
             .FirstOrDefaultAsync(w => w.ActivityId == activityId);
         if (session is not null)
@@ -69,6 +77,8 @@ public class WatchSessionsController(AppDbContext db) : ControllerBase
             // type alone: it may have been changed by hand since. The old
             // blocks are orphaned by the swap, and EF deletes them.
             session.Blocks = blocks;
+            if (removedLaps.Count > 0)
+                ActivitiesController.ApplyLapDerivedAggregates(activity, activity.Laps.ToList(), activity.Track);
         }
         else
         {

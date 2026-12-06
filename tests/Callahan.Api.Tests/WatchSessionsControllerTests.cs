@@ -87,6 +87,32 @@ public class WatchSessionsControllerTests
         Assert.NotNull((await Reload(db)).LapClassifierVersion);
     }
 
+    [Fact]
+    public async Task UndoneLapPressesAreMergedAndReSyncsStayIdempotent()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var a = await Synced(db);
+        var t0 = new DateTime(2026, 9, 9, 9, 0, 0, DateTimeKind.Utc);
+        foreach (var (i, offset, seconds) in new[] { (1, 0, 600), (2, 600, 4), (3, 604, 596) })
+            db.ActivityLaps.Add(new ActivityLap
+            {
+                ActivityId = a.Id, LapIndex = i, StartTimeGmt = t0.AddSeconds(offset),
+                DurationSeconds = seconds, DistanceM = seconds, AvgHeartRate = 140,
+            });
+        await db.SaveChangesAsync();
+        var watch = new WatchSessionsController(db);
+        var request = Data(blocks: [new("Drill", "drill", 0, 1200)]) with { JoinedLapStarts = [600] };
+
+        await watch.Put(a.Id, request);
+        await watch.Put(a.Id, request);
+
+        var laps = await db.ActivityLaps.OrderBy(l => l.LapIndex).ToListAsync();
+        Assert.Equal([1, 2], laps.Select(l => l.LapIndex));
+        Assert.Equal(604m, laps[0].DurationSeconds);
+        Assert.Equal(596m, laps[1].DurationSeconds);
+    }
+
     public static TheoryData<string, WatchDataRequest> Invalid => new()
     {
         { "not an Ultimate type", Data(EasyRun) },

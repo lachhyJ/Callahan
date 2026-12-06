@@ -4,7 +4,9 @@ namespace Callahan.Api.DTOs;
 public record WatchBlockData(string? Name, string? Kind, int StartSeconds, int EndSeconds);
 
 // PUT /api/activities/{id}/watch-data, sent by the Garmin sync.
-public record WatchDataRequest(int SessionTypeId, List<WatchBlockData>? Blocks);
+// JoinedLapStarts: seconds (from the first lap's start) of laps the watch
+// flagged as continuing the previous one; those laps are merged.
+public record WatchDataRequest(int SessionTypeId, List<WatchBlockData>? Blocks, List<int>? JoinedLapStarts = null);
 
 public record WatchBlockDto(string Name, string Kind, int StartSeconds, int EndSeconds);
 

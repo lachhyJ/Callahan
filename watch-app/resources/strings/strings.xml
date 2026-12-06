@@ -3,4 +3,5 @@
     <string id="TypeLabel">Session type</string>
     <string id="BlockLabel">Block</string>
     <string id="KindLabel">Block kind</string>
+    <string id="JoinLabel">Joins previous lap</string>
 </strings>

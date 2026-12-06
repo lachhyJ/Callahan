@@ -8,4 +8,6 @@
         dataLabel="@Strings.BlockLabel" unitLabel="@Strings.BlockLabel" />
     <fitField id="2" displayInChart="false" sortOrder="2" precision="0"
         dataLabel="@Strings.KindLabel" unitLabel="@Strings.KindLabel" />
+    <fitField id="3" displayInChart="false" sortOrder="3" precision="0"
+        dataLabel="@Strings.JoinLabel" unitLabel="@Strings.JoinLabel" />
 </fitContributions>

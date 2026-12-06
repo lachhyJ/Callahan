@@ -413,12 +413,16 @@ def fetch_laps(client, garmin_activity_id):
 WATCH_TYPE_FIELD = "callahan_type"
 WATCH_BLOCK_FIELD = "callahan_block"
 WATCH_KIND_FIELD = "callahan_kind"
+# 1 on a lap that continues the previous one (a lap press undone on the watch).
+WATCH_JOIN_FIELD = "callahan_join"
 
 
 def watch_data_from_fit(fit_bytes):
     """The watch app data in one FIT file: {sessionTypeId, blocks:[{name,
-    kind, startSeconds, endSeconds}]}, consecutive laps of the same block
-    merged, times from the session start. None for a recording made without
+    kind, startSeconds, endSeconds}], joinedLapStarts:[seconds]}, consecutive
+    laps of the same block merged, times from the session start.
+    joinedLapStarts are the starts of laps flagged as continuing the one
+    before (undone lap presses); the API merges those laps. None for a recording made without
     the watch app (no lap carries the type field)."""
     session_start = None
     laps = []
@@ -436,7 +440,10 @@ def watch_data_from_fit(fit_bytes):
         return None
     start = session_start or laps[0][0]
     blocks = []
+    joined = []
     for lap_start, elapsed, dev in laps:
+        if dev.get(WATCH_JOIN_FIELD) == 1 and lap_start is not None:
+            joined.append(round((lap_start - start).total_seconds()))
         name, kind = dev.get(WATCH_BLOCK_FIELD), dev.get(WATCH_KIND_FIELD)
         if not name or not kind or lap_start is None or elapsed is None:
             continue
@@ -454,7 +461,7 @@ def watch_data_from_fit(fit_bytes):
             blocks[-1]["endSeconds"] = e
         else:
             blocks.append({"name": name, "kind": kind, "startSeconds": s, "endSeconds": e})
-    return {"sessionTypeId": typed[0], "blocks": blocks}
+    return {"sessionTypeId": typed[0], "blocks": blocks, "joinedLapStarts": joined}
 
 
 def fetch_watch_data(client, garmin_activity_id):

@@ -26,6 +26,17 @@ class BlockEngine {
 
     private var _paused as Boolean = false;
 
+    // One level of undo for the lap button. The recording keeps the lap that
+    // was pressed (a Connect IQ app can't delete one), so undo restores the
+    // watch's own figures and marks the lap now running as continuing the
+    // previous one; the sync merges the two.
+    private var _canUndo as Boolean = false;
+    private var _joined as Boolean = false;
+    private var _undoLapStartMs as Number = 0;
+    private var _undoLapStartM as Float = 0.0;
+    private var _undoLastMs as Number? = null;
+    private var _undoLastM as Float? = null;
+
     function isRecording() as Boolean { return _session != null; }
     function isPaused() as Boolean { return _paused; }
     function typeIndex() as Number { return _typeIndex; }
@@ -82,9 +93,31 @@ class BlockEngine {
     function lap() as Void {
         var session = _session;
         if (session == null || _paused) { return; }
+        _undoLapStartMs = _lapStartMs;
+        _undoLapStartM = _lapStartM;
+        _undoLastMs = _lastLapMs;
+        _undoLastM = _lastLapM;
         session.addLap();
         closeLap();
         _lapsInBlock += 1;
+        _canUndo = true;
+        _joined = false;
+        writeData();
+    }
+
+    function canUndo() as Boolean { return _canUndo && _lapsInBlock > 1; }
+
+    // Takes back the last lap press: the figures go back as if it hadn't
+    // happened, and the lap running now is flagged as joining the one before.
+    function undoLap() as Void {
+        if (!canUndo()) { return; }
+        _lapStartMs = _undoLapStartMs;
+        _lapStartM = _undoLapStartM;
+        _lastLapMs = _undoLastMs;
+        _lastLapM = _undoLastM;
+        _lapsInBlock -= 1;
+        _canUndo = false;
+        _joined = true;
         writeData();
     }
 
@@ -95,6 +128,8 @@ class BlockEngine {
         resume();
         session.addLap();
         closeLap();
+        _canUndo = false;
+        _joined = false;
         enterBlock(nextName(kind), kind);
     }
 
@@ -158,7 +193,7 @@ class BlockEngine {
     private function writeData() as Void {
         var data = _data;
         if (data != null) {
-            data.set(SessionTypes.id(_typeIndex), _blockName, BlockKinds.wire(_blockKind));
+            data.set(SessionTypes.id(_typeIndex), _blockName, BlockKinds.wire(_blockKind), _joined);
         }
     }
 

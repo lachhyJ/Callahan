@@ -162,6 +162,9 @@ class RecordDelegate extends WatchUi.BehaviorDelegate {
         _engine.pause();
         var menu = new WatchUi.Menu2({:title => "Paused"});
         menu.addItem(new WatchUi.MenuItem("Resume", null, :resume, {}));
+        if (_engine.canUndo()) {
+            menu.addItem(new WatchUi.MenuItem("Undo lap", null, :undo, {}));
+        }
         for (var i = 0; i < BlockKinds.count(); i++) {
             menu.addItem(new WatchUi.MenuItem("New " + BlockKinds.label(i), null, i, {}));
         }
@@ -188,6 +191,10 @@ class SessionMenuDelegate extends WatchUi.Menu2InputDelegate {
             _engine.newBlock(id);
             WatchUi.popView(WatchUi.SLIDE_DOWN);
         } else if (id == :resume) {
+            _engine.resume();
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+        } else if (id == :undo) {
+            _engine.undoLap();
             _engine.resume();
             WatchUi.popView(WatchUi.SLIDE_DOWN);
         } else if (id == :save) {
