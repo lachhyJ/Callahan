@@ -52,6 +52,10 @@ class RecordView extends WatchUi.View {
         // Lap (or point) count shares the top line with the clock, so the
         // block name has its line to itself and never clips.
         var count = (gameplay ? "Pt " : "Lap ") + _engine.lapsInBlock().format("%d");
+        if (_engine.isPaused()) {
+            dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
+            count = "PAUSED";
+        }
         dc.drawText(227, 62, Graphics.FONT_XTINY, clock.hour.format("%d") + ":" + clock.min.format("%02d") + "  " + count, j);
         dc.setColor(_engine.isWarmup() ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, 108, Graphics.FONT_SMALL, _engine.blockName(), j);
@@ -108,6 +112,7 @@ class RecordDelegate extends WatchUi.BehaviorDelegate {
 
     // BACK is the LAP button while recording, as in a native activity.
     function onBack() as Boolean {
+        if (_engine.isPaused()) { return onSelect(); }
         _engine.lap();
         WatchUi.requestUpdate();
         return true;
@@ -123,12 +128,15 @@ class RecordDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
+    // START pauses and opens the menu, as in a native activity. Backing out of
+    // the menu leaves it paused; Resume or a new block starts the timer again.
     function onSelect() as Boolean {
-        var menu = new WatchUi.Menu2({:title => "Session"});
+        _engine.pause();
+        var menu = new WatchUi.Menu2({:title => "Paused"});
+        menu.addItem(new WatchUi.MenuItem("Resume", null, :resume, {}));
         for (var i = 0; i < BlockKinds.count(); i++) {
             menu.addItem(new WatchUi.MenuItem("New " + BlockKinds.label(i), null, i, {}));
         }
-        menu.addItem(new WatchUi.MenuItem("Resume", null, :resume, {}));
         menu.addItem(new WatchUi.MenuItem("Save", null, :save, {}));
         menu.addItem(new WatchUi.MenuItem("Discard", null, :discard, {}));
         WatchUi.pushView(menu, new SessionMenuDelegate(_engine, _gps), WatchUi.SLIDE_UP);
@@ -152,6 +160,7 @@ class SessionMenuDelegate extends WatchUi.Menu2InputDelegate {
             _engine.newBlock(id);
             WatchUi.popView(WatchUi.SLIDE_DOWN);
         } else if (id == :resume) {
+            _engine.resume();
             WatchUi.popView(WatchUi.SLIDE_DOWN);
         } else if (id == :save) {
             var summary = SessionTypes.label(_engine.typeIndex()) + "\n"

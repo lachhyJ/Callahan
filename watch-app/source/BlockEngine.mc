@@ -24,7 +24,10 @@ class BlockEngine {
     private var _lastLapMs as Number? = null;
     private var _lastLapM as Float? = null;
 
+    private var _paused as Boolean = false;
+
     function isRecording() as Boolean { return _session != null; }
+    function isPaused() as Boolean { return _paused; }
     function typeIndex() as Number { return _typeIndex; }
     function blockName() as String { return _blockName; }
     function lapsInBlock() as Number { return _lapsInBlock; }
@@ -50,13 +53,30 @@ class BlockEngine {
         _lastLapM = null;
         // Everything before the first chosen block.
         enterBlock("Warm-up", BlockKinds.MISC);
+        _paused = false;
         session.start();
+    }
+
+    // Stops the activity timer, as START does in a native activity. The
+    // recording stays open until Resume, Save or Discard.
+    function pause() as Void {
+        var session = _session;
+        if (session == null || _paused) { return; }
+        session.stop();
+        _paused = true;
+    }
+
+    function resume() as Void {
+        var session = _session;
+        if (session == null || !_paused) { return; }
+        session.start();
+        _paused = false;
     }
 
     // A lap inside the current block (BACK/LAP).
     function lap() as Void {
         var session = _session;
-        if (session == null) { return; }
+        if (session == null || _paused) { return; }
         session.addLap();
         closeLap();
         _lapsInBlock += 1;
@@ -67,6 +87,7 @@ class BlockEngine {
     function newBlock(kind as Number) as Void {
         var session = _session;
         if (session == null) { return; }
+        resume();
         session.addLap();
         closeLap();
         enterBlock(nextName(kind), kind);
@@ -75,7 +96,7 @@ class BlockEngine {
     function save() as Void {
         var session = _session;
         if (session == null) { return; }
-        session.stop();
+        if (!_paused) { session.stop(); }
         session.save();
         _session = null;
         _data = null;
@@ -84,7 +105,7 @@ class BlockEngine {
     function discard() as Void {
         var session = _session;
         if (session == null) { return; }
-        session.stop();
+        if (!_paused) { session.stop(); }
         session.discard();
         _session = null;
         _data = null;
