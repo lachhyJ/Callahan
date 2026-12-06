@@ -11,6 +11,8 @@ class RecordView extends WatchUi.View {
     // UP/DOWN pages, copied from the native Ultimate data screens:
     // session, current lap, last lap.
     static const PAGES = 3;
+    // Pixels between the zone gauge and the page dots.
+    static const HR_MAX_WIDTH = 76;
     var page as Number = 0;
     private var _engine as BlockEngine;
     private var _gps as GpsStatus;
@@ -25,6 +27,18 @@ class RecordView extends WatchUi.View {
     function onShow() as Void { _timer.start(method(:tick), 1000, true); }
     function onHide() as Void { _timer.stop(); }
     function tick() as Void { WatchUi.requestUpdate(); }
+
+    // Largest font whose text fits the space between the zone gauge and the
+    // page dots; three-figure rates clip the biggest one.
+    private function hrFont(dc as Graphics.Dc, text as String) as Graphics.FontType {
+        var fonts = [Graphics.FONT_NUMBER_MILD, Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY];
+        for (var i = 0; i < fonts.size(); i++) {
+            if (dc.getTextWidthInPixels(text, fonts[i] as Graphics.FontType) <= HR_MAX_WIDTH) {
+                return fonts[i] as Graphics.FontType;
+            }
+        }
+        return Graphics.FONT_TINY;
+    }
 
     // Layout B: heart rate on the left (zone gauge on the edge, bpm beside
     // it), then block line, one big number, and a split row. Block time sits
@@ -41,22 +55,30 @@ class RecordView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
         dc.drawText(76, 205, Graphics.FONT_XTINY, "HR", j);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(76, 250, Graphics.FONT_NUMBER_MILD, hr != null ? hr.format("%d") : "--", j);
+        var hrText = hr != null ? hr.format("%d") : "--";
+        dc.drawText(76, 250, hrFont(dc, hrText), hrText, j);
         for (var d = 0; d < PAGES; d++) {
             if (d == page) { dc.fillCircle(126, 205 + d * 22, 5); } else { dc.drawCircle(126, 205 + d * 22, 5); }
         }
 
         var cx = 278;
+        var top = 227;
         var clock = System.getClockTime();
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         // Lap (or point) count shares the top line with the clock, so the
-        // block name has its line to itself and never clips.
+        // block name has its line to itself and never clips. The clock is
+        // white and a size up: light grey XTINY was hard to read in daylight.
         var count = (gameplay ? "Pt " : "Lap ") + _engine.lapsInBlock().format("%d");
+        var countColour = Graphics.COLOR_LT_GRAY;
         if (_engine.isPaused()) {
-            dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
+            countColour = Graphics.COLOR_YELLOW;
             count = "PAUSED";
         }
-        dc.drawText(227, 62, Graphics.FONT_XTINY, clock.hour.format("%d") + ":" + clock.min.format("%02d") + "  " + count, j);
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(top - 8, 62, Graphics.FONT_TINY, clock.hour.format("%d") + ":" + clock.min.format("%02d"),
+            Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(countColour, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(top + 8, 62, Graphics.FONT_XTINY, count,
+            Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(_engine.isWarmup() ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, 108, Graphics.FONT_SMALL, _engine.blockName(), j);
 
