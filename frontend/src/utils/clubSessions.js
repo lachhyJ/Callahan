@@ -23,6 +23,18 @@ export const CLUB_COLUMNS = [
   { key: 'sprints', label: 'Efforts', value: (s) => s.sprintCount },
 ]
 
+// Share of the recording spent moving, 0-100, or null without both figures.
+export function movingPct(s) {
+  if (s.movingSeconds == null || !s.durationSeconds) return null
+  return (s.movingSeconds / s.durationSeconds) * 100
+}
+
+// Garmin's intensity-minute total counts each vigorous minute twice.
+export function intensityMinutes(s) {
+  if (s.moderateIntensityMinutes == null || s.vigorousIntensityMinutes == null) return null
+  return s.moderateIntensityMinutes + 2 * s.vigorousIntensityMinutes
+}
+
 // Share of the whole session in each zone, for the zone bar. Null when Garmin
 // gave no zones. Garmin doesn't report time below zone 1, so that is the
 // session length minus the zone total, shown as its own leading segment;
@@ -55,9 +67,9 @@ const weekdayOf = (date) => new Date(`${String(date).slice(0, 10)}T00:00:00`)
 // fewer than MIN_COMPARE others. Same weekday only: Wednesday slots run 2 h and
 // Sunday slots 2.5-3 h, so totals like distance and load aren't comparable
 // across them. Used on the detail page so a number reads as "above or below my
-// usual" rather than as a bare absolute. The floor is 4 because a mean of two
-// or three sessions mostly reflects which sessions they happened to be.
-export const MIN_COMPARE = 4
+// usual" rather than as a bare absolute. The floor is 3: rough, but the label names the count, and 4 per weekday
+// left every session with no comparison.
+export const MIN_COMPARE = 3
 
 export function versusUsual(sessions, current, pick) {
   const day = weekdayOf(current.date)

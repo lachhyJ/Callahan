@@ -106,6 +106,8 @@ public class ClubSessionsController : ControllerBase
             a.Id, a.Date, a.StartTimeLocal, a.DurationSeconds, a.Notes, a.DistanceKm, a.Calories, a.AvgHeartRate,
             raw.MaxHeartRate, a.ActivityTrainingLoad, a.AerobicTrainingEffect, a.AnaerobicTrainingEffect,
             a.TrainingEffectLabel, raw.ZoneSeconds,
-            track is null ? null : (decimal)track.HighSpeedDistanceM, track?.SprintCount, a.GarminNamePending);
+            track is null ? null : (decimal)track.HighSpeedDistanceM, track?.SprintCount, a.GarminNamePending,
+            raw.MovingSeconds, raw.ModerateIntensityMinutes, raw.VigorousIntensityMinutes,
+            raw.SweatLossMl, raw.BodyBatteryChange);
     }
 }

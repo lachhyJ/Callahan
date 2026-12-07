@@ -229,7 +229,12 @@ public record ClubSessionDto(
     IReadOnlyList<int>? ZoneSeconds,
     decimal? HighSpeedDistanceM,
     int? SprintCount,
-    string? GarminNamePending = null);
+    string? GarminNamePending = null,
+    int? MovingSeconds = null,
+    int? ModerateIntensityMinutes = null,
+    int? VigorousIntensityMinutes = null,
+    int? SweatLossMl = null,
+    int? BodyBatteryChange = null);
 
 // GET /api/club-sessions/{id}/stream: speed and heart rate across the session
 // for the chart, plus the lap windows to band behind them. T is seconds from

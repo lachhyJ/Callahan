@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { zoneShares, versusUsual, formatVersus, CLUB_COLUMNS, isListedClubSession } from './clubSessions'
+import { zoneShares, versusUsual, formatVersus, CLUB_COLUMNS, isListedClubSession, movingPct, intensityMinutes } from './clubSessions'
 
 describe('zoneShares', () => {
   it('is null without zones or with an all-zero set', () => {
@@ -20,6 +20,17 @@ describe('zoneShares', () => {
   })
 })
 
+describe('Garmin summary figures', () => {
+  it('gives the moving share of the recording', () => {
+    expect(movingPct({ movingSeconds: 30, durationSeconds: 120 })).toBe(25)
+    expect(movingPct({ movingSeconds: null, durationSeconds: 120 })).toBeNull()
+  })
+  it('counts vigorous minutes twice, and needs both figures', () => {
+    expect(intensityMinutes({ moderateIntensityMinutes: 52, vigorousIntensityMinutes: 55 })).toBe(162)
+    expect(intensityMinutes({ moderateIntensityMinutes: 52, vigorousIntensityMinutes: null })).toBeNull()
+  })
+})
+
 describe('versusUsual', () => {
   // 2026-11-22, 11-29, 12-06 and 12-13 are Sundays; 11-25, 12-02 and 12-09 Wednesdays.
   const sun = ['2026-11-22', '2026-11-29', '2026-12-06', '2026-12-13', '2026-12-20', '2026-12-27']
@@ -36,8 +47,8 @@ describe('versusUsual', () => {
     const wed = { id: 9, date: '2026-12-09', sprintCount: 5 }
     expect(versusUsual([...sessions, wed], wed, pick)).toBeNull()
   })
-  it('is null with fewer than four others, or when the session lacks the figure', () => {
-    expect(versusUsual(sessions.slice(0, 4), sessions[0], pick)).toBeNull()
+  it('is null with fewer than three others, or when the session lacks the figure', () => {
+    expect(versusUsual(sessions.slice(0, 3), sessions[0], pick)).toBeNull()
     expect(versusUsual(sessions, sessions[5], pick)).toBeNull()
   })
 })

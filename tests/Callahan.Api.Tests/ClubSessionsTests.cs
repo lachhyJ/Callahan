@@ -43,6 +43,11 @@ public class ClubSessionsTests
         var full = ClubSessionMetrics.ParseRaw("""{"maxHR":195.0,"hrTimeInZone_1":4916.085,"hrTimeInZone_2":3140.81,"hrTimeInZone_3":1116.879,"hrTimeInZone_4":631.003,"hrTimeInZone_5":5.0}""");
         Assert.Equal(195, full.MaxHeartRate);
         Assert.Equal(new[] { 4916, 3141, 1117, 631, 5 }, full.ZoneSeconds);
+        var summary = ClubSessionMetrics.ParseRaw("""{"movingDuration":6043.3,"moderateIntensityMinutes":52,"vigorousIntensityMinutes":55,"waterEstimated":2336.0,"differenceBodyBattery":-21}""");
+        Assert.Equal((6043, 52, 55, 2336, -21), (summary.MovingSeconds, summary.ModerateIntensityMinutes,
+            summary.VigorousIntensityMinutes, summary.SweatLossMl, summary.BodyBatteryChange));
+        Assert.Null(full.MovingSeconds);
+
         var partial = ClubSessionMetrics.ParseRaw("""{"maxHR":180,"hrTimeInZone_1":10}""");
         Assert.Equal(180, partial.MaxHeartRate);
         Assert.Null(partial.ZoneSeconds);

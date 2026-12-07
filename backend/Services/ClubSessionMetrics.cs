@@ -46,10 +46,18 @@ public static class ClubSessionMetrics
         return new TrackFigures(Math.Round(metres, 0), efforts);
     }
 
-    public sealed record RawExtras(int? MaxHeartRate, IReadOnlyList<int>? ZoneSeconds);
+    public sealed record RawExtras(int? MaxHeartRate, IReadOnlyList<int>? ZoneSeconds)
+    {
+        public int? MovingSeconds { get; init; }
+        public int? ModerateIntensityMinutes { get; init; }
+        public int? VigorousIntensityMinutes { get; init; }
+        public int? SweatLossMl { get; init; }
+        public int? BodyBatteryChange { get; init; }
+    }
 
-    // Zones 1-5 in seconds, or null unless all five are present (a partial set
-    // would draw a misleading bar).
+    // The figures Garmin's activity summary carries that have no column of their
+    // own. Zones 1-5 are in seconds, or null unless all five are present (a
+    // partial set would draw a misleading bar).
     public static RawExtras ParseRaw(string? rawJson)
     {
         if (string.IsNullOrWhiteSpace(rawJson)) return new RawExtras(null, null);
@@ -58,16 +66,21 @@ public static class ClubSessionMetrics
             using var doc = JsonDocument.Parse(rawJson);
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return new RawExtras(null, null);
-            int? max = root.TryGetProperty("maxHR", out var m) && m.ValueKind == JsonValueKind.Number
-                ? (int)Math.Round(m.GetDouble()) : null;
+
+            int? Int(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number
+                ? (int)Math.Round(v.GetDouble()) : null;
+
             var zones = new List<int>(5);
-            for (int z = 1; z <= 5; z++)
+            for (int z = 1; z <= 5 && Int($"hrTimeInZone_{z}") is { } sec; z++) zones.Add(sec);
+
+            return new RawExtras(Int("maxHR"), zones.Count == 5 ? zones : null)
             {
-                if (root.TryGetProperty($"hrTimeInZone_{z}", out var v) && v.ValueKind == JsonValueKind.Number)
-                    zones.Add((int)Math.Round(v.GetDouble()));
-                else return new RawExtras(max, null);
-            }
-            return new RawExtras(max, zones);
+                MovingSeconds = Int("movingDuration"),
+                ModerateIntensityMinutes = Int("moderateIntensityMinutes"),
+                VigorousIntensityMinutes = Int("vigorousIntensityMinutes"),
+                SweatLossMl = Int("waterEstimated"),
+                BodyBatteryChange = Int("differenceBodyBattery"),
+            };
         }
         catch (JsonException)
         {

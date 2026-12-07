@@ -3,27 +3,40 @@ import { Link, useParams } from 'react-router-dom'
 import { getClubSession, getClubSessions, getClubSessionStream } from '../api/client'
 import { formatDateLong, formatTimeOfDay } from '../dateUtils'
 import { formatHoursMinutes } from '../utils/format'
-import { zoneShares, versusUsual, formatVersus } from '../utils/clubSessions'
+import { zoneShares, versusUsual, formatVersus, movingPct, intensityMinutes } from '../utils/clubSessions'
 import GarminNameEditor from '../components/GarminNameEditor'
 import ClubSessionStreamChart from '../components/ClubSessionStreamChart'
 
-function Stat({ label, value, unit, versus }) {
+function Stat({ label, value, unit, detail, versus }) {
   if (value == null) return null
   return (
     <div className="stat-card">
       <span className="stat-label">{label}</span>
       <span className="stat-value">{value}{unit ? ` ${unit}` : ''}</span>
+      {detail && <span className="stat-label">{detail}</span>}
       {versus && <span className="stat-label">{formatVersus(versus)}</span>}
     </div>
   )
 }
 
-// Garmin's aerobic / anaerobic training effect, one decimal each so "2" and
-// "2.2" don't sit side by side looking like different kinds of number.
-function trainingEffect(s) {
-  if (s.aerobicTrainingEffect == null) return null
-  const fmt = (v) => (v == null ? '–' : Number(v).toFixed(1))
-  return `${fmt(s.aerobicTrainingEffect)} aerobic · ${fmt(s.anaerobicTrainingEffect)} anaerobic`
+// Garmin's aerobic / anaerobic training effect, each on its own 0-5 scale.
+function TrainingEffect({ session }) {
+  if (session.aerobicTrainingEffect == null) return null
+  const rows = [['Aerobic', session.aerobicTrainingEffect], ['Anaerobic', session.anaerobicTrainingEffect]]
+  return (
+    <section>
+      <h2 className="trend-chart-title">Training effect</h2>
+      {rows.filter(([, v]) => v != null).map(([label, v]) => (
+        <div key={label} className="club-effect-row">
+          <span>{label}</span>
+          <div className="club-effect-track" aria-hidden="true">
+            <div className="club-effect-fill" style={{ width: `${Math.min(100, (Number(v) / 5) * 100)}%` }} />
+          </div>
+          <span className="club-effect-value">{Number(v).toFixed(1)}</span>
+        </div>
+      ))}
+    </section>
+  )
 }
 
 export default function ClubSessionPage() {
@@ -83,12 +96,24 @@ export default function ClubSessionPage() {
         <Stat label="High-speed distance" value={session.highSpeedDistanceM == null ? null : Math.round(session.highSpeedDistanceM)} unit="m" versus={vs((s) => s.highSpeedDistanceM)} />
         <Stat label="High-speed efforts" value={session.sprintCount} versus={vs((s) => s.sprintCount)} />
         <Stat label="Training load" value={session.trainingLoad == null ? null : Math.round(session.trainingLoad)} versus={vs((s) => s.trainingLoad)} />
+        <Stat
+          label="Moving time"
+          value={session.movingSeconds == null ? null : formatHoursMinutes(session.movingSeconds)}
+          detail={movingPct(session) == null ? null : `${Math.round(movingPct(session))}% of ${formatHoursMinutes(session.durationSeconds)}`}
+          versus={vs(movingPct)}
+        />
+        <Stat
+          label="Intensity minutes"
+          value={intensityMinutes(session)}
+          detail={`${session.moderateIntensityMinutes} mod + ${session.vigorousIntensityMinutes} vig ×2`}
+          versus={vs(intensityMinutes)}
+        />
+        <Stat label="Est. sweat loss" value={session.sweatLossMl == null ? null : (session.sweatLossMl / 1000).toFixed(1)} unit="L" versus={vs((s) => s.sweatLossMl)} />
+        <Stat label="Body Battery" value={session.bodyBatteryChange == null ? null : String(session.bodyBatteryChange).replace('-', '\u2212')} />
         <Stat label="Avg HR" value={session.avgHeartRate} unit="bpm" />
         <Stat label="Max HR" value={session.maxHeartRate} unit="bpm" />
       </div>
-      {trainingEffect(session) && (
-        <p className="club-training-effect">Training effect {trainingEffect(session)}</p>
-      )}
+      <TrainingEffect session={session} />
 
       {stream?.t?.length > 1 && (
         <section>
