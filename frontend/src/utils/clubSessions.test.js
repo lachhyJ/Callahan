@@ -21,13 +21,20 @@ describe('zoneShares', () => {
 })
 
 describe('versusUsual', () => {
+  // 2026-11-22, 11-29, 12-06 and 12-13 are Sundays; 11-25, 12-02 and 12-09 Wednesdays.
+  const sun = ['2026-11-22', '2026-11-29', '2026-12-06', '2026-12-13', '2026-12-20', '2026-12-27']
   const sessions = [
-    { id: 1, sprintCount: 10 }, { id: 2, sprintCount: 20 }, { id: 3, sprintCount: 10 }, { id: 4, sprintCount: 20 },
-    { id: 5, sprintCount: 30 }, { id: 6, sprintCount: null },
+    ...[10, 20, 10, 20, 30].map((v, i) => ({ id: i + 1, date: sun[i], sprintCount: v })),
+    { id: 6, date: sun[5], sprintCount: null },
+    { id: 7, date: '2026-11-25', sprintCount: 500 }, { id: 8, date: '2026-12-02', sprintCount: 500 },
   ]
   const pick = (s) => s.sprintCount
-  it('compares against the mean of the other sessions that have the figure', () => {
-    expect(versusUsual(sessions, sessions[4], pick)).toEqual({ pct: 100, n: 4 })
+  it('compares against the mean of the other same-weekday sessions that have the figure', () => {
+    expect(versusUsual(sessions, sessions[4], pick)).toEqual({ pct: 100, n: 4, day: 'Sunday' })
+  })
+  it('ignores sessions on other weekdays', () => {
+    const wed = { id: 9, date: '2026-12-09', sprintCount: 5 }
+    expect(versusUsual([...sessions, wed], wed, pick)).toBeNull()
   })
   it('is null with fewer than four others, or when the session lacks the figure', () => {
     expect(versusUsual(sessions.slice(0, 4), sessions[0], pick)).toBeNull()
@@ -36,10 +43,10 @@ describe('versusUsual', () => {
 })
 
 describe('formatVersus', () => {
-  it('uses a real minus sign, names the sample, and words a zero', () => {
-    expect(formatVersus({ pct: -38, n: 5 })).toBe('\u221238% vs avg of 5 sessions')
-    expect(formatVersus({ pct: 8, n: 5 })).toBe('+8% vs avg of 5 sessions')
-    expect(formatVersus({ pct: 0, n: 5 })).toBe('Same as avg of 5 sessions')
+  it('uses a real minus sign, names the weekday sample, and words a zero', () => {
+    expect(formatVersus({ pct: -38, n: 5, day: 'Sunday' })).toBe('\u221238% vs avg of 5 Sundays')
+    expect(formatVersus({ pct: 8, n: 5, day: 'Wednesday' })).toBe('+8% vs avg of 5 Wednesdays')
+    expect(formatVersus({ pct: 0, n: 5, day: 'Sunday' })).toBe('Same as avg of 5 Sundays')
   })
 })
 

@@ -45,26 +45,35 @@ export function zoneShares(zoneSeconds, durationSeconds) {
     .map((p) => ({ ...p, pct: (p.sec / total) * 100 }))
 }
 
-// How a figure compares with the mean of the other sessions that have it:
-// { pct, n } with pct a signed whole-number percent and n the number of
-// sessions behind the mean, or null with fewer than MIN_COMPARE others. Used
-// on the detail page so a number reads as "above or below my usual" rather
-// than as a bare absolute. The floor is 4 because a mean of two or three
-// sessions mostly reflects which sessions they happened to be.
+// Weekday name ("Sunday") of a YYYY-MM-DD date, parsed as a local calendar date.
+const weekdayOf = (date) => new Date(`${String(date).slice(0, 10)}T00:00:00`)
+  .toLocaleDateString('en-AU', { weekday: 'long' })
+
+// How a figure compares with the mean of the other sessions on the same weekday
+// that have it: { pct, n, day } with pct a signed whole-number percent, n the
+// number of sessions behind the mean and day the weekday name, or null with
+// fewer than MIN_COMPARE others. Same weekday only: Wednesday slots run 2 h and
+// Sunday slots 2.5-3 h, so totals like distance and load aren't comparable
+// across them. Used on the detail page so a number reads as "above or below my
+// usual" rather than as a bare absolute. The floor is 4 because a mean of two
+// or three sessions mostly reflects which sessions they happened to be.
 export const MIN_COMPARE = 4
 
 export function versusUsual(sessions, current, pick) {
-  const others = sessions.filter((s) => s.id !== current.id).map(pick).filter((v) => v != null)
+  const day = weekdayOf(current.date)
+  const others = sessions
+    .filter((s) => s.id !== current.id && weekdayOf(s.date) === day)
+    .map(pick).filter((v) => v != null)
   const mine = pick(current)
   if (mine == null || others.length < MIN_COMPARE) return null
   const mean = others.reduce((a, b) => a + Number(b), 0) / others.length
   if (!mean) return null
-  return { pct: Math.round(((Number(mine) - mean) / mean) * 100), n: others.length }
+  return { pct: Math.round(((Number(mine) - mean) / mean) * 100), n: others.length, day }
 }
 
 // "+38%", "−38%" (a real minus sign) or "about the same" for a rounded 0.
-export function formatVersus({ pct, n }) {
-  const avg = `avg of ${n} sessions`
+export function formatVersus({ pct, n, day }) {
+  const avg = `avg of ${n} ${day}${n === 1 ? '' : 's'}`
   if (pct === 0) return `Same as ${avg}`
   return `${pct > 0 ? '+' : '\u2212'}${Math.abs(pct)}% vs ${avg}`
 }
