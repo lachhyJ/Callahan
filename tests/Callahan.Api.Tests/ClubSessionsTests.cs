@@ -122,6 +122,45 @@ public class ClubSessionsTests
         Assert.Equal(6.5, s.Spd[1]);
         Assert.Equal(new int?[] { 90, null, 140, 120 }, s.Hr);
         Assert.Equal(new[] { (1, 0, 300), (2, 300, 600) }, s.Laps.Select(l => (l.Index, l.StartSec, l.EndSec)));
+        Assert.Empty(s.Blocks);
+    }
+
+    [Fact]
+    public async Task Stream_WatchBlocks_ShiftedToTheTrack_WithTheirFigures_ShortOnesLeftOff()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var id = await Add(db, ClubTraining, new DateOnly(2026, 11, 25), "{}", track: false);
+        var start = new DateTime(2026, 11, 25, 8, 0, 0, DateTimeKind.Utc);
+        // The first GPS sample is 4 s after the activity starts.
+        db.Activities.Single(x => x.Id == id).Track = new ActivityTrack
+        {
+            StartEpochMs = new DateTimeOffset(start.AddSeconds(4)).ToUnixTimeMilliseconds(), SampleCount = 6,
+            SamplesJson = """{"t":[0,94,95,96,150,200],"lat":[0,0,0,0,0,0],"lon":[0,0,0,0,0,0],"spd":[1,6,2,7,6,0],"hr":[100,120,130,150,170,null]}""",
+        };
+        db.ActivityLaps.Add(new ActivityLap { ActivityId = id, LapIndex = 1, StartTimeGmt = start, DurationSeconds = 100, DistanceM = 250 });
+        db.ActivityLaps.Add(new ActivityLap { ActivityId = id, LapIndex = 2, StartTimeGmt = start.AddSeconds(100), DurationSeconds = 5, DistanceM = 3 });
+        db.ActivityLaps.Add(new ActivityLap { ActivityId = id, LapIndex = 3, StartTimeGmt = start.AddSeconds(105), DurationSeconds = 100, DistanceM = 400 });
+        db.WatchSessions.Add(new WatchSession
+        {
+            ActivityId = id, ActivitySessionTypeId = ClubTraining,
+            Blocks =
+            [
+                new WatchBlock { Index = 0, Name = "Drill", Kind = "drill", StartSeconds = 0, EndSeconds = 100 },
+                new WatchBlock { Index = 1, Name = "Throwing", Kind = "throwing", StartSeconds = 100, EndSeconds = 105 },
+                new WatchBlock { Index = 2, Name = "Gameplay", Kind = "gameplay", StartSeconds = 105, EndSeconds = 205 },
+            ],
+        });
+        await db.SaveChangesAsync();
+
+        var s = (Callahan.Api.DTOs.ClubSessionStreamDto)((OkObjectResult)(await new ClubSessionsController(db).GetStream(id)).Result!).Value!;
+        // The sample at t=96 is 100 s into the activity: past the drill, in the
+        // 5 s block that is left off.
+        Assert.Equal(new[]
+        {
+            new Callahan.Api.DTOs.ClubSessionBlockDto("Drill", "drill", 0, 96, 100, 250, 6, 117),
+            new Callahan.Api.DTOs.ClubSessionBlockDto("Gameplay", "gameplay", 101, 200, 100, 400, 0, 170),
+        }, s.Blocks);
     }
 
     [Fact]

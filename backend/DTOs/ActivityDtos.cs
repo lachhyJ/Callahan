@@ -241,10 +241,19 @@ public record ClubSessionDto(
 // the first sample; Hr is null when the track predates HR being kept, and an
 // entry is null where that sample had no reading. Laps is empty unless the
 // session has at least two timed laps (one lap is just the whole recording).
+// Blocks is empty unless the session was recorded with the watch app.
 public record ClubSessionStreamDto(
     IReadOnlyList<int> T,
     IReadOnlyList<double> Spd,
     IReadOnlyList<int?>? Hr,
-    IReadOnlyList<ClubSessionLapDto> Laps);
+    IReadOnlyList<ClubSessionLapDto> Laps,
+    IReadOnlyList<ClubSessionBlockDto> Blocks);
 
 public record ClubSessionLapDto(int Index, int StartSec, int EndSec);
+
+// One watch-app block. StartSec/EndSec are on the stream's time axis;
+// DurationSec is the block's own length. DistanceM and AvgHr are null when no
+// lap or heart-rate reading falls inside it.
+public record ClubSessionBlockDto(
+    string Name, string Kind, int StartSec, int EndSec, int DurationSec,
+    double? DistanceM, double HighSpeedM, int? AvgHr);

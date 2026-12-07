@@ -23,7 +23,7 @@ const POINTS = PLOT_W
 const MIN_LABEL_WIDTH = 9
 
 // Speed and heart rate across one club session, on a shared time axis, with
-// the watch's laps shaded behind both. Two panels rather than two lines on
+// the watch app's blocks shaded behind both, or the laps when there are none. Two panels rather than two lines on
 // one axis, since m/s and bpm share no scale. `stream` is the
 // /api/club-sessions/{id}/stream body; hr may be null (track synced before HR
 // was kept), in which case only the speed panel is drawn.
@@ -39,6 +39,9 @@ export default function ClubSessionStreamChart({ stream }) {
   const hrLines = useMemo(() => hrRuns(runs), [runs])
   const hasHr = hrLines.length > 0
   const laps = stream.laps ?? []
+  const blocks = stream.blocks ?? []
+  // Blocks replace the lap bands: a watch-app session has dozens of laps.
+  const bands = blocks.length > 0 ? blocks : laps
 
   const speedTop = PAD_TOP
   const hrTop = speedTop + PANEL_H + PANEL_GAP
@@ -78,7 +81,8 @@ export default function ClubSessionStreamChart({ stream }) {
   }
 
   const active = activeSec == null ? null : nearestPoint(runs, activeSec)
-  const activeLap = active && lapAt(laps, active.t)
+  const activeBand = active && lapAt(bands, active.t)
+  const activeLabel = activeBand && (blocks.length > 0 ? activeBand.name : `lap ${laps.indexOf(activeBand) + 1}`)
   const activeX = active ? xFor(active.t) : 0
   const tooltipRight = activeX > WIDTH * 0.6
 
@@ -95,12 +99,15 @@ export default function ClubSessionStreamChart({ stream }) {
         onPointerLeave={() => setActiveSec(null)}
         onTouchMove={handlePointerMove}
       >
-        {laps.map((l, i) => {
+        {bands.map((l, i) => {
           const x1 = xFor(l.startSec)
           const x2 = xFor(l.endSec)
           return (
-            <g key={l.index}>
-              {i % 2 === 0 && (
+            <g key={l.startSec}>
+              {blocks.length > 0 ? (
+                // Inset so neighbouring blocks of one kind stay apart.
+                <rect x={x1 + 0.6} y={speedTop} width={Math.max(0, x2 - x1 - 1.2)} height={plotBottom - speedTop} className={`club-block-band club-block-${l.kind}`} />
+              ) : i % 2 === 0 && (
                 <rect x={x1} y={speedTop} width={x2 - x1} height={plotBottom - speedTop} className="season-band" />
               )}
               {x2 - x1 >= MIN_LABEL_WIDTH && (
@@ -148,14 +155,14 @@ export default function ClubSessionStreamChart({ stream }) {
           style={{ left: `${(activeX / WIDTH) * 100}%`, transform: tooltipRight ? 'translateX(-100%)' : 'none' }}
         >
           <strong>{active.spd.toFixed(1)} m/s{active.hr != null ? ` · ${Math.round(active.hr)} bpm` : ''}</strong>
-          <span>{formatElapsed(active.t)}{activeLap ? ` · lap ${laps.indexOf(activeLap) + 1}` : ''}</span>
+          <span>{formatElapsed(active.t)}{activeLabel ? ` · ${activeLabel}` : ''}</span>
         </div>
       )}
 
       <span className="trend-chart-caption">
         Speed is the peak of a few-second average in each slice of the session, so short sprints still show; the dashed line is the {HIGH_SPEED_MPS} m/s high-speed threshold.
         {hasHr ? ' Heart rate is wrist optical, averaged over the same slices.' : ' No heart-rate stream has synced for this session.'}
-        {laps.length > 0 ? ' Shaded bands are your laps.' : ''}
+        {blocks.length > 0 ? ' Numbered bands are your watch blocks; the coloured ones are gameplay.' : laps.length > 0 ? ' Shaded bands are your laps.' : ''}
       </span>
     </div>
   )

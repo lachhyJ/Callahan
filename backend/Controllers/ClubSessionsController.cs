@@ -23,6 +23,9 @@ public class ClubSessionsController : ControllerBase
     // not listed, compared or linked to a session page.
     internal static readonly DateOnly CountFrom = new(2026, 11, 18);
 
+    // A shorter watch block is a mis-press: kept in the data, left off the page.
+    private const int MinBlockSeconds = 30;
+
     private readonly AppDbContext _db;
 
     public ClubSessionsController(AppDbContext db)
@@ -93,7 +96,53 @@ public class ClubSessionsController : ControllerBase
             .Where(l => l.EndSec > l.StartSec)
             .ToList();
 
-        return Ok(new ClubSessionStreamDto(t, s.Spd, hr, lapDtos));
+        var watchBlocks = await _db.WatchBlocks.AsNoTracking()
+            .Where(b => b.WatchSession!.ActivityId == id)
+            .OrderBy(b => b.Index)
+            .ToListAsync();
+
+        return Ok(new ClubSessionStreamDto(t, s.Spd, hr, lapDtos, ToBlockDtos(watchBlocks, laps, epoch, s, hr)));
+    }
+
+    // Block times count from the activity's start (the first lap's), while the
+    // stream counts from the first GPS sample, which can be a few seconds later.
+    private static List<ClubSessionBlockDto> ToBlockDtos(
+        List<WatchBlock> blocks, List<ActivityLap> laps, DateTime epoch, TrackSamplesDto s, IReadOnlyList<int?>? hr)
+    {
+        if (blocks.Count == 0) return [];
+        double SinceEpoch(ActivityLap l) => (DateTime.SpecifyKind(l.StartTimeGmt!.Value, DateTimeKind.Utc) - epoch).TotalSeconds;
+        double offset = laps.Count == 0 ? 0 : SinceEpoch(laps[0]);
+        double span = s.T[^1];
+
+        var result = new List<ClubSessionBlockDto>();
+        foreach (var b in blocks.Where(b => b.EndSeconds - b.StartSeconds >= MinBlockSeconds))
+        {
+            double from = b.StartSeconds + offset, to = b.EndSeconds + offset;
+            int startSec = (int)Math.Round(Math.Clamp(from, 0, span));
+            int endSec = (int)Math.Round(Math.Clamp(to, 0, span));
+            if (endSec <= startSec) continue;
+
+            var inside = Enumerable.Range(0, s.T.Count).Where(i => s.T[i] >= from && s.T[i] < to).ToList();
+            var figures = ClubSessionMetrics.FromTrack(inside.Select(i => new TrackSample(s.T[i], 0, 0, s.Spd[i])).ToList());
+            var beats = hr is null ? [] : inside.Where(i => hr[i] is not null).Select(i => hr[i]!.Value).ToList();
+            // A lap belongs to the block its midpoint falls in, so rounding at
+            // the edges can't count one twice.
+            var distances = laps
+                .Where(l =>
+                {
+                    double mid = SinceEpoch(l) + (double)l.DurationSeconds!.Value / 2;
+                    return l.DistanceM is not null && mid >= from && mid < to;
+                })
+                .Select(l => (double)l.DistanceM!.Value)
+                .ToList();
+
+            result.Add(new ClubSessionBlockDto(
+                b.Name, b.Kind, startSec, endSec, b.EndSeconds - b.StartSeconds,
+                distances.Count == 0 ? null : distances.Sum(),
+                figures.HighSpeedDistanceM,
+                beats.Count == 0 ? null : (int)Math.Round(beats.Average())));
+        }
+        return result;
     }
 
     private static ClubSessionDto ToDto(Activity a, string? samplesJson)

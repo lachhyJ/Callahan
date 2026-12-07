@@ -4396,6 +4396,19 @@ td {
   stroke-dasharray: 3 3;
 }
 
+.club-block-band { fill: transparent; }
+.club-block-drill,
+.club-block-throwing { fill: color-mix(in srgb, var(--text-h) 6%, transparent); }
+.club-block-gameplay { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+.club-blocks { font-variant-numeric: tabular-nums; margin-bottom: var(--space-md); }
+.club-blocks thead th { position: static; color: var(--text-tertiary); font-size: var(--text-xs); }
+.club-blocks th,
+.club-blocks td { text-align: right; white-space: nowrap; padding-inline: var(--space-2xs) 0; }
+.club-blocks th:first-child,
+.club-blocks td:first-child { text-align: left; padding-left: 0; white-space: normal; }
+.club-blocks-number { display: inline-block; min-width: 1.25rem; color: var(--text-tertiary); }
+
 .club-stream-panel-label {
   fill: var(--text-tertiary);
   font-size: var(--text-2xs);

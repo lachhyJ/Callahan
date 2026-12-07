@@ -6,6 +6,7 @@ import { formatHoursMinutes } from '../utils/format'
 import { zoneShares, versusUsual, formatVersus, movingPct, intensityMinutes } from '../utils/clubSessions'
 import GarminNameEditor from '../components/GarminNameEditor'
 import ClubSessionStreamChart from '../components/ClubSessionStreamChart'
+import ClubSessionBlocks from '../components/ClubSessionBlocks'
 
 function Stat({ label, value, unit, detail, versus }) {
   if (value == null) return null
@@ -121,6 +122,8 @@ export default function ClubSessionPage() {
           <ClubSessionStreamChart stream={stream} />
         </section>
       )}
+
+      {stream?.blocks?.length > 0 && <ClubSessionBlocks blocks={stream.blocks} />}
 
       {shares && (
         <section>
