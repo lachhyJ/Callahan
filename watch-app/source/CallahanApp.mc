@@ -8,6 +8,7 @@ import Toybox.WatchUi;
 class CallahanApp extends Application.AppBase {
     private var _engine as BlockEngine = new BlockEngine();
     private var _gps as GpsStatus = new GpsStatus();
+    private var _plans as FieldPlanStore = new FieldPlanStore();
 
     function initialize() {
         AppBase.initialize();
@@ -24,7 +25,9 @@ class CallahanApp extends Application.AppBase {
         } catch (e) {
             // An unsupported combination throws; fall back to the plain request.
             Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, _gps.method(:onPosition));
+            Gps.mode = "default GPS";
         }
+        _plans.fetch();
     }
 
     function onStop(state as Dictionary?) as Void {
@@ -34,12 +37,15 @@ class CallahanApp extends Application.AppBase {
     }
 
     function getInitialView() as [WatchUi.Views] or [WatchUi.Views, WatchUi.InputDelegates] {
-        var view = new PickView(_engine, _gps);
-        return [view, new PickDelegate(_engine, _gps, view)];
+        var view = new PickView(_gps, _plans);
+        return [view, new PickDelegate(_engine, _gps, _plans, view)];
     }
 }
 
 module Gps {
+    // What was asked for, shown before recording starts.
+    var mode as String = "default GPS";
+
     // Best supported positioning configuration, most accurate first: multi-band,
     // SatIQ, multi-constellation L1, GPS only. Support differs per device, so
     // every step is checked at run time.
@@ -49,15 +55,19 @@ module Gps {
         if ((Position has :CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5)
                 && Position.hasConfigurationSupport(Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5)) {
             options[:configuration] = Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5;
+            mode = "multi-band L1+L5";
         } else if ((Position has :CONFIGURATION_SAT_IQ)
                 && Position.hasConfigurationSupport(Position.CONFIGURATION_SAT_IQ)) {
             options[:configuration] = Position.CONFIGURATION_SAT_IQ;
+            mode = "SatIQ";
         } else if ((Position has :CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1)
                 && Position.hasConfigurationSupport(Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1)) {
             options[:configuration] = Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1;
+            mode = "all systems L1";
         } else if ((Position has :CONFIGURATION_GPS)
                 && Position.hasConfigurationSupport(Position.CONFIGURATION_GPS)) {
             options[:configuration] = Position.CONFIGURATION_GPS;
+            mode = "GPS only";
         }
         System.println("GPS configuration: " + options[:configuration]);
         return options;

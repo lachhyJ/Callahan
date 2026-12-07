@@ -10,7 +10,10 @@ import Toybox.Lang;
 class BlockEngine {
     private var _session as ActivityRecording.Session? = null;
     private var _data as WatchAppData? = null;
-    private var _typeIndex as Number = 0;
+    private var _typeId as Number = 0;
+    private var _typeLabel as String = "";
+    // Set by a field plan: 1 work, 2 rest. Null leaves the gameplay rule.
+    private var _fieldPhase as Number? = null;
     private var _blockName as String = "";
     private var _blockKind as Number = BlockKinds.MISC;
     private var _blockStartMs as Number = 0;
@@ -39,7 +42,7 @@ class BlockEngine {
 
     function isRecording() as Boolean { return _session != null; }
     function isPaused() as Boolean { return _paused; }
-    function typeIndex() as Number { return _typeIndex; }
+    function typeLabel() as String { return _typeLabel; }
     function blockName() as String { return _blockName; }
     function lapsInBlock() as Number { return _lapsInBlock; }
     function blocks() as Number { return _blocks; }
@@ -52,10 +55,19 @@ class BlockEngine {
     function isWarmup() as Boolean { return _blocks == 1; }
 
     function start(typeIndex as Number) as Void {
+        // Everything before the first chosen block.
+        startRecording(SessionTypes.id(typeIndex), SessionTypes.label(typeIndex),
+            "Warm-up", BlockKinds.MISC, null);
+    }
+
+    function startRecording(typeId as Number, label as String, firstBlock as String,
+            kind as Number, fieldPhase as Number?) as Void {
         if (_session != null) { return; }
-        _typeIndex = typeIndex;
+        _typeId = typeId;
+        _typeLabel = label;
+        _fieldPhase = fieldPhase;
         var session = ActivityRecording.createSession({
-            :name => SessionTypes.label(typeIndex),
+            :name => label,
             :sport => Activity.SPORT_DISC_GOLF,
             :subSport => Activity.SUB_SPORT_ULTIMATE,
         });
@@ -67,8 +79,7 @@ class BlockEngine {
         _lapStartM = 0.0;
         _lastLapMs = null;
         _lastLapM = null;
-        // Everything before the first chosen block.
-        enterBlock("Warm-up", BlockKinds.MISC);
+        enterBlock(firstBlock, kind);
         _paused = false;
         session.start();
     }
@@ -133,6 +144,45 @@ class BlockEngine {
         enterBlock(nextName(kind), kind);
     }
 
+    // A field plan's lap boundary: closes the lap and starts the next one
+    // under this step name and phase.
+    function mark(name as String, kind as Number, phase as Number) as Void {
+        var session = _session;
+        if (session == null) { return; }
+        session.addLap();
+        closeLap();
+        _joined = false;
+        _canUndo = false;
+        _fieldPhase = phase;
+        if (name.equals(_blockName)) {
+            _lapsInBlock += 1;
+            writeData();
+        } else {
+            enterBlock(name, kind);
+        }
+    }
+
+    // The figures before a lap boundary, and putting them back (field undo).
+    function snapshot() as Array {
+        return [_blockName, _blockKind, _blockStartMs, _lapsInBlock, _blocks,
+            _lapStartMs, _lapStartM, _lastLapMs, _lastLapM, _fieldPhase];
+    }
+
+    function restore(s as Array) as Void {
+        _blockName = s[0] as String;
+        _blockKind = s[1] as Number;
+        _blockStartMs = s[2] as Number;
+        _lapsInBlock = s[3] as Number;
+        _blocks = s[4] as Number;
+        _lapStartMs = s[5] as Number;
+        _lapStartM = s[6] as Float;
+        _lastLapMs = s[7] as Number?;
+        _lastLapM = s[8] as Float?;
+        _fieldPhase = s[9] as Number?;
+        _joined = true;
+        writeData();
+    }
+
     function save() as Void {
         var session = _session;
         if (session == null) { return; }
@@ -187,14 +237,16 @@ class BlockEngine {
         _blockStartMs = elapsedMs();
         _lapsInBlock = 1;
         _blocks += 1;
+        _joined = false;
         writeData();
     }
 
     private function writeData() as Void {
         var data = _data;
         if (data != null) {
-            data.set(SessionTypes.id(_typeIndex), _blockName, BlockKinds.wire(_blockKind), _joined,
-                !isGameplay() ? 0 : (inPoint() ? 1 : 2));
+            var phase = _fieldPhase;
+            if (phase == null) { phase = !isGameplay() ? 0 : (inPoint() ? 1 : 2); }
+            data.set(_typeId, _blockName, BlockKinds.wire(_blockKind), _joined, phase);
         }
     }
 

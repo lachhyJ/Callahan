@@ -21,6 +21,7 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 WATCH_DIR="../../watch"
+APP_DIR="../../watch-app"
 TOKEN_MC="$WATCH_DIR/source/GeneratedAuthToken.mc"
 SDK_ROOT="$HOME/Library/Application Support/Garmin/ConnectIQ"
 DEV_KEY="$SDK_ROOT/keys/developer_key.der"
@@ -40,6 +41,8 @@ export CALLAHAN_TOKEN
 CALLAHAN_TOKEN=$(bash _fetch-token.sh)
 
 python3 _bake_token.py "$TOKEN_MC"
+# The watch app (field plans) uses the same token and server.
+python3 _bake_token.py "$APP_DIR/source/GeneratedAuthToken.mc"
 
 unset CALLAHAN_TOKEN
 
@@ -48,8 +51,14 @@ echo "Token and base URL baked into GeneratedAuthToken.mc. Rebuilding..."
   cd "$WATCH_DIR"
   "$SDK_DIR/bin/monkeyc" -d fr965 -f monkey.jungle -o bin/CallahanDataField.prg -y "$DEV_KEY" -l 2
 )
+(
+  cd "$APP_DIR"
+  mkdir -p bin
+  "$SDK_DIR/bin/monkeyc" -d fr965 -f monkey.jungle -o bin/Callahan.prg -y "$DEV_KEY" -r
+)
 
 echo ""
 echo "Build ready: watch/bin/CallahanDataField.prg"
+echo "             watch-app/bin/Callahan.prg"
 echo "Next: open OpenMTP, connect the watch, and copy that file into"
 echo "GARMIN/Apps on the watch, replacing the existing one."

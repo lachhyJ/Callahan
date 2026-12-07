@@ -24,6 +24,10 @@ needs it written by hand or `docker compose up` fails at interpolation with an
 explicit message. That loud failure is deliberate — the alternative is Docker
 creating an empty directory and the Program page silently 404ing.
 
+A new program version also means redoing the watch's field step tables
+(`field-plans.json`, beside the program document): follow the checklist in
+`docs/program-sync.md`.
+
 **Rollback:** run the `Deploy to NAS` workflow manually from the Actions tab
 (`workflow_dispatch`) with a specific commit SHA in the `sha` input; leaving it
 blank deploys `origin/main`. `cat .deployed_sha` in the NAS checkout shows what's

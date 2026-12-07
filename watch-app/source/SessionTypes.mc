@@ -17,6 +17,19 @@ module SessionTypes {
     function label(i as Number) as String { return (ALL[i] as Array)[1] as String; }
 }
 
+// The field sessions, as [plan key, ActivitySessionType id, label].
+module FieldTypes {
+    const ALL = [
+        ["field-1", 9, "Field 1"],
+        ["field-2", 10, "Field 2"],
+    ];
+
+    function count() as Number { return ALL.size(); }
+    function key(i as Number) as String { return (ALL[i] as Array)[0] as String; }
+    function id(i as Number) as Number { return (ALL[i] as Array)[1] as Number; }
+    function label(i as Number) as String { return (ALL[i] as Array)[2] as String; }
+}
+
 // Block kinds, as [wire value, label]. The wire values are the backend's
 // WatchSessionsController.BlockKinds.
 module BlockKinds {
@@ -26,6 +39,7 @@ module BlockKinds {
         ["gameplay", "Gameplay"],
         ["misc", "Misc"],
     ];
+    const DRILL = 0;
     const MISC = 3;
 
     function count() as Number { return ALL.size(); }

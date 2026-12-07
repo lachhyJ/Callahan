@@ -156,6 +156,16 @@ class RecordDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
+    // Hold UP: takes back the last lap press without pausing.
+    function onMenu() as Boolean {
+        if (!_engine.isPaused() && _engine.canUndo()) {
+            _engine.undoLap();
+            Buzz.undone();
+            WatchUi.requestUpdate();
+        }
+        return true;
+    }
+
     // START pauses and opens the menu, as in a native activity. Backing out of
     // the menu leaves it paused; Resume or a new block starts the timer again.
     function onSelect() as Boolean {
@@ -198,7 +208,7 @@ class SessionMenuDelegate extends WatchUi.Menu2InputDelegate {
             _engine.resume();
             WatchUi.popView(WatchUi.SLIDE_DOWN);
         } else if (id == :save) {
-            var summary = SessionTypes.label(_engine.typeIndex()) + "\n"
+            var summary = _engine.typeLabel() + "\n"
                 + _engine.blocks().format("%d") + (_engine.blocks() == 1 ? " block" : " blocks");
             _engine.save();
             WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);

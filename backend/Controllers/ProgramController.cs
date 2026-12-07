@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Callahan.Api.Services;
 using Markdig;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -102,6 +103,7 @@ public class ProgramController : ControllerBase
         }
 
         var lines = System.IO.File.ReadAllLines(path);
+        var plans = FieldPlans.Read(path);
         var sessions = FieldSessions.Select(f =>
         {
             var found = FindSection(lines, h => f.Heading.IsMatch(h));
@@ -110,11 +112,38 @@ public class ProgramController : ControllerBase
                 key = f.Key,
                 title = found?.Heading,
                 html = found is null ? null : Markdown.ToHtml(found.Value.Body, MarkdownPipeline),
+                watchPlan = !plans.TryGetValue(f.Key, out var plan) ? "missing"
+                    : IsOutOfDate(plan, found?.Body) ? "outOfDate" : "current",
             };
         }).ToList();
 
         return Ok(new { sessions });
     }
+
+    // The step tables the watch app downloads before a field session.
+    [HttpGet("field-plans")]
+    public IActionResult GetFieldPlans()
+    {
+        var path = _config["ProgramDoc:MarkdownPath"];
+        if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path))
+        {
+            return NotFound(new { error = "Program document isn't configured on this server." });
+        }
+
+        var lines = System.IO.File.ReadAllLines(path);
+        var stored = FieldPlans.Read(path);
+        var plans = FieldSessions.Where(f => stored.ContainsKey(f.Key)).Select(f => new
+        {
+            key = f.Key,
+            outOfDate = IsOutOfDate(stored[f.Key], FindSection(lines, h => f.Heading.IsMatch(h))?.Body),
+            steps = stored[f.Key].Steps,
+        }).ToList();
+
+        return Ok(new { plans });
+    }
+
+    private static bool IsOutOfDate(FieldPlans.Plan plan, string? body) =>
+        body is null || FieldPlans.Fingerprint(body) != plan.Fingerprint;
 
     // First heading satisfying the predicate, and everything under it up to the next
     // heading of the same or a higher level. Heading is the text without the #s.

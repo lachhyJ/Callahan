@@ -47,6 +47,10 @@ changed. That's the cue to say "sync the PDF" or describe the change
 directly — no need to wait for or rely on the notification if you already
 know what changed.
 
+**Every new program version has three checks, even when no gym numbers
+changed:** the database tables (below), the warm-up heading, and the watch's
+field step tables (both further down).
+
 ## What actually gets touched
 
 Up to five tables, all in the SQLite DB on the NAS's data volume (the host
@@ -156,6 +160,45 @@ is updated to match. **Whenever a new program doc is synced, check that the
 warm-up heading still starts with "Universal gym warm-up"** (or update the
 constant) — same spirit as step 5 above, just for this one section instead
 of the template tables.
+
+## Field sessions: the watch step tables
+
+The watch app's field mode runs Field 1 and Field 2 from `field-plans.json`,
+a file beside the program document (same folder, so it reaches the server the
+same way; it is not in this repo). The watch downloads it from
+`GET /api/program/field-plans`, so a program change needs **no watch rebuild**
+and no deploy. The tables are written by hand from the document; nothing
+parses the prose.
+
+Each plan stores a fingerprint of the `Field N — …` section it was written
+from. When the section changes, the Routines page and the watch say the plan is
+out of date until the plan is redone.
+
+**On every new program version:**
+
+1. Read both Field sections in full, including the text around the tables:
+   rest times, "minimum version" rules, progressions ("3 sets → 4") and the
+   finisher rotation are often only in prose.
+2. For each step check name, number of reps or sets, rest (and whether it
+   comes *before* each rep), set size and set rest, timed work, and whether it
+   is in the minimum version. Check the finisher list.
+3. Show Lachlan the tables, with anything the document doesn't state marked as
+   a judgement, and get an OK before writing them.
+4. Edit `field-plans.json`, then run
+   `python3 scripts/field-plans/fingerprint.py "<program .md>"` and put the
+   new fingerprints in.
+5. After Nextcloud has synced, check the Routines page shows no "out of date"
+   message.
+
+Step fields: `name` (18 characters or fewer, it is also the block name),
+`detail`, `count` (default 1), `rest` and `restMax` (seconds; with no `rest`
+the watch waits for LAP), `before` (rest before every rep, including the
+first), `setSize` and `setRest`, `work` (seconds; the rep ends by itself),
+`min` (in the minimum version), `warmup`, and `choose` (a list of steps to
+pick one from, or skip).
+
+**A watch rebuild is only needed** when a step needs behaviour the fields above
+can't express (for example a distance- or heart-rate-triggered rep).
 
 ## What this doesn't cover
 

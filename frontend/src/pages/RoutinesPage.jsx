@@ -149,6 +149,9 @@ function FieldSessions({ sessions }) {
       {clean.map((s) => (
         <details key={s.key} className="field-session">
           <summary>{s.title ?? (s.key === 'field-1' ? 'Field 1' : 'Field 2')}</summary>
+          {s.watchPlan === 'outOfDate' && (
+            <p className="error">Watch plan out of date: this section has changed since the watch steps were written.</p>
+          )}
           {s.safe
             ? <div className="program-doc" dangerouslySetInnerHTML={{ __html: s.safe }} />
             : <p className="error">Couldn&apos;t find this section in the program document. It may have been retitled.</p>}

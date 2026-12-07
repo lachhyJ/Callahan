@@ -3,15 +3,18 @@ import Toybox.Lang;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
-// Before recording: UP/DOWN picks the session type, START begins.
+// Before recording: UP/DOWN picks the session type or a field plan, START
+// begins.
 class PickView extends WatchUi.View {
     var index as Number = 0;
     private var _gps as GpsStatus;
+    private var _plans as FieldPlanStore;
     private var _timer as Timer.Timer = new Timer.Timer();
 
-    function initialize(engine as BlockEngine, gps as GpsStatus) {
+    function initialize(gps as GpsStatus, plans as FieldPlanStore) {
         View.initialize();
         _gps = gps;
+        _plans = plans;
     }
 
     function onShow() as Void { _timer.start(method(:tick), 1000, true); }
@@ -26,23 +29,30 @@ class PickView extends WatchUi.View {
         var j = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, cy - 110, Graphics.FONT_XTINY, "CALLAHAN", j);
-        dc.drawText(cx, cy + 50, Graphics.FONT_XTINY, "UP / DOWN", j);
+        var field = index - SessionTypes.count();
+        dc.drawText(cx, cy + 50, Graphics.FONT_XTINY,
+            field >= 0 ? _plans.status(FieldTypes.key(field)) : "UP / DOWN", j);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, cy, Graphics.FONT_MEDIUM, SessionTypes.label(index), j);
+        dc.drawText(cx, cy, Graphics.FONT_MEDIUM,
+            field >= 0 ? FieldTypes.label(field) : SessionTypes.label(index), j);
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        // The GPS mode actually asked for, under the fix quality.
         dc.drawText(cx, cy + 100, Graphics.FONT_XTINY, _gps.label() + " · START", j);
+        dc.drawText(cx, cy + 145, Graphics.FONT_XTINY, Gps.mode, j);
     }
 }
 
 class PickDelegate extends WatchUi.BehaviorDelegate {
     private var _engine as BlockEngine;
     private var _gps as GpsStatus;
+    private var _plans as FieldPlanStore;
     private var _view as PickView;
 
-    function initialize(engine as BlockEngine, gps as GpsStatus, view as PickView) {
+    function initialize(engine as BlockEngine, gps as GpsStatus, plans as FieldPlanStore, view as PickView) {
         BehaviorDelegate.initialize();
         _engine = engine;
         _gps = gps;
+        _plans = plans;
         _view = view;
     }
 
@@ -50,16 +60,66 @@ class PickDelegate extends WatchUi.BehaviorDelegate {
     function onPreviousPage() as Boolean { return step(-1); }
 
     function onSelect() as Boolean {
-        _engine.start(_view.index);
-        var view = new RecordView(_engine, _gps);
-        WatchUi.switchToView(view, new RecordDelegate(_engine, _gps, view), WatchUi.SLIDE_UP);
+        var field = _view.index - SessionTypes.count();
+        if (field < 0) {
+            _engine.start(_view.index);
+            var view = new RecordView(_engine, _gps);
+            WatchUi.switchToView(view, new RecordDelegate(_engine, _gps, view), WatchUi.SLIDE_UP);
+            return true;
+        }
+        var plan = _plans.plan(FieldTypes.key(field));
+        if (plan == null) {
+            _plans.fetch();
+            WatchUi.requestUpdate();
+        } else if (hasMinimum(plan)) {
+            var menu = new WatchUi.Menu2({:title => FieldTypes.label(field)});
+            menu.addItem(new WatchUi.MenuItem("Full", null, :full, {}));
+            menu.addItem(new WatchUi.MenuItem("Minimum", null, :minimum, {}));
+            WatchUi.pushView(menu, new FieldStartDelegate(_engine, plan, field), WatchUi.SLIDE_UP);
+        } else {
+            FieldStart.go(_engine, plan, field, false);
+        }
         return true;
     }
 
+    private function hasMinimum(plan as Dictionary) as Boolean {
+        var steps = plan["steps"] as Array;
+        for (var i = 0; i < steps.size(); i++) {
+            if ((steps[i] as Dictionary)["min"] == true) { return true; }
+        }
+        return false;
+    }
+
     private function step(by as Number) as Boolean {
-        var n = SessionTypes.count();
+        var n = SessionTypes.count() + FieldTypes.count();
         _view.index = (_view.index + by + n) % n;
         WatchUi.requestUpdate();
         return true;
+    }
+}
+
+module FieldStart {
+    function go(engine as BlockEngine, plan as Dictionary, field as Number, minimum as Boolean) as Void {
+        var runner = new FieldEngine(engine, plan, minimum);
+        runner.start(FieldTypes.id(field), FieldTypes.label(field));
+        WatchUi.switchToView(new FieldView(engine, runner), new FieldDelegate(engine, runner), WatchUi.SLIDE_UP);
+    }
+}
+
+class FieldStartDelegate extends WatchUi.Menu2InputDelegate {
+    private var _engine as BlockEngine;
+    private var _plan as Dictionary;
+    private var _field as Number;
+
+    function initialize(engine as BlockEngine, plan as Dictionary, field as Number) {
+        Menu2InputDelegate.initialize();
+        _engine = engine;
+        _plan = plan;
+        _field = field;
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+        FieldStart.go(_engine, _plan, _field, item.getId() == :minimum);
     }
 }
