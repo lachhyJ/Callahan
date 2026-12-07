@@ -89,6 +89,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             {
                 var principal = context.Principal;
                 if (principal?.FindFirst(WatchTokenStore.ClientClaim)?.Value != WatchTokenStore.WatchClient) return;
+                // Only the data field's own poll counts. The watch app is baked
+                // with the same token, and its field-plan download proves nothing
+                // about whether the data field was ever sideloaded.
+                if (!context.Request.Path.Equals("/api/resttimer/current", StringComparison.OrdinalIgnoreCase)) return;
                 var jti = principal.FindFirst("jti")?.Value;
                 // SecurityToken.ValidTo, not a cast: .NET 10 validates into a JsonWebToken,
                 // not the older JwtSecurityToken.
