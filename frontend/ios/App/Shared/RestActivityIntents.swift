@@ -209,6 +209,47 @@ actor RestTimerStore {
         }
     }
 
+    /// Ask whether the watch has moved or skipped the running rest, and if so do
+    /// the same here: the countdown, the armed beep and the card are all this
+    /// process's own. Returns true when something changed. The server is already
+    /// right, so nothing is sent back.
+    func followWatch() async -> Bool {
+        let defaults = UserDefaults.standard
+        guard let current = endAt, current > Date(), let id = serverTimerId,
+              let base = defaults.string(forKey: serverBaseKey), !base.isEmpty,
+              let token = defaults.string(forKey: authTokenKey), !token.isEmpty,
+              let url = URL(string: base + "/api/resttimer/follow/\(id)") else { return false }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let answer = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              // Something here may have replaced the rest while we were asking.
+              serverTimerId == id, endAt == current
+        else { return false }
+
+        switch answer["state"] as? String {
+        case "moved":
+            guard let newId = answer["timerId"] as? String,
+                  let remaining = answer["remainingSeconds"] as? Double else { return false }
+            let moved = Date().addingTimeInterval(max(1, remaining))
+            let total = max(totalSeconds, Int(remaining.rounded()))
+            setServerTimerId(newId)
+            set(endAt: moved, totalSeconds: total)
+            announce(endAt: moved, reason: "watch adjust")
+            await updateActivities(endAt: moved, totalSeconds: total)
+            return true
+        case "skipped":
+            setServerTimerId(nil)
+            clear()
+            announce(endAt: nil, reason: "watch skip")
+            await retireCards()
+            return true
+        default:
+            return false
+        }
+    }
+
     /// Tell the server where the workout has got to after a tick that started no
     /// rest, so the watch does not sit on the last rest's slot until the next one.
     /// Best effort, and after `syncServerTimer` has cancelled the old timer: a
@@ -309,12 +350,7 @@ actor RestTimerStore {
     func skip(reason: String = "RestTimerStore.skip") async {
         clear()
         announce(endAt: nil, reason: reason)
-        for activity in Activity<RestActivityAttributes>.activities {
-            var state = activity.content.state
-            state.endAt = nil
-            state.totalSeconds = 0
-            await activity.update(ActivityContent(state: state, staleDate: nil))
-        }
+        await retireCards()
         if let state = Activity<RestActivityAttributes>.activities.first?.content.state {
             await syncServerTimer(state: state, endAt: nil)
         }
@@ -413,6 +449,16 @@ actor RestTimerStore {
         state.restSeconds = next.restSeconds
         state.isLastInSuperset = next.isLastInSuperset
         state.following = nil
+    }
+
+    /// Zeroes the countdown on the card; the card itself stays for the workout.
+    private func retireCards() async {
+        for activity in Activity<RestActivityAttributes>.activities {
+            var state = activity.content.state
+            state.endAt = nil
+            state.totalSeconds = 0
+            await activity.update(ActivityContent(state: state, staleDate: nil))
+        }
     }
 
     /// Moves the countdown without disturbing which set the card describes —

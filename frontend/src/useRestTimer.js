@@ -4,7 +4,7 @@ import { applyNativeCompletions, nextSetDescriptor, refreshedRestSlot, upcomingD
 import { cancelScheduledBeep, isNativeAudio, logDiary, playBeepNow, scheduleBeep, unlockAudio } from './audio'
 import { isRestOver } from './restExpiry'
 import { nextSetLabel, reconcileRest } from './restReconcile'
-import { ackNativeCompletions, noteServerTimer, readNativeRestState, syncWorkoutActivity } from './restActivity'
+import { ackNativeCompletions, noteServerTimer, readNativeRestState, syncWorkoutActivity, onNativeRestChange } from './restActivity'
 import { clearRestTimer as clearRestTimerStore, loadRestTimer, saveRestTimer } from './restTimer'
 
 // How long typing in a set row must pause before the Live Activity is updated.
@@ -223,9 +223,11 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
     }
     reconcile()
     document.addEventListener('visibilitychange', reconcile)
+    const unsubscribe = onNativeRestChange(reconcile)
     return () => {
       cancelled = true
       document.removeEventListener('visibilitychange', reconcile)
+      unsubscribe()
     }
   // Registered once; reads live values through refs.
   // oxlint-disable-next-line react-hooks/exhaustive-deps

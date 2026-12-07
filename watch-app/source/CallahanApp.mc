@@ -7,6 +7,7 @@ import Toybox.WatchUi;
 
 class CallahanApp extends Application.AppBase {
     private var _engine as BlockEngine = new BlockEngine();
+    private var _gym as GymEngine = new GymEngine();
     private var _gps as GpsStatus = new GpsStatus();
     private var _plans as FieldPlanStore = new FieldPlanStore();
 
@@ -33,12 +34,13 @@ class CallahanApp extends Application.AppBase {
     function onStop(state as Dictionary?) as Void {
         // Leaving the app any way at all must not lose a recording.
         if (_engine.isRecording()) { _engine.save(); }
+        if (_gym.isRecording()) { _gym.save(); }
         Position.enableLocationEvents(Position.LOCATION_DISABLE, null);
     }
 
     function getInitialView() as [WatchUi.Views] or [WatchUi.Views, WatchUi.InputDelegates] {
         var view = new PickView(_gps, _plans);
-        return [view, new PickDelegate(_engine, _gps, _plans, view)];
+        return [view, new PickDelegate(_engine, _gym, _gps, _plans, view)];
     }
 }
 

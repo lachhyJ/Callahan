@@ -71,5 +71,11 @@ export function reconcileRest(prev, native, exercises, nowMs) {
     return { kind: 'set', rest: { ...prev, endAt: native.endAt, timerId: null }, resyncEndAt: native.endAt }
   }
 
+  // Same end, new server timer: the watch went +15s then -15s. Hold the live
+  // id, or a later cancel would miss it.
+  if (native.serverTimerId && prev.timerId && native.serverTimerId !== prev.timerId) {
+    return { kind: 'set', rest: { ...prev, timerId: native.serverTimerId }, resyncEndAt: null }
+  }
+
   return { kind: 'none' }
 }

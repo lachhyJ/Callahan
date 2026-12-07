@@ -87,6 +87,14 @@ export async function readNativeRestState() {
   }
 }
 
+// Native has moved or cleared the rest by itself (the watch's +-15s or skip),
+// possibly with this page in view. Returns the unsubscribe function.
+export function onNativeRestChange(handler) {
+  if (!available) return () => {}
+  const listener = RestActivity.addListener('restChanged', handler)
+  return () => { Promise.resolve(listener).then((l) => l.remove()).catch(() => {}) }
+}
+
 // Tell native that `count` sets ticked from the card have been folded into the
 // app's own state. Acknowledged by count rather than cleared outright, so a
 // press that lands while the app is waking survives.

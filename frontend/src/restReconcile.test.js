@@ -78,8 +78,17 @@ describe('reconcileRest', () => {
 
   it('ignores drift of a second or less', () => {
     const prev = localRest()
-    expect(reconcileRest(prev, { active: true, endAt: prev.endAt + 1000, serverTimerId: 'z' }, session(), NOW)).toEqual({ kind: 'none' })
-    expect(reconcileRest(prev, { active: true, endAt: prev.endAt + 1001, serverTimerId: 'z' }, session(), NOW).kind).toBe('set')
+    expect(reconcileRest(prev, { active: true, endAt: prev.endAt + 1000, serverTimerId: prev.timerId }, session(), NOW)).toEqual({ kind: 'none' })
+    expect(reconcileRest(prev, { active: true, endAt: prev.endAt + 1001, serverTimerId: prev.timerId }, session(), NOW).kind).toBe('set')
+  })
+
+  // The watch went +15s then -15s: the end is where it was, under a new timer.
+  it('takes up a replaced server timer even when the end has not moved', () => {
+    const prev = localRest()
+    const r = reconcileRest(prev, { active: true, endAt: prev.endAt, serverTimerId: 'srv-watch' }, session(), NOW)
+    expect(r).toEqual({ kind: 'set', rest: { ...prev, timerId: 'srv-watch' }, resyncEndAt: null })
+    // Not while JS is still waiting for its own timer's id.
+    expect(reconcileRest({ ...prev, timerId: null }, { active: true, endAt: prev.endAt, serverTimerId: 'srv-old' }, session(), NOW)).toEqual({ kind: 'none' })
   })
 })
 

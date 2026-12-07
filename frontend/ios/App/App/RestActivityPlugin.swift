@@ -34,8 +34,29 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
     /// the earlier state. Plugin methods arrive on Capacitor's serial bridge
     /// queue, so reading and replacing this is itself ordered.
     private var lastSync: Task<Void, Never>?
+    private var watchFollower: Task<Void, Never>?
+
+    /// Picks up +-15s and skip made on the watch. Runs for the life of the app
+    /// and does nothing unless a rest is counting down. The rest audio session
+    /// keeps the process alive during a rest, so this carries on while locked.
+    private func followWatch() {
+        watchFollower = Task { [weak self] in
+            while !Task.isCancelled {
+                // Faster near the end, where a late +15s would miss the beep.
+                let left = await RestTimerStore.shared.endAt?.timeIntervalSinceNow ?? 0
+                try? await Task.sleep(nanoseconds: left > 0 && left < 6 ? 700_000_000 : 2_000_000_000)
+                if await RestTimerStore.shared.followWatch() {
+                    let endAt = await RestTimerStore.shared.endAt
+                    self?.currentEndAt = endAt
+                    self?.notifyListeners("restChanged", data: [:])
+                }
+            }
+        }
+    }
 
     override public func load() {
+        followWatch()
+
         // The activity's lifetime is the workout's, and JS owns both ends of that.
         // All this does is tidy the countdown when a rest expired while the app
         // was suspended, before JS gets a chance to re-sync.

@@ -64,7 +64,7 @@ cp "$WATCH_DIR/bin/CallahanDataField.prg" "$APP_DIR/bin/Callahan.prg" "$OUT_DIR/
 
 echo ""
 echo "Build ready in: $OUT_DIR"
-echo "  Callahan.prg           the watch app (club, field)"
-echo "  CallahanDataField.prg  the gym rest timer"
+echo "  Callahan.prg           the watch app (club, field, gym)"
+echo "  CallahanDataField.prg  the old gym rest timer, until gym mode is proven"
 echo "Next: open OpenMTP, connect the watch, and copy both into GARMIN/Apps"
 echo "on the watch, replacing the existing ones."

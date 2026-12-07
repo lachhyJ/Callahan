@@ -31,6 +31,17 @@ public class RestTimerController : ControllerBase
     private static ProgressSlot? Progress;
     private static readonly object ProgressLock = new();
 
+    // The newest rest, kept after FireAfterDelay drops it from PendingTimers
+    // ~PushLeadSeconds early, so a +15s from the watch at 0:02 still lands.
+    private sealed record LatestRest(string Id, DateTimeOffset EndsAtUtc, RestTimerScheduleRequest Request);
+    private static LatestRest? Latest;
+
+    // What the watch did to each timer id: replaced it (NewId) or skipped it
+    // (null). The phone runs its own countdown and asks about the id it holds.
+    // Cleared whenever the phone schedules, because its newer rest wins.
+    private static readonly Dictionary<string, string?> WatchChanges = new();
+    private static readonly object WatchLock = new();
+
     private readonly ILogger<RestTimerController> _logger;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly double _pushLeadSeconds;
@@ -73,27 +84,118 @@ public class RestTimerController : ControllerBase
             return BadRequest(new { error = $"DurationSeconds must be between {MinDurationSeconds} and {MaxDurationSeconds}." });
         }
 
+        lock (WatchLock)
+        {
+            WatchChanges.Clear();
+            var timerId = Start(request, _time.GetUtcNow().AddSeconds(request.DurationSeconds));
+            return Ok(new RestTimerScheduleResponse(timerId));
+        }
+    }
+
+    private string Start(RestTimerScheduleRequest request, DateTimeOffset endsAtUtc)
+    {
         var timerId = Guid.NewGuid().ToString("N");
         var cts = new CancellationTokenSource();
         var scheduledAtUtc = _time.GetUtcNow();
-        var endsAtUtc = scheduledAtUtc.AddSeconds(request.DurationSeconds);
         PendingTimers[timerId] = new PendingTimer(cts, scheduledAtUtc, endsAtUtc, request);
+        Latest = new LatestRest(timerId, endsAtUtc, request);
         // A rest supersedes the slot: its own descriptor already says what is
         // next, and leaving the slot would make a skipped rest read as progress
         // instead of the 204 the watch uses to spot a skip.
         ClearProgressSlot();
 
-        LastFire = FireAfterDelay(timerId, request.DurationSeconds, request.ExerciseName, request.TargetReps, request.NextSetNumber, request.TotalSets, request.WarmupSets, request.SuppressPush, cts.Token);
+        LastFire = FireAfterDelay(timerId, (endsAtUtc - scheduledAtUtc).TotalSeconds, request.ExerciseName, request.TargetReps, request.NextSetNumber, request.TotalSets, request.WarmupSets, request.SuppressPush, cts.Token);
+        return timerId;
+    }
 
-        return Ok(new RestTimerScheduleResponse(timerId));
+    private static void Stop(string timerId)
+    {
+        if (PendingTimers.TryRemove(timerId, out var timer))
+        {
+            timer.Cts.Cancel();
+        }
+    }
+
+    // The watch's +15s / -15s. Answers with the replacement timer, in the same
+    // shape as Current, so the watch need not wait for its next poll. 404 when
+    // the rest it names is no longer the running one.
+    [HttpPost("adjust/{timerId}")]
+    public ActionResult<RestTimerCurrentResponse> Adjust(string timerId, RestTimerAdjustRequest request)
+    {
+        if (Math.Abs(request.DeltaSeconds) > MaxDurationSeconds)
+        {
+            return BadRequest(new { error = $"DeltaSeconds must be within {MaxDurationSeconds}." });
+        }
+
+        lock (WatchLock)
+        {
+            var now = _time.GetUtcNow();
+            if (Latest is not { } rest || rest.Id != timerId || rest.EndsAtUtc <= now)
+            {
+                return NotFound();
+            }
+
+            var endsAtUtc = rest.EndsAtUtc.AddSeconds(request.DeltaSeconds);
+            if (endsAtUtc < now.AddSeconds(MinDurationSeconds)) endsAtUtc = now.AddSeconds(MinDurationSeconds);
+            if (endsAtUtc > now.AddSeconds(MaxDurationSeconds)) endsAtUtc = now.AddSeconds(MaxDurationSeconds);
+            Stop(timerId);
+            var newId = Start(rest.Request, endsAtUtc);
+            WatchChanges[timerId] = newId;
+            return Ok(Describe(newId, endsAtUtc, rest.Request));
+        }
+    }
+
+    // The watch's skip. Recorded so the phone can tell it from a rest that
+    // merely finished.
+    [HttpPost("skip/{timerId}")]
+    public IActionResult Skip(string timerId)
+    {
+        lock (WatchLock)
+        {
+            if (Latest is not { } rest || rest.Id != timerId)
+            {
+                return NotFound();
+            }
+
+            Stop(timerId);
+            Latest = null;
+            WatchChanges[timerId] = null;
+            return Ok();
+        }
+    }
+
+    // The phone's question, every couple of seconds while it counts a rest down:
+    // has the watch moved or skipped the timer I hold? Time left is sent rather
+    // than an end time so the two clocks need not agree.
+    [HttpGet("follow/{timerId}")]
+    public ActionResult<RestTimerFollowResponse> Follow(string timerId)
+    {
+        lock (WatchLock)
+        {
+            var id = timerId;
+            while (WatchChanges.TryGetValue(id, out var next))
+            {
+                if (next is null) return Ok(new RestTimerFollowResponse("skipped"));
+                id = next;
+            }
+
+            if (id == timerId || Latest is not { } rest || rest.Id != id)
+            {
+                return Ok(new RestTimerFollowResponse("unchanged"));
+            }
+
+            var remaining = Math.Max(0, (rest.EndsAtUtc - _time.GetUtcNow()).TotalSeconds);
+            return Ok(new RestTimerFollowResponse("moved", id, remaining));
+        }
     }
 
     [HttpPost("cancel/{timerId}")]
     public IActionResult Cancel(string timerId)
     {
-        if (PendingTimers.TryRemove(timerId, out var timer))
+        lock (WatchLock)
         {
-            timer.Cts.Cancel();
+            Stop(timerId);
+            if (Latest?.Id == timerId) Latest = null;
         }
 
         return Ok();
@@ -152,20 +254,21 @@ public class RestTimerController : ControllerBase
             return CurrentProgress() is { } progress ? Ok(progress) : NoContent();
         }
 
-        var request = newest.Timer.Request;
-        return Ok(new RestTimerCurrentResponse(
-            newest.TimerId,
-            newest.Timer.EndsAtUtc,
-            request.ExerciseName,
-            request.TargetReps,
-            request.NextSetNumber,
-            request.TotalSets,
-            _time.GetUtcNow(),
-            request.TargetWeight ?? "",
-            request.EnteredReps ?? "",
-            request.DoneLabel ?? "",
-            request.WarmupSets));
+        return Ok(Describe(newest.TimerId, newest.Timer.EndsAtUtc, newest.Timer.Request));
     }
+
+    private RestTimerCurrentResponse Describe(string timerId, DateTimeOffset endsAtUtc, RestTimerScheduleRequest request) => new(
+        timerId,
+        endsAtUtc,
+        request.ExerciseName,
+        request.TargetReps,
+        request.NextSetNumber,
+        request.TotalSets,
+        _time.GetUtcNow(),
+        request.TargetWeight ?? "",
+        request.EnteredReps ?? "",
+        request.DoneLabel ?? "",
+        request.WarmupSets);
 
     private RestProgressResponse? CurrentProgress()
     {
@@ -187,7 +290,7 @@ public class RestTimerController : ControllerBase
             r.TargetWeight ?? "", r.EnteredReps ?? "", r.DoneLabel ?? "", r.WarmupSets);
     }
 
-    private async Task FireAfterDelay(string timerId, int durationSeconds, string exerciseName, string targetReps, int nextSetNumber, int totalSets, int warmupSets, bool suppressPush, CancellationToken token)
+    private async Task FireAfterDelay(string timerId, double durationSeconds, string exerciseName, string targetReps, int nextSetNumber, int totalSets, int warmupSets, bool suppressPush, CancellationToken token)
     {
         try
         {

@@ -50,6 +50,9 @@ public class RestTimerCurrentTests
         var field = typeof(RestTimerController).GetField("PendingTimers", BindingFlags.NonPublic | BindingFlags.Static)!;
         ((IDictionary)field.GetValue(null)!).Clear();
         typeof(RestTimerController).GetField("Progress", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, null);
+        typeof(RestTimerController).GetField("Latest", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, null);
+        var changes = typeof(RestTimerController).GetField("WatchChanges", BindingFlags.NonPublic | BindingFlags.Static)!;
+        ((IDictionary)changes.GetValue(null)!).Clear();
     }
 
     private static (RestTimerController Controller, ServiceProvider Services) NewController(ILogger<PushNotificationService>? pushLogger = null, TimeProvider? time = null)
@@ -85,6 +88,90 @@ public class RestTimerCurrentTests
 
     private static RestTimerScheduleRequest Request(int durationSeconds, string exercise = "Back Squat", bool suppressPush = false) =>
         new(durationSeconds, exercise, "5", 2, 4, suppressPush);
+
+    private static string Schedule(RestTimerController controller, int seconds) =>
+        ((RestTimerScheduleResponse)((OkObjectResult)controller.Schedule(Request(seconds, suppressPush: true)).Result!).Value!).TimerId;
+
+    private static RestTimerFollowResponse Follow(RestTimerController controller, string id) =>
+        (RestTimerFollowResponse)((OkObjectResult)controller.Follow(id).Result!).Value!;
+
+    private static RestTimerCurrentResponse Adjusted(RestTimerController controller, string id, int delta) =>
+        (RestTimerCurrentResponse)((OkObjectResult)controller.Adjust(id, new(delta)).Result!).Value!;
+
+    [Theory]
+    [InlineData(15, 105)]
+    [InlineData(-15, 75)]
+    [InlineData(-500, 1)]
+    public void WatchAdjustMovesTheEndAndTellsThePhone(int delta, int expectedLeft)
+    {
+        var time = new FakeTimeProvider();
+        var (controller, _) = NewController(time: time);
+        var id = Schedule(controller, 90);
+
+        var moved = Adjusted(controller, id, delta);
+
+        Assert.NotEqual(id, moved.TimerId);
+        Assert.Equal(time.GetUtcNow().AddSeconds(expectedLeft), moved.EndsAtUtc);
+        // A rest this close to its end has already left PendingTimers.
+        if (expectedLeft > 3)
+        {
+            var current = (RestTimerCurrentResponse)((OkObjectResult)controller.Current().Result!).Value!;
+            Assert.Equal(moved.TimerId, current.TimerId);
+        }
+        Assert.Equal(new RestTimerFollowResponse("moved", moved.TimerId, expectedLeft), Follow(controller, id));
+        Assert.Equal("unchanged", Follow(controller, moved.TimerId).State);
+    }
+
+    // The server drops a timer from PendingTimers a few seconds before it ends.
+    [Fact]
+    public async Task WatchCanStillAdjustInTheLastSecondsButNotAfterTheEnd()
+    {
+        var time = new FakeTimeProvider();
+        var (controller, _) = NewController(time: time);
+        var id = Schedule(controller, 60);
+        time.Advance(TimeSpan.FromSeconds(58));
+        await controller.LastFire!;
+        Assert.IsType<NoContentResult>(controller.Current().Result);
+
+        var moved = Adjusted(controller, id, 15);
+        Assert.Equal(time.GetUtcNow().AddSeconds(17), moved.EndsAtUtc);
+
+        time.Advance(TimeSpan.FromSeconds(18));
+        Assert.IsType<NotFoundResult>(controller.Adjust(moved.TimerId, new(15)).Result);
+    }
+
+    [Fact]
+    public void FollowChasesSeveralAdjustmentsAndThenASkip()
+    {
+        var (controller, _) = NewController(time: new FakeTimeProvider());
+        var id = Schedule(controller, 90);
+        var second = Adjusted(controller, id, 15).TimerId;
+        var third = Adjusted(controller, second, 15).TimerId;
+        Assert.Equal(new RestTimerFollowResponse("moved", third, 120), Follow(controller, id));
+
+        Assert.IsType<OkResult>(controller.Skip(third));
+
+        Assert.Equal("skipped", Follow(controller, id).State);
+        Assert.IsType<NoContentResult>(controller.Current().Result);
+    }
+
+    // A timer the phone has already replaced or cancelled is not the watch's to move.
+    [Fact]
+    public void StaleWatchActionsAreRefusedAndThePhonesNewRestWins()
+    {
+        var (controller, _) = NewController(time: new FakeTimeProvider());
+        var old = Schedule(controller, 90);
+        controller.Skip(old);
+        var newer = Schedule(controller, 60);
+
+        Assert.IsType<NotFoundResult>(controller.Adjust(old, new(15)).Result);
+        Assert.IsType<NotFoundResult>(controller.Skip(old));
+        Assert.Equal("unchanged", Follow(controller, old).State);
+
+        controller.Cancel(newer);
+        Assert.IsType<NotFoundResult>(controller.Adjust(newer, new(15)).Result);
+        Assert.Equal("unchanged", Follow(controller, newer).State);
+    }
 
     [Fact]
     public void ReturnsNoContentWhenNothingIsPending()

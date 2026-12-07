@@ -226,9 +226,9 @@ class SessionMenuDelegate extends WatchUi.Menu2InputDelegate {
 }
 
 class DiscardDelegate extends WatchUi.ConfirmationDelegate {
-    private var _engine as BlockEngine;
+    private var _engine as BlockEngine or GymEngine;
 
-    function initialize(engine as BlockEngine) {
+    function initialize(engine as BlockEngine or GymEngine) {
         ConfirmationDelegate.initialize();
         _engine = engine;
     }

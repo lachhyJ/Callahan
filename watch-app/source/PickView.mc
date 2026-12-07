@@ -3,13 +3,17 @@ import Toybox.Lang;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
-// Before recording: UP/DOWN picks the session type or a field plan, START
-// begins.
+// Before recording: UP/DOWN picks the session type, a field plan or the gym,
+// START begins.
 class PickView extends WatchUi.View {
     var index as Number = 0;
     private var _gps as GpsStatus;
     private var _plans as FieldPlanStore;
     private var _timer as Timer.Timer = new Timer.Timer();
+
+    static function count() as Number { return SessionTypes.count() + FieldTypes.count() + 1; }
+    // The gym is the last entry.
+    function isGym() as Boolean { return index == PickView.count() - 1; }
 
     function initialize(gps as GpsStatus, plans as FieldPlanStore) {
         View.initialize();
@@ -29,16 +33,17 @@ class PickView extends WatchUi.View {
         var j = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, cy - 110, Graphics.FONT_XTINY, "CALLAHAN", j);
-        var field = index - SessionTypes.count();
+        var gym = isGym();
+        var field = gym ? -1 : index - SessionTypes.count();
         dc.drawText(cx, cy + 50, Graphics.FONT_XTINY,
             field >= 0 ? _plans.status(FieldTypes.key(field)) : "UP / DOWN", j);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, cy, Graphics.FONT_MEDIUM,
-            field >= 0 ? FieldTypes.label(field) : SessionTypes.label(index), j);
+            gym ? "Gym" : (field >= 0 ? FieldTypes.label(field) : SessionTypes.label(index)), j);
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         // The GPS mode actually asked for, under the fix quality.
-        dc.drawText(cx, cy + 100, Graphics.FONT_XTINY, _gps.label() + " · START", j);
-        dc.drawText(cx, cy + 145, Graphics.FONT_XTINY, Gps.mode, j);
+        dc.drawText(cx, cy + 100, Graphics.FONT_XTINY, gym ? "START" : _gps.label() + " · START", j);
+        if (!gym) { dc.drawText(cx, cy + 145, Graphics.FONT_XTINY, Gps.mode, j); }
     }
 }
 
@@ -47,9 +52,12 @@ class PickDelegate extends WatchUi.BehaviorDelegate {
     private var _gps as GpsStatus;
     private var _plans as FieldPlanStore;
     private var _view as PickView;
+    private var _gym as GymEngine;
 
-    function initialize(engine as BlockEngine, gps as GpsStatus, plans as FieldPlanStore, view as PickView) {
+    function initialize(engine as BlockEngine, gym as GymEngine, gps as GpsStatus,
+            plans as FieldPlanStore, view as PickView) {
         BehaviorDelegate.initialize();
+        _gym = gym;
         _engine = engine;
         _gps = gps;
         _plans = plans;
@@ -60,6 +68,12 @@ class PickDelegate extends WatchUi.BehaviorDelegate {
     function onPreviousPage() as Boolean { return step(-1); }
 
     function onSelect() as Boolean {
+        if (_view.isGym()) {
+            _gym.start();
+            var rest = new GymRest();
+            WatchUi.switchToView(new GymView(_gym, rest), new GymDelegate(_gym, rest), WatchUi.SLIDE_UP);
+            return true;
+        }
         var field = _view.index - SessionTypes.count();
         if (field < 0) {
             _engine.start(_view.index);
@@ -91,7 +105,7 @@ class PickDelegate extends WatchUi.BehaviorDelegate {
     }
 
     private function step(by as Number) as Boolean {
-        var n = SessionTypes.count() + FieldTypes.count();
+        var n = PickView.count();
         _view.index = (_view.index + by + n) % n;
         WatchUi.requestUpdate();
         return true;

@@ -24,6 +24,12 @@ public record RestTimerScheduleRequest(
 
 public record RestTimerScheduleResponse(string TimerId);
 
+public record RestTimerAdjustRequest(int DeltaSeconds);
+
+// State is "unchanged", "moved" (TimerId and RemainingSeconds say to what) or
+// "skipped".
+public record RestTimerFollowResponse(string State, string? TimerId = null, double? RemainingSeconds = null);
+
 // Where the workout stands when no rest is running: the next set, described the
 // same way a rest's is. Pushed on every set tick that does not start a rest
 // (a non-last superset member), so the watch can follow along between rests.
