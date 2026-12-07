@@ -140,6 +140,25 @@ public class WatchSessionsControllerTests
         Assert.Equal("Club Training", (await Reload(db)).ActivitySessionType?.Name);
     }
 
+    // The 2026-12-07 dry run: 23 s on the timer, 483 s on the clock, and the
+    // whole of its watch data was refused.
+    [Fact]
+    public async Task APausedSessionsBlocksMayRunPastItsTimerDuration()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var a = await Synced(db);
+        a.DurationSeconds = 23;
+        a.RawJson = """{"duration":22.5,"elapsedDuration":483.7}""";
+        await db.SaveChangesAsync();
+        List<WatchBlockData> blocks = [new("Warm-up", "misc", 0, 5), new("Vertical jump", "drill", 5, 483)];
+
+        var result = await new WatchSessionsController(db).Put(a.Id, Data(blocks: blocks));
+
+        Assert.IsType<OkObjectResult>(result.Result);
+        Assert.Equal(2, await db.WatchBlocks.CountAsync());
+    }
+
     [Fact]
     public async Task UnknownActivityIsNotFound()
     {

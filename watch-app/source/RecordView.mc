@@ -6,7 +6,8 @@ import Toybox.Timer;
 import Toybox.WatchUi;
 
 // While recording: the current block and its time, the session time, laps.
-// BACK/LAP adds a lap in the block; START opens the menu (new block, save).
+// BACK/LAP adds a lap in the block; START opens the menu (new block, pause,
+// save).
 class RecordView extends WatchUi.View {
     // UP/DOWN pages, copied from the native Ultimate data screens:
     // session, current lap, last lap.
@@ -166,18 +167,19 @@ class RecordDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    // START pauses and opens the menu, as in a native activity. Backing out of
-    // the menu leaves it paused; Resume or a new block starts the timer again.
+    // START opens the menu and leaves the timer alone; Pause is an item in it.
+    // The first item goes back to the session, so START twice changes nothing
+    // while running and resumes while paused.
     function onSelect() as Boolean {
-        _engine.pause();
-        var menu = new WatchUi.Menu2({:title => "Paused"});
-        menu.addItem(new WatchUi.MenuItem("Resume", null, :resume, {}));
+        var menu = new WatchUi.Menu2({:title => _engine.isPaused() ? "Paused" : "Menu"});
+        menu.addItem(new WatchUi.MenuItem(_engine.isPaused() ? "Resume" : "Continue", null, :resume, {}));
         if (_engine.canUndo()) {
             menu.addItem(new WatchUi.MenuItem("Undo lap", null, :undo, {}));
         }
         for (var i = 0; i < BlockKinds.count(); i++) {
             menu.addItem(new WatchUi.MenuItem("New " + BlockKinds.label(i), null, i, {}));
         }
+        if (!_engine.isPaused()) { menu.addItem(new WatchUi.MenuItem("Pause", null, :pause, {})); }
         menu.addItem(new WatchUi.MenuItem("Save", null, :save, {}));
         menu.addItem(new WatchUi.MenuItem("Discard", null, :discard, {}));
         WatchUi.pushView(menu, new SessionMenuDelegate(_engine, _gps), WatchUi.SLIDE_UP);
@@ -202,6 +204,9 @@ class SessionMenuDelegate extends WatchUi.Menu2InputDelegate {
             WatchUi.popView(WatchUi.SLIDE_DOWN);
         } else if (id == :resume) {
             _engine.resume();
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+        } else if (id == :pause) {
+            _engine.pause();
             WatchUi.popView(WatchUi.SLIDE_DOWN);
         } else if (id == :undo) {
             _engine.undoLap();

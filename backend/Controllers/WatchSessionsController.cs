@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Callahan.Api.Data;
 using Callahan.Api.DTOs;
 using Callahan.Api.Models;
@@ -41,6 +42,10 @@ public class WatchSessionsController(AppDbContext db) : ControllerBase
         if (type.ActivityType != activity.Type && type.Family != SessionTypeFamily.Field)
             return BadRequest(new { error = $"'{type.Name}' isn't valid for a {activity.Type} activity." });
 
+        // Block times are wall-clock from the start (as the laps and track are),
+        // while DurationSeconds is timer time: a paused session runs past it.
+        var span = Math.Max(activity.DurationSeconds, ElapsedSeconds(activity.RawJson));
+
         var requested = request.Blocks ?? new List<WatchBlockData>();
         if (requested.Count > MaxBlocks) return BadRequest(new { error = "Too many blocks." });
         var blocks = new List<WatchBlock>();
@@ -52,7 +57,7 @@ public class WatchSessionsController(AppDbContext db) : ControllerBase
             if (b.Kind is null || !BlockKinds.Contains(b.Kind))
                 return BadRequest(new { error = $"Unknown block kind '{b.Kind}'." });
             if (b.StartSeconds < 0 || b.EndSeconds <= b.StartSeconds
-                || b.EndSeconds > activity.DurationSeconds + EndSlackSeconds)
+                || b.EndSeconds > span + EndSlackSeconds)
                 return BadRequest(new { error = $"Block '{name}' has times outside the activity." });
             blocks.Add(new WatchBlock
             {
@@ -96,6 +101,24 @@ public class WatchSessionsController(AppDbContext db) : ControllerBase
 
         await db.SaveChangesAsync();
         return Ok(ToDto(session));
+    }
+
+    // Garmin's wall-clock length of the activity, pauses included; 0 if absent.
+    private static int ElapsedSeconds(string? rawJson)
+    {
+        if (string.IsNullOrEmpty(rawJson)) return 0;
+        try
+        {
+            using var doc = JsonDocument.Parse(rawJson);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("elapsedDuration", out var e)
+                && e.ValueKind == JsonValueKind.Number
+                ? (int)Math.Ceiling(e.GetDouble()) : 0;
+        }
+        catch (JsonException)
+        {
+            return 0;
+        }
     }
 
     [HttpGet]

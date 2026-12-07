@@ -12,6 +12,7 @@ class FieldView extends WatchUi.View {
     private var _field as FieldEngine;
     private var _timer as Timer.Timer = new Timer.Timer();
     private var _choosing as Boolean = false;
+    private var _visible as Boolean = false;
 
     function initialize(engine as BlockEngine, field as FieldEngine) {
         View.initialize();
@@ -21,14 +22,22 @@ class FieldView extends WatchUi.View {
 
     function onShow() as Void {
         _choosing = false;
+        _visible = true;
+        _timer.stop();
         _timer.start(method(:tick), 250, true);
     }
 
-    function onHide() as Void { _timer.stop(); }
+    // The timer keeps running under the menu, which no longer pauses: rests
+    // still end and buzz on time.
+    function onHide() as Void { _visible = false; }
 
     function tick() as Void {
+        if (!_engine.isRecording()) {
+            _timer.stop();
+            return;
+        }
         _field.tick();
-        if (_field.mode == Field.CHOOSE && !_choosing && !_engine.isPaused()) {
+        if (_field.mode == Field.CHOOSE && _visible && !_choosing && !_engine.isPaused()) {
             _choosing = true;
             pushChoice();
         }
@@ -130,12 +139,14 @@ class FieldDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
+    // As in RecordView: the menu doesn't pause.
     function onSelect() as Boolean {
-        _engine.pause();
-        var menu = new WatchUi.Menu2({:title => "Paused"});
-        menu.addItem(new WatchUi.MenuItem("Resume", null, :resume, {}));
+        var paused = _engine.isPaused();
+        var menu = new WatchUi.Menu2({:title => paused ? "Paused" : "Menu"});
+        menu.addItem(new WatchUi.MenuItem(paused ? "Resume" : "Continue", null, :resume, {}));
         if (_field.canUndo()) { menu.addItem(new WatchUi.MenuItem("Undo lap", null, :undo, {})); }
         if (_field.mode != Field.DONE) { menu.addItem(new WatchUi.MenuItem("Skip step", null, :skipStep, {})); }
+        if (!paused) { menu.addItem(new WatchUi.MenuItem("Pause", null, :pause, {})); }
         menu.addItem(new WatchUi.MenuItem("Save", null, :save, {}));
         menu.addItem(new WatchUi.MenuItem("Discard", null, :discard, {}));
         WatchUi.pushView(menu, new FieldMenuDelegate(_engine, _field), WatchUi.SLIDE_UP);
@@ -163,6 +174,9 @@ class FieldMenuDelegate extends WatchUi.Menu2InputDelegate {
         } else if (id == :discard) {
             WatchUi.pushView(new WatchUi.Confirmation("Discard this session?"),
                 new DiscardDelegate(_engine), WatchUi.SLIDE_UP);
+        } else if (id == :pause) {
+            _engine.pause();
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
         } else {
             _engine.resume();
             if (id == :undo) { _field.undo(); }
