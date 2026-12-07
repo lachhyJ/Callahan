@@ -385,9 +385,19 @@ function groupMemberDueNext(exercises, groupStart, groupEnd) {
 // set, where `fromIdx` is the exercise just ticked.
 export function nextIncompleteInGroup(exercises, groupStart, groupEnd, fromIdx) {
   // A member's warm-ups are its own business: until they are done the turn
-  // stays on that exercise rather than rotating to the partner.
-  const own = exercises[fromIdx]?.sets.findIndex((s) => !s.completed) ?? -1
-  if (own !== -1 && isWarmupSet(exercises[fromIdx].sets[own])) return { i: fromIdx, j: own }
+  // stays on that exercise rather than rotating to the partner. It also keeps
+  // the turn for the first working set after them, unless a partner still has
+  // warm-ups of its own to get through.
+  const sets = exercises[fromIdx]?.sets ?? []
+  const own = sets.findIndex((s) => !s.completed)
+  if (own !== -1) {
+    if (isWarmupSet(sets[own])) return { i: fromIdx, j: own }
+    const justWarmedUp = sets.some(isWarmupSet) && !sets.some((s) => !isWarmupSet(s) && s.completed)
+    const partnerWarmingUp = exercises
+      .slice(groupStart, groupEnd + 1)
+      .some((ex) => ex.sets.some((s) => isWarmupSet(s) && !s.completed))
+    if (justWarmedUp && !partnerWarmingUp) return { i: fromIdx, j: own }
+  }
   const span = groupEnd - groupStart + 1
   for (let step = 1; step <= span; step++) {
     const i = groupStart + ((fromIdx - groupStart + step) % span)
@@ -623,9 +633,9 @@ export function restDescriptorAfterSet(exercises, exIdx, setIdx) {
     totalSets: ex.sets.length,
     warmupSets: warmupCount(ex),
     restSeconds,
-    // Reached only when nothing else in this exercise's group (if any) has
-    // work left, so this exercise's own next set is never mid-rotation.
-    isLastInSuperset: true,
+    // False for the first working set after a superset member's warm-ups: the
+    // partner follows it with no rest.
+    isLastInSuperset: !suppressesRest(exercises, exIdx),
   }
 
   if (groupEnd > groupStart) {

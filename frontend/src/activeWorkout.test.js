@@ -1042,6 +1042,24 @@ describe('warm-ups inside a superset', () => {
     expect(d.restSeconds).toBe(120)
   })
 
+  it('stays for the first working set after the last warm-up, with no rest following it', () => {
+    const ex = pair()
+    ex[0].sets[0].completed = true
+    ex[0].sets[1].completed = true
+    expect(nextIncompleteInGroup(ex, 0, 1, 0)).toEqual({ i: 0, j: 2 })
+    expect(restDescriptorAfterSet(ex, 0, 1)).toMatchObject({
+      exerciseName: 'Incline DB Press', nextSetNumber: 3, restSeconds: 120, isLastInSuperset: false,
+    })
+  })
+
+  it('moves to a partner that still has warm-ups of its own', () => {
+    const ex = pair()
+    ex[1].sets.unshift(w())
+    ex[0].sets[0].completed = true
+    ex[0].sets[1].completed = true
+    expect(nextIncompleteInGroup(ex, 0, 1, 0)).toEqual({ i: 1, j: 0 })
+  })
+
   it('pairs working sets by working-set number, not row index', () => {
     const ex = pair()
     ex[0].sets[0].completed = true
