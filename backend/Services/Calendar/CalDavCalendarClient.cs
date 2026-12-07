@@ -21,9 +21,11 @@ public class CalDavCalendarClient(
 {
     private static readonly XNamespace D = "DAV:";
     private static readonly XNamespace C = "urn:ietf:params:xml:ns:caldav";
+    private static readonly XNamespace Apple = "http://apple.com/ns/ical/";
 
-    // The calendar's address is stable, so it is found once per process.
-    private static readonly ConcurrentDictionary<string, Uri> CalendarUrls = new();
+    // The calendar's address is stable, so it is found once per process. Its colour comes
+    // with it; a colour changed in Calendar shows after the next restart (every deploy).
+    private static readonly ConcurrentDictionary<string, (Uri Url, string? Color)> Calendars = new();
 
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(config["Calendar:Username"]) && !string.IsNullOrWhiteSpace(config["Calendar:Password"]);
@@ -55,7 +57,12 @@ public class CalDavCalendarClient(
         if (ClubCalendarName is { Length: > 0 } club && !string.Equals(club, TrainingCalendarName, StringComparison.OrdinalIgnoreCase)) names.Add(club);
 
         var events = new List<CalendarEvent>();
-        foreach (var name in names) events.AddRange(await ReadAsync(name, from, to, expand: true, ct));
+        foreach (var name in names)
+        {
+            // Each event carries its calendar's colour, so the widget's blocks match Calendar.
+            var color = (await CalendarAsync(name, ct)).Color;
+            events.AddRange((await ReadAsync(name, from, to, expand: true, ct)).Select(e => e with { Color = color }));
+        }
         return events;
     }
 
@@ -68,7 +75,7 @@ public class CalDavCalendarClient(
     {
         try
         {
-            var calendar = await CalendarUrlAsync(name, ct);
+            var calendar = (await CalendarAsync(name, ct)).Url;
 
             // Padded a day either side: a floating time has no zone, so the server
             // compares it as UTC and an event near midnight can fall just outside.
@@ -164,7 +171,7 @@ public class CalDavCalendarClient(
     {
         try
         {
-            var calendar = await CalendarUrlAsync(TrainingCalendarName, ct);
+            var calendar = (await CalendarAsync(TrainingCalendarName, ct)).Url;
             var url = href is null ? new Uri(calendar, newName!) : new Uri(calendar, href);
 
             using var request = new HttpRequestMessage(method, url);
@@ -196,17 +203,17 @@ public class CalDavCalendarClient(
 
     private static string Utc(DateOnly d) => d.ToDateTime(TimeOnly.MinValue).ToString("yyyyMMdd'T'HHmmss'Z'");
 
-    private async Task<Uri> CalendarUrlAsync(string name, CancellationToken ct)
+    private async Task<(Uri Url, string? Color)> CalendarAsync(string name, CancellationToken ct)
     {
         var root = new Uri(config["Calendar:ServerUrl"] is { Length: > 0 } s ? s : "https://caldav.icloud.com/");
         var key = $"{root}|{config["Calendar:Username"]}|{name}";
-        if (CalendarUrls.TryGetValue(key, out var cached)) return cached;
+        if (Calendars.TryGetValue(key, out var cached)) return cached;
 
         var principal = await HrefAsync(root, "<d:current-user-principal/>", D + "current-user-principal", ct);
         var home = await HrefAsync(principal, "<c:calendar-home-set/>", C + "calendar-home-set", ct);
 
         var list = await SendAsync(new HttpMethod("PROPFIND"), home, "1",
-            PropFind("<d:displayname/><d:resourcetype/>"), ct);
+            PropFind("<d:displayname/><d:resourcetype/><a:calendar-color/>"), ct);
 
         foreach (var response in list.Descendants(D + "response"))
         {
@@ -215,7 +222,8 @@ public class CalDavCalendarClient(
             if (!isCalendar || !string.Equals(display, name, StringComparison.OrdinalIgnoreCase)) continue;
             var href = response.Element(D + "href")?.Value;
             if (href is null) continue;
-            return CalendarUrls[key] = new Uri(home, href);
+            var color = HexColor(response.Descendants(Apple + "calendar-color").FirstOrDefault()?.Value);
+            return Calendars[key] = (new Uri(home, href), color);
         }
 
         throw new CalendarUnavailableException($"There's no calendar called \"{name}\" on this account.");
@@ -230,7 +238,15 @@ public class CalDavCalendarClient(
     }
 
     private static string PropFind(string props) =>
-        $"""<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop>{props}</d:prop></d:propfind>""";
+        $"""<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:prop>{props}</d:prop></d:propfind>""";
+
+    // iCloud sends "#RRGGBBAA"; anything not a hex colour is dropped rather than passed on.
+    internal static string? HexColor(string? raw)
+    {
+        var v = raw?.Trim();
+        if (v is null || !System.Text.RegularExpressions.Regex.IsMatch(v, "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$")) return null;
+        return v[..7].ToUpperInvariant();
+    }
 
     private async Task<XDocument> SendAsync(HttpMethod method, Uri url, string depth, string body, CancellationToken ct)
     {

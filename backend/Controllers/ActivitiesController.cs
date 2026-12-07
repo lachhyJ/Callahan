@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Callahan.Api.Data;
 using Callahan.Api.DTOs;
 using Callahan.Api.Models;
@@ -35,8 +36,10 @@ public class ActivitiesController : ControllerBase
 
     // ActivityTrack.SamplesJson is written and read only through these, so the
     // stored shape is fixed and inspectable ({"t":[...],"lat":[...],...}).
-    private static readonly JsonSerializerOptions TrackJson =
-        new(JsonSerializerDefaults.Web);
+    // Null-skipping so a track synced without HR stores no "hr" key at all,
+    // matching the rows written before HR was kept.
+    internal static readonly JsonSerializerOptions TrackJson =
+        new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     private async Task PurgeExpiredAsync()
     {
@@ -274,6 +277,13 @@ public class ActivitiesController : ControllerBase
                     activity.ActivitySessionTypeId = sessionType.Id;
                     activity.ActivitySessionType = sessionType;
                     activity.SessionTags.Add(new ActivitySessionTag { ActivitySessionTypeId = sessionType.Id, SessionType = sessionType });
+
+                    // Club Training is the one auto-tag trusted enough to rename
+                    // on: it follows the fixed club slot. Other auto-tags stay
+                    // guesses until set by hand. Nothing to kick: the sync run
+                    // pushes queued names at its end.
+                    if (sessionType.Name == UltimateSessionClassifier.ClubTraining)
+                        await GarminActivityNamer.QueueAsync(_db, activity);
                 }
             }
         }

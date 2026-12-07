@@ -478,8 +478,11 @@ _TRACK_KEYS = ("directLatitude", "directLongitude", "directSpeed", "directTimest
 def fetch_track(client, garmin_activity_id):
     """Pull the per-sample GPS stream and project it to Callahan's compact
     storage shape: {startEpochMs, sampleCount, medianSpacingSec,
-    samples:{t,lat,lon,spd}} - t is integer seconds from startEpochMs. Returns
-    None if the activity has no usable GPS stream."""
+    samples:{t,lat,lon,spd[,hr]}} - t is integer seconds from startEpochMs.
+    hr is the wrist heart rate per kept sample (None where that sample had no
+    reading), taken from the same details response, and is left out entirely
+    when the stream carries no heart rate. Returns None if the activity has no
+    usable GPS stream."""
     details = client.get_activity_details(str(garmin_activity_id), maxchart=10000, maxpoly=10000)
     descriptors = details.get("metricDescriptors") or []
     rows = details.get("activityDetailMetrics") or []
@@ -488,7 +491,8 @@ def fetch_track(client, garmin_activity_id):
         return None
 
     la_i, lo_i, sp_i, ts_i = (idx[k] for k in _TRACK_KEYS)
-    t_raw, lat, lon, spd = [], [], [], []
+    hr_i = idx.get("directHeartRate")
+    t_raw, lat, lon, spd, hr = [], [], [], [], []
     for r in rows:
         m = r.get("metrics")
         if not m or m[la_i] is None or m[lo_i] is None or m[ts_i] is None:
@@ -497,6 +501,8 @@ def fetch_track(client, garmin_activity_id):
         lat.append(round(m[la_i], 6))
         lon.append(round(m[lo_i], 6))
         spd.append(round(m[sp_i] or 0.0, 2))
+        h = m[hr_i] if hr_i is not None else None
+        hr.append(int(round(h)) if h is not None else None)
     if len(t_raw) < 10:
         return None
 
@@ -506,7 +512,8 @@ def fetch_track(client, garmin_activity_id):
         "startEpochMs": t0,
         "sampleCount": len(t),
         "medianSpacingSec": _stream_sample_spacing(details),
-        "samples": {"t": t, "lat": lat, "lon": lon, "spd": spd},
+        "samples": {"t": t, "lat": lat, "lon": lon, "spd": spd,
+                    **({"hr": hr} if any(x is not None for x in hr) else {})},
     }
 
 

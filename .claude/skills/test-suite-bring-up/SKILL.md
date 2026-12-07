@@ -107,6 +107,16 @@ original code actually diverge *before* writing anything:
    *original* code and check the output is actually what it should be before
    assuming the mutant is the only thing wrong.
 
+   **Exception: a tiny divergence set that sits exactly on a threshold
+   equality.** Check whether two parameters that used to bound a range have
+   converged to a point, often after a retune of one of them. Seen: a
+   line-up exemption survived deletion because one fixture had a slow stretch
+   of exactly 150 s; the exemption only fired at 150 s because SlowMinSec
+   (120) and LineupMaxSec (150) had collapsed to a single value after a
+   leave-one-out moved SlowMinSec to 150. A test would have pinned an
+   accidental edge. The output is documentation plus a decision for the
+   owner (widen the band or drop the guard), not a test.
+
 **The near-duplicate-guard trap.** When a mutant deletes one of two guards
 that look redundant (an emptiness check next to a validity check), they
 usually diverge on exactly one sentinel: `null` vs `NaN`, zero vs absent,
@@ -133,6 +143,21 @@ stub *first* killed the mutant. When a guard exists to reject a decoy, put
 the decoy where it would win without the guard (first in order, winning the
 tie, matching the default). If such a mutant survives, fix the fixture before
 deriving a divergence set.
+
+## A new script-to-API write path needs one real round trip
+
+Unit-testing each side of an interface does not test the seam. A sync script
+gained a PUT to a new endpoint; the fetch half was run on real data and the
+endpoint had backend unit tests, but the script's own HTTP helper was never
+pointed at it. The endpoint returns 204 and the helper unconditionally parsed
+JSON, so the first live backfill crashed after one session, in the same
+image that runs the nightly cron, so the bug had already shipped.
+
+When a change adds a call from an out-of-process script to a new endpoint,
+run that call once before merge: the script's own helper against a locally
+running backend, or a stubbed requests layer returning the real status and an
+empty body. Check the response-shape assumptions (status code, body present
+or not, auth).
 
 ## Step 3 — check the test names describe what they assert
 
@@ -175,6 +200,13 @@ rewrites snapshots that *fail*, and that one was passing on tolerance.
 - [ ] The divergence set came from an actual input sweep, not from reasoning
       about whether the branch "should" be hit. Near-duplicate guards were
       checked for the one sentinel they split on (null/NaN, zero/absent).
+- [ ] A non-empty divergence set that sat exactly on a threshold equality was
+      checked for a degenerate range (two bounding parameters converged)
+      before any test was written.
+- [ ] A new call from an out-of-process script to an endpoint was run once
+      end to end (real local backend, or a stub returning the real status and
+      body) with status code and body shape checked, not only each side
+      unit-tested.
 - [ ] Every decoy-rejecting guard has a fixture where the decoy would win
       without it (order, ties, defaults).
 - [ ] Test names re-read against what they demonstrably catch.

@@ -119,13 +119,13 @@ public class TonightWidgetTests
         var agenda = TonightAgenda.For(day, [
             Timed("Lunch", 12, 30, 60),
             AllDay("Birthday", new DateTime(2026, 12, 3), new DateTime(2026, 12, 4)),
-            Timed("Gym", 7, 0, 60, "Anytime"),
+            Timed("Gym", 7, 0, 60, "Anytime") with { Color = "#CC73E1" },
         ]);
 
         Assert.Equal(["Birthday", "Gym", "Lunch"], agenda.Select(a => a.Title));
         Assert.True(agenda[0].AllDay);
         Assert.Null(agenda[0].StartMinute);
-        Assert.Equal((420, 480, "Anytime"), (agenda[1].StartMinute, agenda[1].EndMinute, agenda[1].Location));
+        Assert.Equal((420, 480, "Anytime", "#CC73E1"), (agenda[1].StartMinute, agenda[1].EndMinute, agenda[1].Location, agenda[1].Color));
     }
 
     [Fact]
@@ -331,6 +331,25 @@ public class TonightWidgetTests
         Assert.False(dto.AgendaUnavailable);
         Assert.Null(dto.Weather);
         Assert.NotNull(dto.Week);
+    }
+
+    // Today's training day from the 3 am cutoff to midday, the next one otherwise.
+    [Theory]
+    [InlineData(2, 59, 3)]   // still the 2nd's training day: look ahead to the 3rd
+    [InlineData(3, 0, 3)]    // the 3rd has begun: brief on it
+    [InlineData(11, 59, 3)]
+    [InlineData(12, 0, 4)]   // midday: look ahead to the 4th
+    [InlineData(23, 30, 4)]
+    public async Task TheMorningShowsTodayAndFromMiddayItLooksAhead(int hour, int minute, int shownDay)
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 3, hour, minute, 0, TimeSpan.Zero));
+
+        var result = await Widget(db, Key, new StubCalendar([]), new StubWeather(null), time).GetTonight();
+
+        var dto = Assert.IsType<WidgetTonightDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal(new DateOnly(2026, 12, shownDay), dto.Day);
     }
 
     [Fact]

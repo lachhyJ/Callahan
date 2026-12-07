@@ -12,7 +12,7 @@ namespace Callahan.Api.Tests;
 // Whether a real iCloud answers like this is the separate spike, not these tests.
 public class CalDavCalendarClientTests
 {
-    private const string Dav = "xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"";
+    private const string Dav = "xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\" xmlns:a=\"http://apple.com/ns/ical/\"";
 
     private record Seen(string Method, string Path, string? Depth, string? Auth, string Body, string? IfMatch = null, string? IfNoneMatch = null);
 
@@ -59,8 +59,8 @@ public class CalDavCalendarClientTests
             "/" => (HttpStatusCode.MultiStatus, Multi("<d:response><d:href>/</d:href><d:propstat><d:prop><d:current-user-principal><d:href>/123/principal/</d:href></d:current-user-principal></d:prop></d:propstat></d:response>")),
             "/123/principal/" => (HttpStatusCode.MultiStatus, Multi("<d:response><d:href>/123/principal/</d:href><d:propstat><d:prop><c:calendar-home-set><d:href>https://p01-caldav.icloud.com:443/123/calendars/</d:href></c:calendar-home-set></d:prop></d:propstat></d:response>")),
             "/123/calendars/" => (HttpStatusCode.MultiStatus, Multi($"""
-                <d:response><d:href>/123/calendars/home/</d:href><d:propstat><d:prop><d:displayname>Home</d:displayname><d:resourcetype><d:collection/><c:calendar/></d:resourcetype></d:prop></d:propstat></d:response>
-                <d:response><d:href>/123/calendars/training/</d:href><d:propstat><d:prop><d:displayname>{calendarName}</d:displayname><d:resourcetype><d:collection/><c:calendar/></d:resourcetype></d:prop></d:propstat></d:response>
+                <d:response><d:href>/123/calendars/home/</d:href><d:propstat><d:prop><d:displayname>Home</d:displayname><a:calendar-color>#ff2968FF</a:calendar-color><d:resourcetype><d:collection/><c:calendar/></d:resourcetype></d:prop></d:propstat></d:response>
+                <d:response><d:href>/123/calendars/training/</d:href><d:propstat><d:prop><d:displayname>{calendarName}</d:displayname><a:calendar-color>#CC73E1</a:calendar-color><d:resourcetype><d:collection/><c:calendar/></d:resourcetype></d:prop></d:propstat></d:response>
                 <d:response><d:href>/123/calendars/</d:href><d:propstat><d:prop><d:displayname>Calendars</d:displayname><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>
                 """)),
             _ => (HttpStatusCode.NotFound, "")
@@ -162,6 +162,25 @@ public class CalDavCalendarClientTests
         Assert.Contains("<c:expand start=", report.Body);
         Assert.DoesNotContain(stub.Requests, r => r.Method is "PUT" or "DELETE");
     }
+
+    [Fact]
+    public async Task TheAgendaReadsBothCalendarsAndTagsEachEventWithItsCalendarsColour()
+    {
+        var stub = new Stub(r => ICloudLike(r));
+        var events = await Client(stub, "colour@example.com", clubName: "home").GetAgendaAsync(Mon, Mon.AddDays(6), default);
+
+        Assert.Equal(["#CC73E1", "#FF2968"], events.Select(e => e.Color)); // Training, then Home with its alpha dropped
+        Assert.Contains("calendar-color", stub.Requests.First(r => r.Path == "/123/calendars/").Body);
+    }
+
+    [Theory]
+    [InlineData("#ff2968FF", "#FF2968")]
+    [InlineData(" #CC73E1 ", "#CC73E1")]
+    [InlineData("red", null)]
+    [InlineData("#12345", null)]
+    [InlineData(null, null)]
+    public void OnlyAHexColourIsPassedOn(string? raw, string? expected) =>
+        Assert.Equal(expected, CalDavCalendarClient.HexColor(raw));
 
     [Fact]
     public async Task TheTrainingCalendarIsNotReadExpanded()

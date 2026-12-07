@@ -31,13 +31,14 @@ public static class UltimateSessionClassifier
     // after warmup) and tighter on duration, which is what separates a club
     // session from a short solo run at the same hour.
     private static readonly TimeSpan StartTolerance = TimeSpan.FromMinutes(45);
-    private static readonly TimeSpan DurationTolerance = TimeSpan.FromMinutes(30);
-
-    private static readonly (DayOfWeek Day, TimeSpan Start, TimeSpan Duration)[] ClubSlots =
+    // Sunday sessions run far less evenly than Wednesdays (110-197 min across
+    // the club sessions on record, 2026-12-06: a 2:29 session missed a 3 h +-30
+    // min window by 49 s), so Sundays are centred on 2.5 h with a 1 h tolerance.
+    private static readonly (DayOfWeek Day, TimeSpan Start, TimeSpan Duration, TimeSpan Tolerance)[] ClubSlots =
     {
-        (DayOfWeek.Wednesday, new TimeSpan(19, 0, 0), TimeSpan.FromHours(2)),
-        (DayOfWeek.Sunday, new TimeSpan(12, 0, 0), TimeSpan.FromHours(3)),
-        (DayOfWeek.Sunday, new TimeSpan(15, 0, 0), TimeSpan.FromHours(3)),
+        (DayOfWeek.Wednesday, new TimeSpan(19, 0, 0), TimeSpan.FromHours(2), TimeSpan.FromMinutes(30)),
+        (DayOfWeek.Sunday, new TimeSpan(12, 0, 0), TimeSpan.FromHours(2.5), TimeSpan.FromHours(1)),
+        (DayOfWeek.Sunday, new TimeSpan(15, 0, 0), TimeSpan.FromHours(2.5), TimeSpan.FromHours(1)),
     };
 
     public static string? ByTitle(string? title)
@@ -57,7 +58,7 @@ public static class UltimateSessionClassifier
         {
             if (s.DayOfWeek != slot.Day) continue;
             if ((s.TimeOfDay - slot.Start).Duration() > StartTolerance) continue;
-            if ((duration - slot.Duration).Duration() > DurationTolerance) continue;
+            if ((duration - slot.Duration).Duration() > slot.Tolerance) continue;
             return true;
         }
         return false;

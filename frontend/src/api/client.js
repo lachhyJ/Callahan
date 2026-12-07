@@ -743,3 +743,10 @@ export function getClubSessions() {
 export function getClubSession(id) {
   return apiFetch(`/api/club-sessions/${id}`)
 }
+
+// The session's per-sample stream for the speed / HR chart: { t, spd, hr, laps },
+// or null (204) when no GPS track has synced. hr is null on tracks synced
+// before heart rate was kept.
+export function getClubSessionStream(id) {
+  return apiFetch(`/api/club-sessions/${id}/stream`)
+}
