@@ -57,8 +57,14 @@ echo "Token and base URL baked into GeneratedAuthToken.mc. Rebuilding..."
   "$SDK_DIR/bin/monkeyc" -d fr965 -f monkey.jungle -o bin/Callahan.prg -y "$DEV_KEY" -r
 )
 
+# One place for what goes onto the watch.
+OUT_DIR="$HOME/Desktop/Copy to watch"
+mkdir -p "$OUT_DIR"
+cp "$WATCH_DIR/bin/CallahanDataField.prg" "$APP_DIR/bin/Callahan.prg" "$OUT_DIR/"
+
 echo ""
-echo "Build ready: watch/bin/CallahanDataField.prg"
-echo "             watch-app/bin/Callahan.prg"
-echo "Next: open OpenMTP, connect the watch, and copy that file into"
-echo "GARMIN/Apps on the watch, replacing the existing one."
+echo "Build ready in: $OUT_DIR"
+echo "  Callahan.prg           the watch app (club, field)"
+echo "  CallahanDataField.prg  the gym rest timer"
+echo "Next: open OpenMTP, connect the watch, and copy both into GARMIN/Apps"
+echo "on the watch, replacing the existing ones."
