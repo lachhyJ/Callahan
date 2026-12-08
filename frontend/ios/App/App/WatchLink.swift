@@ -17,6 +17,10 @@ final class WatchLink: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate {
     private let deviceKey = "callahan.watch.device"
     /// A press older than this is not trusted for the set's completion time.
     private static let oldestPress: TimeInterval = 60
+    /// When "Connect watch" was last tapped. Kept in UserDefaults because iOS may
+    /// kill the app while Garmin Connect is in front.
+    private let askedKey = "callahan.watch.askedAt"
+    private static let pickWindow: TimeInterval = 300
     private var initialised = false
 
     /// The picked watch's name, or nil.
@@ -38,16 +42,21 @@ final class WatchLink: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate {
 
     /// Opens Garmin Connect to pick the watch; the answer comes back to `handle`.
     func connect() {
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: askedKey)
         initialise()
         ConnectIQ.sharedInstance().showDeviceSelection()
     }
 
     func handle(url: URL) {
-        // Widget links share the scheme.
-        guard DeepLink.route(for: url) == nil else { return }
+        // Widget links share the scheme. Anything can open a callahan:// URL, so
+        // a watch is only taken as the answer to a recent "Connect watch".
+        let asked = UserDefaults.standard.double(forKey: askedKey)
+        guard DeepLink.route(for: url) == nil,
+              Date().timeIntervalSince1970 - asked < Self.pickWindow else { return }
         initialise()
         guard let device = ConnectIQ.sharedInstance().parseDeviceSelectionResponse(from: url)?.first as? IQDevice
         else { return }
+        UserDefaults.standard.removeObject(forKey: askedKey)
         UserDefaults.standard.set([device.uuid.uuidString, device.modelName, device.friendlyName], forKey: deviceKey)
         diary("picked \(device.friendlyName ?? "?")")
         register(device)
@@ -102,7 +111,13 @@ final class WatchLink: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate {
                 let end = left > 0 ? Date().addingTimeInterval(left / 1000) : nil
                 let applied = await store.restFromWatch(exercise: exercise, set: set, of: total, end: end)
                 diary("rest from watch: \(Int(left / 1000))s left, \(applied ? "applied" : "ignored")")
-                if applied { NotificationCenter.default.post(name: .callahanWatchChangedRest, object: nil) }
+                // JS is told of a skip now. An adjust reaches it through the
+                // server follow, which also has the new timer's id: told now, it
+                // would schedule a second timer.
+                if applied {
+                    NotificationCenter.default.post(name: .callahanWatchChangedRest, object: nil,
+                                                    userInfo: ["tellJS": end == nil])
+                }
                 return
             }
 
@@ -115,7 +130,8 @@ final class WatchLink: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate {
             send(["cmd": "done", "id": body["id"] ?? 0, "ok": tick != nil], to: app)
             guard let tick else { return }
             await store.publish(tick)
-            NotificationCenter.default.post(name: .callahanWatchChangedRest, object: nil)
+            NotificationCenter.default.post(name: .callahanWatchChangedRest, object: nil,
+                                            userInfo: ["tellJS": true])
         }
     }
 

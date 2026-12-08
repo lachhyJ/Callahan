@@ -264,10 +264,10 @@ actor RestTimerStore {
                   let remaining = answer["remainingSeconds"] as? Double else { return false }
             let moved = Date().addingTimeInterval(max(1, remaining))
             // Already applied from the watch's Bluetooth message: only the id
-            // is news.
+            // is news, and JS needs it so as not to schedule a timer of its own.
             if abs(moved.timeIntervalSince(current)) < 1.5 {
                 setServerTimerId(newId)
-                return false
+                return true
             }
             let total = max(totalSeconds, Int(remaining.rounded()))
             setServerTimerId(newId)

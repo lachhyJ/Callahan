@@ -70,7 +70,7 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         followWatch()
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(handleWatchChangedRest),
+            selector: #selector(handleWatchChangedRest(_:)),
             name: .callahanWatchChangedRest,
             object: nil
         )
@@ -144,10 +144,11 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    @objc private func handleWatchChangedRest() {
+    @objc private func handleWatchChangedRest(_ note: Notification) {
+        let tellJS = note.userInfo?["tellJS"] as? Bool ?? true
         Task {
             currentEndAt = await RestTimerStore.shared.endAt
-            notifyListeners("restChanged", data: [:])
+            if tellJS { notifyListeners("restChanged", data: [:]) }
         }
     }
 
