@@ -129,7 +129,19 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc private func handleBeepFinished() {
         diary("beepFinished received (currentEndAt=\(currentEndAt.map { String($0.timeIntervalSince1970) } ?? "nil"))")
         currentEndAt = nil
-        Task { await retireCountdown(reason: "beepFinished") }
+        // The audio session has just been let go, and with the screen locked that
+        // was all that kept this process running. Without a task of its own the
+        // card update could be lost to suspension, leaving the card at 0:00
+        // (seen 2026-12-08; the cause is inferred from the diary's timings).
+        var task = UIBackgroundTaskIdentifier.invalid
+        task = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(task) }
+        Task { @MainActor in
+            defer { UIApplication.shared.endBackgroundTask(task) }
+            await retireCountdown(reason: "beepFinished")
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            let shown = Activity<RestActivityAttributes>.activities.first?.content.state.endAt
+            diary("3s after beep the card reads \(shown == nil ? "no countdown" : "STILL a countdown")")
+        }
     }
 
     @objc private func handleWatchChangedRest() {
