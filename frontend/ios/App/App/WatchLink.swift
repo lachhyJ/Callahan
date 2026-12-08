@@ -60,6 +60,7 @@ final class WatchLink: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate {
         UserDefaults.standard.set([device.uuid.uuidString, device.modelName, device.friendlyName], forKey: deviceKey)
         diary("picked \(device.friendlyName ?? "?")")
         register(device)
+        NotificationCenter.default.post(name: .callahanWatchPicked, object: nil)
     }
 
     private func initialise() {
@@ -149,6 +150,10 @@ final class WatchLink: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate {
     }
 }
 
+private extension Notification.Name {
+    static let callahanWatchPicked = Notification.Name("callahanWatchPicked")
+}
+
 /// The "Connect watch" control in the web app.
 @objc(WatchLinkPlugin)
 public class WatchLinkPlugin: CAPPlugin, CAPBridgedPlugin {
@@ -158,6 +163,13 @@ public class WatchLinkPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "connect", returnType: CAPPluginReturnPromise)
     ]
+
+    override public func load() {
+        NotificationCenter.default.addObserver(forName: .callahanWatchPicked, object: nil,
+                                               queue: .main) { [weak self] _ in
+            self?.notifyListeners("picked", data: [:])
+        }
+    }
 
     @objc func status(_ call: CAPPluginCall) {
         call.resolve(["watch": WatchLink.shared.watchName ?? ""])

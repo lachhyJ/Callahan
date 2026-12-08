@@ -16,3 +16,11 @@ export function getWatchName() {
 export function connectWatch() {
   WatchLink.connect().catch(() => {})
 }
+
+// Garmin Connect's answer reaches native after the app is already back on
+// screen, so reading the name on return is too early. Returns an unsubscribe.
+export function onWatchPicked(callback) {
+  if (!isNative) return () => {}
+  const handle = WatchLink.addListener('picked', callback)
+  return () => handle.then((h) => h.remove()).catch(() => {})
+}
