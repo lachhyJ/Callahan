@@ -104,9 +104,9 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         // A whole workout's worth. The failure this is chasing is intermittent
         // across a session — "wrong more than half the time over a workout" — so
         // the log has to survive a workout, not one rest, or every bad rest has
-        // scrolled off by the time the diagnostics panel is opened. ~20 rests at
-        // <10 lines each fits well inside this.
-        if diary.count > 400 { diary.removeFirst(diary.count - 400) }
+        // scrolled off by the time the diagnostics panel is opened. Card and watch
+        // times are logged too, several lines per press.
+        if diary.count > 2000 { diary.removeFirst(diary.count - 2000) }
         UserDefaults.standard.set(diary, forKey: diaryKey)
     }
 

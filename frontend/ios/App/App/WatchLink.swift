@@ -91,6 +91,15 @@ final class WatchLink: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate {
     private func handle(_ command: String, _ body: [String: Any], from app: IQApp) {
         if command == "ping" {
             send(["cmd": "pong"], to: app)
+            // What the watch is counting, to compare with this phone's rest.
+            if let left = (body["left"] as? NSNumber)?.doubleValue {
+                Task { @MainActor in
+                    let endAt = await RestTimerStore.shared.endAt
+                    let phone = endAt.map { max(0, $0.timeIntervalSinceNow) }
+                    diary("watch shows \(left < 0 ? "no rest" : String(format: "%.1fs", left / 1000)), "
+                        + "phone \(phone.map { String(format: "%.1fs", $0) } ?? "no rest")")
+                }
+            }
             return
         }
         guard command == "done" || command == "rest",

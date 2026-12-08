@@ -163,7 +163,7 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                 state.endAt = endAt
                 state.totalSeconds = total
                 await RestTimerStore.shared.saveCard(state)
-                await RestTimerStore.shared.showCard()
+                await RestTimerStore.shared.showCard("plugin")
             }
             diary(String(format: "holdRestStarted: card counting down to %.0fs from now", endAt.timeIntervalSinceNow))
         }
@@ -198,7 +198,7 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         state.endAt = nil
         state.totalSeconds = 0
         await RestTimerStore.shared.saveCard(state)
-        await RestTimerStore.shared.showCard()
+        await RestTimerStore.shared.showCard("retire")
         diary("retireCountdown(\(reason)): updated, activityState=\(activity.activityState)")
     }
 
@@ -369,6 +369,7 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                 // Adopting rather than recreating keeps the original card, so the
                 // progress bar and elapsed readout do not restart on relaunch.
                 await existing.update(ActivityContent(state: state, staleDate: endAt))
+                await RestTimerStore.shared.logCard("web sync", sent: state, readBack: existing.content.state)
                 self.currentActivity = existing
                 call.resolve(["started": true, "updated": true])
                 return

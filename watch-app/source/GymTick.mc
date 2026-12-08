@@ -20,6 +20,8 @@ class GymTick {
     // A late press of "skip" must not tick the next set.
     private const AFTER_REST_MS = 2000;
     private const PING_EVERY_MS = 15000;
+    // Each ping carries the countdown on screen for the phone's log.
+    private const PING_RESTING_MS = 6000;
     private const PING_REPLY_MS = 5000;
 
     var status as Number = NONE;
@@ -117,11 +119,13 @@ class GymTick {
         }
         // Pinged through the rest too, so a lost phone shows before it is needed.
         var waiting = _rest.state == GymRest.IDLE || _rest.state == GymRest.REST || tickable();
+        var every = _rest.state == GymRest.REST ? PING_RESTING_MS : PING_EVERY_MS;
         if (waiting && status != SENDING && connected()
-                && (last == null || now - last >= PING_EVERY_MS)) {
+                && (last == null || now - last >= every)) {
             _pingMs = now;
             _awaitingPong = true;
-            _link.send({"cmd" => "ping"}, false);
+            var left = _rest.state == GymRest.REST ? _rest.leftMs() : -1;
+            _link.send({"cmd" => "ping", "left" => left}, false);
         }
 
         var failed = _justFailed;

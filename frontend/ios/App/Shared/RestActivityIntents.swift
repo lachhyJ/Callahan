@@ -159,11 +159,29 @@ actor RestTimerStore {
 
     /// Put the saved card on screen. Reads the copy at the moment of each update,
     /// so a slow caller cannot overwrite a newer change with an older one.
-    func showCard() async {
+    func showCard(_ source: String) async {
         for activity in Activity<RestActivityAttributes>.activities {
             guard let state = card else { return }
             await activity.update(ActivityContent(state: state, staleDate: state.endAt))
+            logCard(source, sent: state, readBack: activity.content.state)
         }
+    }
+
+    /// What the lock screen card was just told to draw, for chasing a card that
+    /// shows a different time from the watch. `readBack` is what ActivityKit says
+    /// it holds, which can lag after a Bluetooth wake.
+    func logCard(_ source: String, sent: RestActivityAttributes.ContentState,
+                 readBack: RestActivityAttributes.ContentState) {
+        func describe(_ state: RestActivityAttributes.ContentState) -> String {
+            guard let end = state.endAt else { return "no rest" }
+            return String(format: "%.1fs of %ds", end.timeIntervalSinceNow, state.totalSeconds)
+        }
+        logRest("card <- \(source): \(describe(sent)), reads back \(describe(readBack))")
+    }
+
+    func logRest(_ message: String) {
+        NotificationCenter.default.post(name: .callahanDiaryEvent, object: nil,
+                                        userInfo: [CallahanDiary.messageKey: message])
     }
 
     var endAt: Date? {
@@ -265,6 +283,8 @@ actor RestTimerStore {
             let moved = Date().addingTimeInterval(max(1, remaining))
             // Already applied from the watch's Bluetooth message: only the id
             // is news, and JS needs it so as not to schedule a timer of its own.
+            logRest(String(format: "follow: server says %.0fs, phone has %.1fs",
+                           remaining, current.timeIntervalSinceNow))
             if abs(moved.timeIntervalSince(current)) < 1.5 {
                 setServerTimerId(newId)
                 return true
@@ -276,6 +296,7 @@ actor RestTimerStore {
             await updateActivities(endAt: moved, totalSeconds: total)
             return true
         case "skipped":
+            logRest("follow: server says skipped")
             setServerTimerId(nil)
             clear()
             announce(endAt: nil, reason: "watch skip")
@@ -439,7 +460,7 @@ actor RestTimerStore {
             saveCard(state)
             announce(endAt: nil, reason: "watch skip (bluetooth)")
         }
-        await showCard()
+        await showCard("restFromWatch")
         return true
     }
 
@@ -509,7 +530,7 @@ actor RestTimerStore {
 
     /// The card first, so the button still feels instant, then the server.
     func publish(_ tick: Tick) async {
-        await showCard()
+        await showCard("publish")
         guard let state = card else { return }
         await syncServerTimer(state: state, endAt: tick.endAt)
         // No rest to poll for: say where the round has got to instead.
@@ -539,7 +560,7 @@ actor RestTimerStore {
         state.endAt = nil
         state.totalSeconds = 0
         saveCard(state)
-        await showCard()
+        await showCard("retireCards")
     }
 
     /// Moves the countdown without disturbing which set the card describes —
@@ -549,6 +570,6 @@ actor RestTimerStore {
         state.endAt = endAt
         state.totalSeconds = totalSeconds
         saveCard(state)
-        await showCard()
+        await showCard("updateActivities")
     }
 }
