@@ -15,8 +15,9 @@ class MainViewController: CAPBridgeViewController {
     private var loadObservation: NSKeyValueObservation?
 
     override func capacitorDidLoad() {
-        bridge?.registerPluginInstance(RestActivityPlugin())
-        bridge?.registerPluginInstance(RestAudioPlugin())
+        bridge?.registerPluginInstance(RestActivityPlugin.shared)
+        bridge?.registerPluginInstance(RestAudioPlugin.shared)
+        bridge?.registerPluginInstance(WatchLinkPlugin())
         bridge?.registerPluginInstance(AppInfoPlugin())
         bridge?.registerPluginInstance(WidgetBridgePlugin())
 

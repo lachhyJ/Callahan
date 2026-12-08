@@ -298,13 +298,14 @@ class GymDelegate extends WatchUi.BehaviorDelegate {
         if (_tick.status == GymTick.FAILED) {
             _tick.dismiss();
         } else if (key == WatchUi.KEY_UP) {
-            _rest.adjust(15);
+            adjust(15);
         } else if (key == WatchUi.KEY_DOWN) {
-            _rest.adjust(-15);
+            adjust(-15);
         } else if (key == WatchUi.KEY_ESC) {
             if (_engine.isPaused()) { return onSelect(); }
             if (_rest.state == GymRest.REST) {
                 _rest.skip();
+                _tick.restChanged();
             } else {
                 _tick.press();
             }
@@ -313,6 +314,12 @@ class GymDelegate extends WatchUi.BehaviorDelegate {
         }
         WatchUi.requestUpdate();
         return true;
+    }
+
+    private function adjust(seconds as Number) as Void {
+        if (_rest.state != GymRest.REST) { return; }
+        _rest.adjust(seconds);
+        _tick.restChanged();
     }
 
     function onSwipe(event as WatchUi.SwipeEvent) as Boolean { return true; }

@@ -237,7 +237,19 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     private static let staleCancelToleranceMs: Double = 1000
     private static let notificationID = "callahan.rest.over"
 
+    /// The one instance, made at launch so the beep can be armed even when iOS
+    /// relaunches the app in the background for the watch, with no webview. The
+    /// bridge registers this same object later.
+    static let shared = RestAudioPlugin()
+    private var listening = false
+
     override public func load() {
+        startListening()
+    }
+
+    func startListening() {
+        guard !listening else { return }
+        listening = true
         // The Live Activity's buttons mutate the timer in this same process while
         // the webview is suspended, so they cannot tell JS to re-arm the beep.
         // RestTimerStore posts this instead; without it a ±15s from the lock

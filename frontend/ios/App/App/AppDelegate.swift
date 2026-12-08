@@ -7,7 +7,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // Before any webview: a watch press can launch the app in the background,
+        // and the tick needs the beep and the card ready. Audio first, as it
+        // owns the diary the others write to.
+        RestAudioPlugin.shared.startListening()
+        RestActivityPlugin.shared.startListening()
+        WatchLink.shared.start()
         return true
     }
 

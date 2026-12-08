@@ -966,6 +966,13 @@ describe('upcomingDescriptors', () => {
     expect(calf).toMatchObject({ exerciseName: 'Calf Raise', targetWeightKg: '20', enteredReps: '12', totalSets: 2 })
   })
 
+  it('covers the whole workout by default, so watch ticks never run off the list', () => {
+    const long = [exercise('Bench Press', 90, '5', Array.from({ length: 12 }, () => set(60, 5)))]
+    const list = upcomingDescriptors(long)
+    expect(list).toHaveLength(12)
+    expect(list.at(-1)).toEqual({ workoutDone: true })
+  })
+
   it('stops at count without a done marker when the workout is longer', () => {
     const list = upcomingDescriptors(gymOne(), 3)
     expect(list).toHaveLength(3)

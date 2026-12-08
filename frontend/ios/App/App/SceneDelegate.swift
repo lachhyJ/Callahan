@@ -28,6 +28,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// Widget taps arrive as `callahan://` URLs. Only the first one that maps to a
     /// known route is used; see DeepLink for what is accepted.
     private func handleWidgetURLs(_ urls: [URL]) {
+        // Garmin Connect's answer to "pick your watch" uses the same scheme.
+        urls.forEach { WatchLink.shared.handle(url: $0) }
         guard let route = urls.lazy.compactMap({ DeepLink.route(for: $0) }).first else { return }
         (window?.rootViewController as? MainViewController)?.open(route: route)
     }

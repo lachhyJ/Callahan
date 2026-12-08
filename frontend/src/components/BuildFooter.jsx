@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { buildInfoLabel } from '../buildInfo'
 import { getNativeStatus, nativeBuildTag } from '../nativeInfo'
+import { connectWatch, getWatchName } from '../watchLink'
 
 // Diagnostic only — which deploy the webview is running, and (native shell
 // only) which git branch/commit Xcode actually built. Tucked at the bottom
@@ -11,6 +12,15 @@ export default function BuildFooter() {
 
   useEffect(() => { getNativeStatus().then(setNativeStatus) }, [])
 
+  // Re-read on return: the watch is picked over in Garmin Connect.
+  const [watch, setWatch] = useState(null)
+  useEffect(() => {
+    const read = () => getWatchName().then(setWatch)
+    read()
+    document.addEventListener('visibilitychange', read)
+    return () => document.removeEventListener('visibilitychange', read)
+  }, [])
+
   const web = buildInfoLabel()
   if (!web && !nativeStatus) return null
 
@@ -19,6 +29,11 @@ export default function BuildFooter() {
       <span className="build-tag">
         {[web && `web: ${web}`, nativeStatus && `ios: ${nativeBuildTag(nativeStatus)}`].filter(Boolean).join(' · ')}
       </span>
+      {watch !== null && (
+        <button type="button" className="build-tag build-watch" onClick={connectWatch}>
+          {watch ? `watch: ${watch}` : 'Connect watch'}
+        </button>
+      )}
     </div>
   )
 }

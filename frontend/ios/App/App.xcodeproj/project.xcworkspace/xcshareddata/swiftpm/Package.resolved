@@ -1,5 +1,5 @@
 {
-  "originHash" : "770287ad3d878e0fe5074cfe2e9bec65ed1b037376ce98e3222193d5ae647c25",
+  "originHash" : "015cf382b637af10efa017543bfe6d4697294db2c92ab87f61176bebd731f161",
   "pins" : [
     {
       "identity" : "capacitor-swift-pm",
@@ -8,6 +8,15 @@
       "state" : {
         "revision" : "6afa7424fd2fcd8ca1e577478e8a00af284b7e82",
         "version" : "8.5.1"
+      }
+    },
+    {
+      "identity" : "connectiq-companion-app-sdk-ios",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/garmin/connectiq-companion-app-sdk-ios",
+      "state" : {
+        "revision" : "f0d29ff691d700a132d86205ed9bb091e336c2f7",
+        "version" : "1.8.0"
       }
     }
   ],

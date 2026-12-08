@@ -54,8 +54,26 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// The one instance, made at launch so it listens even when iOS relaunches
+    /// the app in the background for the watch, with no webview. The bridge
+    /// registers this same object later.
+    static let shared = RestActivityPlugin()
+    private var listening = false
+
     override public func load() {
+        startListening()
+    }
+
+    func startListening() {
+        guard !listening else { return }
+        listening = true
         followWatch()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleWatchChangedRest),
+            name: .callahanWatchChangedRest,
+            object: nil
+        )
 
         // The activity's lifetime is the workout's, and JS owns both ends of that.
         // All this does is tidy the countdown when a rest expired while the app
@@ -114,6 +132,13 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         Task { await retireCountdown(reason: "beepFinished") }
     }
 
+    @objc private func handleWatchChangedRest() {
+        Task {
+            currentEndAt = await RestTimerStore.shared.endAt
+            notifyListeners("restChanged", data: [:])
+        }
+    }
+
     @objc private func handleHoldRestStarted(_ note: Notification) {
         guard let endAt = note.userInfo?["endAt"] as? Date,
               let total = note.userInfo?["totalSeconds"] as? Int else { return }
@@ -121,11 +146,11 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         Task {
             await lastSync?.value
             await RestTimerStore.shared.set(endAt: endAt, totalSeconds: total)
-            for activity in Activity<RestActivityAttributes>.activities {
-                var state = activity.content.state
+            if var state = await RestTimerStore.shared.card {
                 state.endAt = endAt
                 state.totalSeconds = total
-                await activity.update(ActivityContent(state: state, staleDate: endAt))
+                await RestTimerStore.shared.saveCard(state)
+                await RestTimerStore.shared.showCard()
             }
             diary(String(format: "holdRestStarted: card counting down to %.0fs from now", endAt.timeIntervalSinceNow))
         }
@@ -148,18 +173,19 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         // countdown back.
         await lastSync?.value
         await RestTimerStore.shared.clear()
-        guard let activity = self.currentActivity as? Activity<RestActivityAttributes> else {
-            diary("retireCountdown(\(reason)): no currentActivity, nothing to update")
+        guard let activity = Activity<RestActivityAttributes>.activities.first,
+              var state = await RestTimerStore.shared.card else {
+            diary("retireCountdown(\(reason)): no card, nothing to update")
             return
         }
-        var state = activity.content.state
         guard state.endAt != nil else {
             diary("retireCountdown(\(reason)): endAt already nil, skipped")
             return
         }
         state.endAt = nil
         state.totalSeconds = 0
-        await activity.update(ActivityContent(state: state, staleDate: nil))
+        await RestTimerStore.shared.saveCard(state)
+        await RestTimerStore.shared.showCard()
         diary("retireCountdown(\(reason)): updated, activityState=\(activity.activityState)")
     }
 
@@ -243,7 +269,8 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             totalSets: o["totalSets"] as? Int ?? 1,
             restSeconds: o["restSeconds"] as? Int ?? 0,
             isLastInSuperset: o["isLastInSuperset"] as? Bool ?? true,
-            warmupSets: o["warmupSets"] as? Int
+            warmupSets: o["warmupSets"] as? Int,
+            watchName: o["watchName"] as? String
         )
     }
 
@@ -289,7 +316,8 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             isLastInSuperset: call.getBool("isLastInSuperset") ?? true,
             warmupSets: call.getInt("warmupSets"),
             doneLabel: call.getString("doneLabel") ?? "",
-            following: (call.getObject("following")).flatMap(Self.parseFollowing)
+            following: (call.getObject("following")).flatMap(Self.parseFollowing),
+            watchName: call.getString("watchName")
         )
         let upcoming = (call.getArray("upcoming") ?? []).compactMap { ($0 as? JSObject).flatMap(Self.parseFollowing) }
         self.currentEndAt = endAt
@@ -302,6 +330,7 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                 await RestTimerStore.shared.setServer(base: serverBase, token: authToken)
             }
             await RestTimerStore.shared.setUpcoming(upcoming)
+            await RestTimerStore.shared.saveCard(state)
             if let endAt {
                 await RestTimerStore.shared.set(endAt: endAt, totalSeconds: totalSeconds)
             } else {

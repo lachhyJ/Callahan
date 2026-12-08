@@ -59,6 +59,11 @@ struct RestActivityAttributes: ActivityAttributes, Equatable {
         /// an exercise reads "Last set done". Nil when nothing follows.
         var following: Following? = nil
 
+        /// The exercise name the watch is given (the short one when set), so its
+        /// press can be matched to this card and the server is sent the same
+        /// name whoever schedules the rest. Optional for older cards.
+        var watchName: String? = nil
+
         struct Following: Codable, Hashable {
             var exerciseName: String
             var targetReps: String
@@ -74,6 +79,14 @@ struct RestActivityAttributes: ActivityAttributes, Equatable {
             /// becomes this ("Finisher?" / "Finished") rather than "Last set done".
             var doneLabel: String = ""
             var warmupSets: Int? = nil
+            var watchName: String? = nil
+        }
+
+        var nameOnWatch: String { watchName ?? exerciseName }
+
+        /// Whether the set the watch names is the one this card is pointed at.
+        func isSlot(exercise: String, set: Int, of total: Int) -> Bool {
+            nameOnWatch == exercise && nextSetNumber == set && totalSets == total
         }
 
         var isResting: Bool { endAt != nil }

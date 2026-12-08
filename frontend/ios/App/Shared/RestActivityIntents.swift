@@ -32,6 +32,10 @@ public extension Notification.Name {
     /// to the Live Activity's own countdown-retiring path, which has no
     /// visibility on-device otherwise.
     static let callahanDiaryEvent = Notification.Name("callahan.diary.event")
+
+    /// A message from the watch moved the rest or ticked a set, so JS (if it is
+    /// running) should take native's word again.
+    static let callahanWatchChangedRest = Notification.Name("callahan.rest.watchChanged")
 }
 
 public enum CallahanDiary {
@@ -135,6 +139,32 @@ actor RestTimerStore {
     /// every sync. Kept here rather than in the activity's ContentState, which
     /// ActivityKit caps at about 4 KB. See `completeSet`.
     private let upcomingKey = "callahan.rest.upcoming"
+    /// What the card was last told to show. `Activity.content.state` still
+    /// returns the previous value just after an update made from a Bluetooth
+    /// wake (measured 2026-12-08), so this copy is what gets read.
+    private let cardKey = "callahan.rest.card"
+
+    var card: RestActivityAttributes.ContentState? {
+        if let data = UserDefaults.standard.data(forKey: cardKey),
+           let state = try? JSONDecoder().decode(RestActivityAttributes.ContentState.self, from: data) {
+            return state
+        }
+        return Activity<RestActivityAttributes>.activities.first?.content.state
+    }
+
+    func saveCard(_ state: RestActivityAttributes.ContentState?) {
+        if let state, let data = try? JSONEncoder().encode(state) { UserDefaults.standard.set(data, forKey: cardKey) }
+        else { UserDefaults.standard.removeObject(forKey: cardKey) }
+    }
+
+    /// Put the saved card on screen. Reads the copy at the moment of each update,
+    /// so a slow caller cannot overwrite a newer change with an older one.
+    func showCard() async {
+        for activity in Activity<RestActivityAttributes>.activities {
+            guard let state = card else { return }
+            await activity.update(ActivityContent(state: state, staleDate: state.endAt))
+        }
+    }
 
     var endAt: Date? {
         let t = UserDefaults.standard.double(forKey: endAtKey)
@@ -187,7 +217,7 @@ actor RestTimerStore {
             let remaining = max(1, Int(endAt.timeIntervalSinceNow.rounded()))
             let body: [String: Any] = [
                 "durationSeconds": remaining,
-                "exerciseName": state.exerciseName,
+                "exerciseName": state.nameOnWatch,
                 "targetReps": state.targetReps,
                 "targetWeight": state.targetWeight,
                 "enteredReps": state.enteredReps,
@@ -233,6 +263,12 @@ actor RestTimerStore {
             guard let newId = answer["timerId"] as? String,
                   let remaining = answer["remainingSeconds"] as? Double else { return false }
             let moved = Date().addingTimeInterval(max(1, remaining))
+            // Already applied from the watch's Bluetooth message: only the id
+            // is news.
+            if abs(moved.timeIntervalSince(current)) < 1.5 {
+                setServerTimerId(newId)
+                return false
+            }
             let total = max(totalSeconds, Int(remaining.rounded()))
             setServerTimerId(newId)
             set(endAt: moved, totalSeconds: total)
@@ -259,7 +295,7 @@ actor RestTimerStore {
         guard let base = defaults.string(forKey: serverBaseKey), !base.isEmpty,
               let token = defaults.string(forKey: authTokenKey), !token.isEmpty else { return }
         let body: [String: Any] = [
-            "exerciseName": state.exerciseName,
+            "exerciseName": state.nameOnWatch,
             "targetReps": state.targetReps,
             "targetWeight": state.targetWeight,
             "enteredReps": state.enteredReps,
@@ -307,6 +343,7 @@ actor RestTimerStore {
         clear()
         setServerTimerId(nil)
         setUpcoming([])
+        saveCard(nil)
         announce(endAt: nil, reason: reason)
     }
 
@@ -340,7 +377,7 @@ actor RestTimerStore {
         set(endAt: moved, totalSeconds: total)
         announce(endAt: moved, reason: "AdjustRestIntent")
         await updateActivities(endAt: moved, totalSeconds: total)
-        if let state = Activity<RestActivityAttributes>.activities.first?.content.state {
+        if let state = card {
             await syncServerTimer(state: state, endAt: moved)
         }
     }
@@ -351,88 +388,132 @@ actor RestTimerStore {
         clear()
         announce(endAt: nil, reason: reason)
         await retireCards()
-        if let state = Activity<RestActivityAttributes>.activities.first?.content.state {
+        if let state = card {
             await syncServerTimer(state: state, endAt: nil)
         }
     }
 
-    /// Bank the completion and advance the card to the next set, starting its
-    /// rest. The card's own idea of which set is next moves immediately so the
-    /// button feels like the checkbox does; JS reconciles the real set rows on
-    /// its next run and re-syncs from there.
-    func completeSet(reason: String = "CompleteSetIntent") async {
-        UserDefaults.standard.set(pendingCompletions + 1, forKey: pendingCompletionsKey)
-        UserDefaults.standard.set(pendingCompletionTimes + [Date().timeIntervalSince1970 * 1000], forKey: pendingCompletionTimesKey)
+    /// A tick that has been banked and still has to reach the card and server.
+    struct Tick {
+        let endAt: Date?
+        /// No rest started, so the server is told where the round has got to.
+        let progress: Bool
+    }
 
-        var synced: (state: RestActivityAttributes.ContentState, endAt: Date?, progress: Bool)?
+    /// The card's own button.
+    func completeSet(reason: String = "CompleteSetIntent") async {
+        if let tick = commitTick(at: Date(), reason: reason) { await publish(tick) }
+    }
+
+    /// The watch's "done": the same tick, but only if the card is still on the
+    /// set the watch was showing, so a late or repeated press does nothing. Nil
+    /// when refused. The caller publishes, after answering the watch.
+    func tickFromWatch(exercise: String, set: Int, of total: Int, at pressed: Date) -> Tick? {
+        guard let state = card,
+              state.isSlot(exercise: exercise, set: set, of: total),
+              !state.isWorkoutDone, set <= total,
+              !(state.enteredReps.isEmpty && state.targetReps.isEmpty)
+        else { return nil }
+        return commitTick(at: pressed, reason: "watch done")
+    }
+
+    /// The watch's +-15s or skip (`end` nil), sent as the time it now shows so
+    /// that applying it twice changes nothing.
+    func restFromWatch(exercise: String, set: Int, of total: Int, end: Date?) async -> Bool {
+        guard let running = endAt, running > Date(), var state = card,
+              state.isSlot(exercise: exercise, set: set, of: total) else { return false }
+        if let end, end.timeIntervalSinceNow > 0.5 {
+            if abs(end.timeIntervalSince(running)) < 1 { return false }
+            let length = max(totalSeconds, Int(end.timeIntervalSinceNow.rounded()))
+            self.set(endAt: end, totalSeconds: length)
+            state.endAt = end
+            state.totalSeconds = length
+            saveCard(state)
+            announce(endAt: end, reason: "watch adjust (bluetooth)")
+        } else {
+            clear()
+            // The watch skips on the server itself.
+            setServerTimerId(nil)
+            state.endAt = nil
+            state.totalSeconds = 0
+            saveCard(state)
+            announce(endAt: nil, reason: "watch skip (bluetooth)")
+        }
+        await showCard()
+        return true
+    }
+
+    /// Bank the completion, move the card to the next set and start its rest.
+    /// Deliberately not async: nothing can interleave between reading the card
+    /// and saving the new one. JS reconciles the real set rows on its next run.
+    private func commitTick(at pressed: Date, reason: String) -> Tick? {
+        guard !Activity<RestActivityAttributes>.activities.isEmpty, var state = card else { return nil }
+        UserDefaults.standard.set(pendingCompletions + 1, forKey: pendingCompletionsKey)
+        UserDefaults.standard.set(pendingCompletionTimes + [pressed.timeIntervalSince1970 * 1000], forKey: pendingCompletionTimesKey)
+
         var queue = upcoming
-        var consumedQueued = false
-        for activity in Activity<RestActivityAttributes>.activities {
-            var state = activity.content.state
-            // A tick on a real set always rests, including an exercise's last one
-            // (the rest belongs to the exercise just done — `restSeconds` here is
-            // already that exercise's own). Only a tick past the end, or on a
-            // finished workout, has nothing to rest for.
-            let tickedRealSet = state.nextSetNumber <= state.totalSets && !state.isWorkoutDone
-            let advanced = state.nextSetNumber + 1
-            // Ticking the exercise's last set: read the rest length off this card
-            // *before* it is repointed at whatever comes next.
-            let restForTick = state.restSeconds
-            let restIsLastInSuperset = state.isLastInSuperset
-            if tickedRealSet, let queued = queue.first {
-                // JS spelled out what each next tick lands on, so a non-last
-                // superset member steps to the partner's set, not to this
-                // exercise's next one.
-                if !queued.doneLabel.isEmpty {
-                    state.doneLabel = queued.doneLabel
-                    state.nextSetNumber = advanced
-                    state.following = nil
-                } else {
-                    Self.advance(&state, to: queued)
-                }
-                consumedQueued = true
-            } else if tickedRealSet, advanced > state.totalSets, let next = state.following, !next.doneLabel.isEmpty {
-                // Nothing follows this exercise: the card reads the done label
-                // once the rest ends, still counting past the end as before.
-                state.doneLabel = next.doneLabel
+        // A tick on a real set always rests, including an exercise's last one
+        // (the rest belongs to the exercise just done — `restSeconds` here is
+        // already that exercise's own). Only a tick past the end, or on a
+        // finished workout, has nothing to rest for.
+        let tickedRealSet = state.nextSetNumber <= state.totalSets && !state.isWorkoutDone
+        let advanced = state.nextSetNumber + 1
+        // Ticking the exercise's last set: read the rest length off this card
+        // *before* it is repointed at whatever comes next.
+        let restForTick = state.restSeconds
+        let restIsLastInSuperset = state.isLastInSuperset
+        if tickedRealSet, let queued = queue.first {
+            // JS spelled out what each next tick lands on, so a non-last
+            // superset member steps to the partner's set, not to this
+            // exercise's next one.
+            if !queued.doneLabel.isEmpty {
+                state.doneLabel = queued.doneLabel
                 state.nextSetNumber = advanced
                 state.following = nil
-            } else if tickedRealSet, advanced > state.totalSets, let next = state.following {
-                Self.advance(&state, to: next)
             } else {
-                state.nextSetNumber = advanced
+                Self.advance(&state, to: queued)
             }
-            // A non-last superset member runs straight into the next exercise
-            // with no rest — only the group's last member's rest stands for the
-            // round (see `isLastInSuperset`'s doc comment / suppressesRest in
-            // activeWorkout.js).
-            if restIsLastInSuperset, tickedRealSet, restForTick > 0 {
-                let end = Date().addingTimeInterval(Double(restForTick))
-                state.endAt = end
-                state.totalSeconds = restForTick
-                set(endAt: end, totalSeconds: restForTick)
-                announce(endAt: end, reason: reason)
-                await activity.update(ActivityContent(state: state, staleDate: end))
-                synced = (state, end, false)
-            } else {
-                state.endAt = nil
-                state.totalSeconds = 0
-                clear()
-                announce(endAt: nil, reason: "\(reason) (no rest left)")
-                await activity.update(ActivityContent(state: state, staleDate: nil))
-                synced = (state, nil, tickedRealSet)
-            }
-        }
-        if consumedQueued {
             queue.removeFirst()
             setUpcoming(queue)
+        } else if tickedRealSet, advanced > state.totalSets, let next = state.following, !next.doneLabel.isEmpty {
+            // Nothing follows this exercise: the card reads the done label
+            // once the rest ends, still counting past the end as before.
+            state.doneLabel = next.doneLabel
+            state.nextSetNumber = advanced
+            state.following = nil
+        } else if tickedRealSet, advanced > state.totalSets, let next = state.following {
+            Self.advance(&state, to: next)
+        } else {
+            state.nextSetNumber = advanced
         }
-        // After the card has moved, so the button still feels instant.
-        if let synced {
-            await syncServerTimer(state: synced.state, endAt: synced.endAt)
-            // No rest to poll for: say where the round has got to instead.
-            if synced.progress { await syncProgress(state: synced.state) }
+        // A non-last superset member runs straight into the next exercise with
+        // no rest — only the group's last member's rest stands for the round
+        // (see `isLastInSuperset`'s doc comment / suppressesRest in
+        // activeWorkout.js).
+        if restIsLastInSuperset, tickedRealSet, restForTick > 0 {
+            let end = pressed.addingTimeInterval(Double(restForTick))
+            state.endAt = end
+            state.totalSeconds = restForTick
+            saveCard(state)
+            set(endAt: end, totalSeconds: restForTick)
+            announce(endAt: end, reason: reason)
+            return Tick(endAt: end, progress: false)
         }
+        state.endAt = nil
+        state.totalSeconds = 0
+        saveCard(state)
+        clear()
+        announce(endAt: nil, reason: "\(reason) (no rest left)")
+        return Tick(endAt: nil, progress: tickedRealSet)
+    }
+
+    /// The card first, so the button still feels instant, then the server.
+    func publish(_ tick: Tick) async {
+        await showCard()
+        guard let state = card else { return }
+        await syncServerTimer(state: state, endAt: tick.endAt)
+        // No rest to poll for: say where the round has got to instead.
+        if tick.progress { await syncProgress(state: state) }
     }
 
     /// Point the card at `next`: the set that takes over once the current one is
@@ -448,27 +529,26 @@ actor RestTimerStore {
         state.warmupSets = next.warmupSets
         state.restSeconds = next.restSeconds
         state.isLastInSuperset = next.isLastInSuperset
+        state.watchName = next.watchName
         state.following = nil
     }
 
     /// Zeroes the countdown on the card; the card itself stays for the workout.
     private func retireCards() async {
-        for activity in Activity<RestActivityAttributes>.activities {
-            var state = activity.content.state
-            state.endAt = nil
-            state.totalSeconds = 0
-            await activity.update(ActivityContent(state: state, staleDate: nil))
-        }
+        guard var state = card else { return }
+        state.endAt = nil
+        state.totalSeconds = 0
+        saveCard(state)
+        await showCard()
     }
 
     /// Moves the countdown without disturbing which set the card describes —
     /// that half of the state belongs to the app, not to these buttons.
     private func updateActivities(endAt: Date, totalSeconds: Int) async {
-        for activity in Activity<RestActivityAttributes>.activities {
-            var state = activity.content.state
-            state.endAt = endAt
-            state.totalSeconds = totalSeconds
-            await activity.update(ActivityContent(state: state, staleDate: endAt))
-        }
+        guard var state = card else { return }
+        state.endAt = endAt
+        state.totalSeconds = totalSeconds
+        saveCard(state)
+        await showCard()
     }
 }

@@ -17,6 +17,9 @@ const available = Capacitor.isNativePlatform()
 function setFields(detail) {
   return {
     ...setSlotFields(detail),
+    // The name the watch is given (see scheduleRestTimer), which native needs to
+    // match the watch's press to the card.
+    watchName: detail.exerciseShortName ?? detail.exerciseName ?? 'Workout',
     // Whether ticking the set the card is pointed at should fire a rest at all —
     // false for a non-last superset member, which "Set done" runs straight past.
     // Defaults true so a lone exercise behaves as it always has.

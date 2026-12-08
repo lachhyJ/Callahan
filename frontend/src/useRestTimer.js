@@ -33,8 +33,8 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
   const restTimerRef = useRef(null)
   restTimerRef.current = restTimer
   const exercisesRef = useRef(null)
-  // The set the Garmin field was last told about. Null until a rest is
-  // scheduled or progress posted: before that the watch is idle and should stay so.
+  // The set the watch was last told about. Null until this mount has scheduled a
+  // rest or posted progress.
   const watchSlotRef = useRef(null)
 
   useEffect(() => {
@@ -162,7 +162,8 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
   useEffect(() => {
     if (restTimer) return
     const upcoming = nextSetDescriptor(exercises)
-    if (!watchSlotStale(watchSlotRef.current, upcoming)) return
+    // The first set goes as soon as the workout opens, so the watch can tick it.
+    if (!upcoming || (watchSlotRef.current && !watchSlotStale(watchSlotRef.current, upcoming))) return
     const timeout = setTimeout(() => {
       watchSlotRef.current = upcoming
       postRestProgress(upcoming).catch(() => {})

@@ -6,8 +6,8 @@ import Toybox.Time;
 // this sends it the set on screen over Bluetooth and waits for the answer. The
 // next rest then arrives through GymRest's polling like any other.
 //
-// Messages out: {"cmd" => "done", "id", "ex", "set", "of", "at"} and
-// {"cmd" => "ping"}. In: {"cmd" => "done", "id", "ok"} and {"cmd" => "pong"}.
+// Messages out: {"cmd" => "done", "id", "ex", "set", "of", "at"},
+// {"cmd" => "rest", "ex", "set", "of", "left"} and {"cmd" => "ping"}. In: {"cmd" => "done", "id", "ok"} and {"cmd" => "pong"}.
 // "ex", "set" and "of" name the slot, so the phone can refuse a press for a set
 // it has already moved past.
 class GymTick {
@@ -76,6 +76,20 @@ class GymTick {
 
     private function setKey() as String {
         return _rest.phoneExercise + " " + _rest.setNumber + "/" + _rest.totalSets;
+    }
+
+    // The rest was moved or skipped here. The server is told as before; this
+    // wakes the phone at once so its beep and lock screen card follow. The time
+    // now left is sent, not the +-15, so hearing it twice changes nothing.
+    function restChanged() as Void {
+        if (!connected()) { return; }
+        _link.send({
+            "cmd" => "rest",
+            "ex" => _rest.phoneExercise,
+            "set" => _rest.setNumber,
+            "of" => _rest.totalSets,
+            "left" => _rest.state == GymRest.REST ? _rest.leftMs() : 0,
+        }, false);
     }
 
     function dismiss() as Void {

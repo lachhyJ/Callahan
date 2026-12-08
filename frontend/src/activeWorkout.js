@@ -276,7 +276,7 @@ function followingDescriptor(exercises, ti, j) {
 // Ends in `{ workoutDone: true }` when it reaches the end of the session; shorter
 // than `count` is fine, native falls back to its own advance when it runs out.
 // Same "sets are ticked in order" assumption as the rest of this module.
-export function upcomingDescriptors(exercises, count = 8) {
+export function upcomingDescriptors(exercises, count = Infinity) {
   const out = []
   let current = exercises
   while (current && out.length < count) {

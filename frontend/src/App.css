@@ -152,6 +152,17 @@
   padding-top: var(--space-md);
 }
 
+/* A build tag you can press: padded to a full touch target. */
+button.build-watch {
+  background: none;
+  border: none;
+  min-height: 44px;
+  padding: var(--space-sm) var(--space-md);
+  text-decoration: underline;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
 .build-tag {
   font-family: var(--mono);
   font-size: var(--text-2xs);
