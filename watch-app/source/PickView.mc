@@ -71,7 +71,8 @@ class PickDelegate extends WatchUi.BehaviorDelegate {
         if (_view.isGym()) {
             _gym.start();
             var rest = new GymRest();
-            WatchUi.switchToView(new GymView(_gym, rest), new GymDelegate(_gym, rest), WatchUi.SLIDE_UP);
+            var tick = new GymTick(new PhoneLink(), rest);
+            WatchUi.switchToView(new GymView(_gym, rest, tick), new GymDelegate(_gym, rest, tick), WatchUi.SLIDE_UP);
             return true;
         }
         var field = _view.index - SessionTypes.count();

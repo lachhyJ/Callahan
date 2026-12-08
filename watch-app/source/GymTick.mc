@@ -1,0 +1,140 @@
+import Toybox.Lang;
+import Toybox.System;
+import Toybox.Time;
+
+// Marking the current set done from the watch. The phone app does the ticking:
+// this sends it the set on screen over Bluetooth and waits for the answer. The
+// next rest then arrives through GymRest's polling like any other.
+//
+// Messages out: {"cmd" => "done", "id", "ex", "set", "of", "at"} and
+// {"cmd" => "ping"}. In: {"cmd" => "done", "id", "ok"} and {"cmd" => "pong"}.
+// "ex", "set" and "of" name the slot, so the phone can refuse a press for a set
+// it has already moved past.
+class GymTick {
+    static const NONE = 0;
+    static const SENDING = 1;
+    static const TICKED = 2;
+    static const FAILED = 3;
+
+    private const REPLY_MS = 8000;
+    // A late press of "skip" must not tick the next set.
+    private const AFTER_REST_MS = 2000;
+    private const PING_EVERY_MS = 15000;
+    private const PING_REPLY_MS = 5000;
+
+    var status as Number = NONE;
+    var reason as String = "";
+    // The last ping went unanswered.
+    var appSilent as Boolean = false;
+
+    private var _link as PhoneLink;
+    private var _rest as GymRest;
+    private var _id as Number = 0;
+    private var _sentMs as Number = 0;
+    private var _slot as Number = 0;
+    private var _sentSet as String = "";
+    private var _pingMs as Number? = null;
+    private var _awaitingPong as Boolean = false;
+    private var _justFailed as Boolean = false;
+
+    function initialize(link as PhoneLink, rest as GymRest) {
+        _link = link;
+        _rest = rest;
+        link.listen(method(:onMessage), method(:onSendFailed));
+    }
+
+    function connected() as Boolean { return _link.connected(); }
+
+    // The set on screen can be ticked from here: it shows reps (timed holds and
+    // sets with no target stay on the phone).
+    private function tickable() as Boolean {
+        return _rest.state == GymRest.READY && _rest.reps.length() > 0;
+    }
+
+    // BACK will send a tick if pressed now.
+    function armed() as Boolean {
+        var ended = _rest.restEndedMs;
+        return tickable() && status == NONE && connected()
+            && (ended == null || System.getTimer() - ended >= AFTER_REST_MS);
+    }
+
+    function press() as Void {
+        if (!armed()) { return; }
+        status = SENDING;
+        _id += 1;
+        _sentMs = System.getTimer();
+        _sentSet = setKey();
+        _link.send({
+            "cmd" => "done",
+            "id" => _id,
+            "ex" => _rest.phoneExercise,
+            "set" => _rest.setNumber,
+            "of" => _rest.totalSets,
+            "at" => Time.now().value(),
+        }, true);
+    }
+
+    private function setKey() as String {
+        return _rest.phoneExercise + " " + _rest.setNumber + "/" + _rest.totalSets;
+    }
+
+    function dismiss() as Void {
+        if (status == FAILED) { status = NONE; }
+    }
+
+    // Call a few times a second. True once when a tick has just failed.
+    function tick() as Boolean {
+        var now = System.getTimer();
+        // The workout moved on: whatever was said about the old set is over. A
+        // failure stays up until pressed away, unless a rest shows the tick
+        // landed after all. A tick in flight outlives a re-send of the same set.
+        if (_rest.slot != _slot) {
+            _slot = _rest.slot;
+            var resent = status == SENDING && _rest.state == GymRest.READY && setKey().equals(_sentSet);
+            if (!resent && (status != FAILED || _rest.state == GymRest.REST)) { status = NONE; }
+            _pingMs = null;
+        }
+        if (status == SENDING && now - _sentMs >= REPLY_MS) { fail("No reply from phone"); }
+
+        var last = _pingMs;
+        if (_awaitingPong && last != null && now - last >= PING_REPLY_MS) {
+            _awaitingPong = false;
+            appSilent = true;
+        }
+        var waiting = _rest.state == GymRest.IDLE || tickable();
+        if (waiting && status != SENDING && connected()
+                && (last == null || now - last >= PING_EVERY_MS)) {
+            _pingMs = now;
+            _awaitingPong = true;
+            _link.send({"cmd" => "ping"}, false);
+        }
+
+        var failed = _justFailed;
+        _justFailed = false;
+        return failed;
+    }
+
+    function onMessage(data as Dictionary) as Void {
+        // Anything from the phone app proves it is answering.
+        appSilent = false;
+        _awaitingPong = false;
+        var id = data["id"];
+        if (status != SENDING || !(id instanceof Number) || id != _id) { return; }
+        if (data["ok"] == true) {
+            status = TICKED;
+            _rest.pollNow();
+        } else {
+            fail("Phone refused it");
+        }
+    }
+
+    function onSendFailed() as Void {
+        if (status == SENDING) { fail("Could not send"); }
+    }
+
+    private function fail(why as String) as Void {
+        status = FAILED;
+        reason = why;
+        _justFailed = true;
+    }
+}

@@ -33,6 +33,13 @@ class GymRest {
     var weight as String = "";
     var position as String = "";
     var doneLabel as String = "";
+    // The set on screen as the phone names it, for GymTick.
+    var phoneExercise as String = "";
+    var setNumber as Number = 0;
+    var totalSets as Number = 0;
+    // Goes up each time the server describes a new rest or a new set.
+    var slot as Number = 0;
+    var restEndedMs as Number? = null;
 
     private var _timerId as String? = null;
     // The last rest that ended here, so a late answer can't restart it.
@@ -91,7 +98,13 @@ class GymRest {
         sendQueued();
     }
 
+    // Ask on the next tick rather than at the usual interval.
+    function pollNow() as Void {
+        _lastPollMs = null;
+    }
+
     private function finish() as Void {
+        restEndedMs = System.getTimer();
         state = doneLabel.length() > 0 ? DONE : READY;
         _finishedId = _timerId;
     }
@@ -227,13 +240,16 @@ class GymRest {
     }
 
     private function describe(data as Dictionary) as Void {
-        exercise = GymText.shortName(GymText.str(data["exerciseName"]));
+        slot += 1;
+        phoneExercise = GymText.str(data["exerciseName"]);
+        setNumber = GymText.num(data["nextSetNumber"]);
+        totalSets = GymText.num(data["totalSets"]);
+        exercise = GymText.shortName(phoneExercise);
         var entered = GymText.str(data["enteredReps"]);
         reps = entered.length() > 0 ? entered : GymText.str(data["targetReps"]);
         weight = GymText.str(data["targetWeight"]);
         doneLabel = GymText.str(data["doneLabel"]);
-        position = GymText.position(GymText.num(data["nextSetNumber"]),
-            GymText.num(data["totalSets"]), GymText.num(data["warmupSets"]));
+        position = GymText.position(setNumber, totalSets, GymText.num(data["warmupSets"]));
     }
 }
 

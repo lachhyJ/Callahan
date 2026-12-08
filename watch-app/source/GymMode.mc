@@ -69,13 +69,15 @@ class GymEngine {
 class GymView extends WatchUi.View {
     private var _engine as GymEngine;
     private var _rest as GymRest;
+    private var _tick as GymTick;
     private var _timer as Timer.Timer = new Timer.Timer();
     private const J = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
 
-    function initialize(engine as GymEngine, rest as GymRest) {
+    function initialize(engine as GymEngine, rest as GymRest, tick as GymTick) {
         View.initialize();
         _engine = engine;
         _rest = rest;
+        _tick = tick;
     }
 
     // Left running under the menu, so a rest still ends and buzzes on time.
@@ -90,6 +92,7 @@ class GymView extends WatchUi.View {
             return;
         }
         if (_rest.tick()) { buzz(); }
+        if (_tick.tick()) { buzzFailed(); }
         WatchUi.requestUpdate();
     }
 
@@ -98,6 +101,25 @@ class GymView extends WatchUi.View {
             Attention.vibrate([new Attention.VibeProfile(50, 1000),
                 new Attention.VibeProfile(0, 300), new Attention.VibeProfile(50, 1000)]);
         }
+    }
+
+    // Short hard pulses, unlike the rest's two long ones.
+    private function buzzFailed() as Void {
+        if (Attention has :vibrate) {
+            var on = new Attention.VibeProfile(100, 150);
+            var off = new Attention.VibeProfile(0, 100);
+            Attention.vibrate([on, off, on, off, on, off, on]);
+        }
+    }
+
+    private function failedScreen(dc as Graphics.Dc, cx as Number) as Void {
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_DK_RED);
+        dc.clear();
+        text(dc, cx, 130, Graphics.FONT_LARGE, Graphics.COLOR_WHITE, "NOT TICKED");
+        text(dc, cx, 205, Graphics.FONT_XTINY, Graphics.COLOR_WHITE, _tick.reason);
+        text(dc, cx, 275, Graphics.FONT_SMALL, Graphics.COLOR_WHITE, "Tick it on");
+        text(dc, cx, 320, Graphics.FONT_SMALL, Graphics.COLOR_WHITE, "the phone");
+        text(dc, cx, 400, Graphics.FONT_XTINY, Graphics.COLOR_WHITE, "BACK to close");
     }
 
     private function text(dc as Graphics.Dc, x as Number, y as Number, font as Graphics.FontType,
@@ -148,7 +170,7 @@ class GymView extends WatchUi.View {
         if (_engine.isPaused()) {
             banner = "PAUSED";
             colour = Graphics.COLOR_YELLOW;
-        } else if (_rest.error == GymRest.NO_PHONE) {
+        } else if (_rest.error == GymRest.NO_PHONE || !_tick.connected()) {
             banner = "NO PHONE";
             colour = Graphics.COLOR_ORANGE;
         } else if (_rest.error == GymRest.AUTH) {
@@ -157,6 +179,9 @@ class GymView extends WatchUi.View {
             banner = "SERVER ERROR";
         } else if (_rest.error == GymRest.NOT_SET_UP) {
             banner = "NOT SET UP";
+        } else if (_tick.appSilent && _rest.state != GymRest.REST) {
+            banner = "NO APP REPLY";
+            colour = Graphics.COLOR_ORANGE;
         }
         if (banner != null) {
             text(dc, cx, 40, Graphics.FONT_XTINY, colour, banner);
@@ -172,6 +197,10 @@ class GymView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
         var cx = dc.getWidth() / 2;
+        if (_tick.status == GymTick.FAILED) {
+            failedScreen(dc, cx);
+            return;
+        }
         var info = Activity.getActivityInfo();
         var hr = (info != null && info.currentHeartRate != null) ? info.currentHeartRate as Number : null;
         HeartGauge.draw(dc, hr);
@@ -222,6 +251,18 @@ class GymView extends WatchUi.View {
             return;
         }
 
+        // Above BACK, only while pressing it would do something. Any lower and a
+        // wide weight ("102.5 kg") runs into it.
+        if (!_engine.isPaused()) {
+            if (_tick.status == GymTick.SENDING) {
+                text(dc, 385, 282, Graphics.FONT_XTINY, Graphics.COLOR_LT_GRAY, "ticking...");
+            } else if (_tick.status == GymTick.TICKED) {
+                text(dc, 392, 282, Graphics.FONT_XTINY, Graphics.COLOR_GREEN, "ticked");
+            } else if (_tick.armed() && !_tick.appSilent) {
+                text(dc, 396, 282, Graphics.FONT_XTINY, Graphics.COLOR_GREEN, "done");
+            }
+        }
+
         // Rest over: reps first, weight second.
         if (reps.length() == 0) {
             load(dc, cx, 240, weight, Graphics.FONT_NUMBER_HOT);
@@ -237,26 +278,36 @@ class GymView extends WatchUi.View {
 }
 
 // Buttons are read as keys so a swipe on the touchscreen can't skip or move a
-// rest by accident. BACK never leaves the app.
+// rest by accident. BACK skips a rest, otherwise marks the set done; it never
+// leaves the app.
 class GymDelegate extends WatchUi.BehaviorDelegate {
     private var _engine as GymEngine;
     private var _rest as GymRest;
+    private var _tick as GymTick;
 
-    function initialize(engine as GymEngine, rest as GymRest) {
+    function initialize(engine as GymEngine, rest as GymRest, tick as GymTick) {
         BehaviorDelegate.initialize();
         _engine = engine;
         _rest = rest;
+        _tick = tick;
     }
 
     function onKey(event as WatchUi.KeyEvent) as Boolean {
         var key = event.getKey();
-        if (key == WatchUi.KEY_UP) {
+        // Any button just closes the failure screen.
+        if (_tick.status == GymTick.FAILED) {
+            _tick.dismiss();
+        } else if (key == WatchUi.KEY_UP) {
             _rest.adjust(15);
         } else if (key == WatchUi.KEY_DOWN) {
             _rest.adjust(-15);
         } else if (key == WatchUi.KEY_ESC) {
             if (_engine.isPaused()) { return onSelect(); }
-            _rest.skip();
+            if (_rest.state == GymRest.REST) {
+                _rest.skip();
+            } else {
+                _tick.press();
+            }
         } else {
             return false;
         }
@@ -268,6 +319,11 @@ class GymDelegate extends WatchUi.BehaviorDelegate {
 
     // As in the other modes, opening the menu does not pause.
     function onSelect() as Boolean {
+        if (_tick.status == GymTick.FAILED) {
+            _tick.dismiss();
+            WatchUi.requestUpdate();
+            return true;
+        }
         var paused = _engine.isPaused();
         var menu = new WatchUi.Menu2({:title => paused ? "Paused" : "Menu"});
         menu.addItem(new WatchUi.MenuItem(paused ? "Resume" : "Continue", null, :resume, {}));
