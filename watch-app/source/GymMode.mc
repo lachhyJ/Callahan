@@ -117,8 +117,11 @@ class GymView extends WatchUi.View {
         dc.clear();
         text(dc, cx, 130, Graphics.FONT_LARGE, Graphics.COLOR_WHITE, "NOT TICKED");
         text(dc, cx, 205, Graphics.FONT_XTINY, Graphics.COLOR_WHITE, _tick.reason);
-        text(dc, cx, 275, Graphics.FONT_SMALL, Graphics.COLOR_WHITE, "Tick it on");
-        text(dc, cx, 320, Graphics.FONT_SMALL, Graphics.COLOR_WHITE, "the phone");
+        // Silence usually means Callahan was swiped closed: iOS will not
+        // restart it for the watch, so only opening it brings the link back.
+        var refused = _tick.reason.equals("Phone refused it");
+        text(dc, cx, 275, Graphics.FONT_SMALL, Graphics.COLOR_WHITE, refused ? "Tick it on" : "Open Callahan");
+        text(dc, cx, 320, Graphics.FONT_SMALL, Graphics.COLOR_WHITE, refused ? "the phone" : "on the phone");
         text(dc, cx, 400, Graphics.FONT_XTINY, Graphics.COLOR_WHITE, "BACK to close");
     }
 
@@ -179,7 +182,7 @@ class GymView extends WatchUi.View {
             banner = "SERVER ERROR";
         } else if (_rest.error == GymRest.NOT_SET_UP) {
             banner = "NOT SET UP";
-        } else if (_tick.appSilent && _rest.state != GymRest.REST) {
+        } else if (_tick.appSilent) {
             banner = "NO APP REPLY";
             colour = Graphics.COLOR_ORANGE;
         }

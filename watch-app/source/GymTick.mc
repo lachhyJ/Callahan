@@ -115,7 +115,8 @@ class GymTick {
             _awaitingPong = false;
             appSilent = true;
         }
-        var waiting = _rest.state == GymRest.IDLE || tickable();
+        // Pinged through the rest too, so a lost phone shows before it is needed.
+        var waiting = _rest.state == GymRest.IDLE || _rest.state == GymRest.REST || tickable();
         if (waiting && status != SENDING && connected()
                 && (last == null || now - last >= PING_EVERY_MS)) {
             _pingMs = now;
