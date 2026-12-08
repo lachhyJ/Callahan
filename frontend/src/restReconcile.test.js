@@ -64,9 +64,9 @@ describe('reconcileRest', () => {
   // The backlog's named case (2026-10-02): native holds a newer rest than JS remembers.
   it('moves to native\'s newer rest under the server timer the card booked', () => {
     const prev = localRest({ endAt: NOW + 5_000 })
-    const native = { active: true, endAt: NOW + 115_000, serverTimerId: 'srv-2' }
+    const native = { active: true, endAt: NOW + 135_000, totalSeconds: 135, serverTimerId: 'srv-2' }
     const r = reconcileRest(prev, native, session(), NOW)
-    expect(r).toEqual({ kind: 'set', rest: { ...prev, endAt: NOW + 115_000, timerId: 'srv-2' }, resyncEndAt: null })
+    expect(r).toEqual({ kind: 'set', rest: { ...prev, endAt: NOW + 135_000, totalSeconds: 135, timerId: 'srv-2' }, resyncEndAt: null })
   })
 
   it('moves to native\'s endAt and reschedules the server timer when native has no newer one', () => {

@@ -62,13 +62,16 @@ export function reconcileRest(prev, native, exercises, nowMs) {
     return { kind: 'set', rest: adopted, resyncEndAt: native.endAt }
   }
 
-  // Native moved the rest (-15/+15 on the card, or a newer rest started there).
+  // Native moved the rest (-15/+15 on the card or watch, or a newer rest
+  // started there). Its length comes too: kept at the old one, a rest pushed
+  // past it leaves the card's countdown frozen until the time left drops to it.
   if (native.endAt && Math.abs(native.endAt - prev.endAt) > 1000) {
+    const moved = { ...prev, endAt: native.endAt, totalSeconds: native.totalSeconds || prev.totalSeconds }
     if (native.serverTimerId && native.serverTimerId !== prev.timerId) {
       // A card button already moved the server's timer (and cancelled the old).
-      return { kind: 'set', rest: { ...prev, endAt: native.endAt, timerId: native.serverTimerId }, resyncEndAt: null }
+      return { kind: 'set', rest: { ...moved, timerId: native.serverTimerId }, resyncEndAt: null }
     }
-    return { kind: 'set', rest: { ...prev, endAt: native.endAt, timerId: null }, resyncEndAt: native.endAt }
+    return { kind: 'set', rest: { ...moved, timerId: null }, resyncEndAt: native.endAt }
   }
 
   // Same end, new server timer: the watch went +15s then -15s. Hold the live

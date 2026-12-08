@@ -322,7 +322,10 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
     if (!restTimer) return
     const newEndAt = Math.max(Date.now(), restTimer.endAt + deltaSeconds * 1000)
     resyncServerTimer(restTimer, newEndAt)
-    setRestTimer({ ...restTimer, endAt: newEndAt, timerId: null })
+    // The length grows with the rest, or the card's countdown (which starts at
+    // endAt minus the length) sits frozen until the time left drops to it.
+    const totalSeconds = Math.max(restTimer.totalSeconds, Math.ceil((newEndAt - Date.now()) / 1000))
+    setRestTimer({ ...restTimer, endAt: newEndAt, totalSeconds, timerId: null })
   }
 
   function skipRest() {
