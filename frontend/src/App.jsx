@@ -14,6 +14,7 @@ import { hydratePlateCalcSettings } from './plateCalc'
 import { useLockDocumentScroll, useScrollFocusedFieldIntoView } from './useKeyboardInset'
 import { useScrollRestoration } from './useScrollRestoration'
 import { loadDashboardResume, saveDashboardResume } from './dashboardResume'
+import { saveLastScreen, widgetTarget } from './widgetOpen'
 import { BackIcon, DashboardIcon, PlayIcon, WorkoutIcon } from './icons'
 import LoginPage from './pages/LoginPage'
 import WorkoutTemplatesPage from './pages/WorkoutTemplatesPage'
@@ -77,6 +78,36 @@ function useDashboardResumeTracking() {
     saveDashboardResume(to)
     return () => saveDashboardResume(to)
   }, [pathname, search])
+}
+
+// Remembers the screen you left the app on, and answers a widget tap with it
+// (or the Dashboard). Saved only on leaving: a cold start mounts on "/" first,
+// which must not overwrite it.
+function useWidgetOpen() {
+  const navigate = useNavigate()
+  const navigateRef = useRef(navigate)
+  navigateRef.current = navigate
+
+  useEffect(() => {
+    const here = () => window.location.pathname + window.location.search
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') saveLastScreen(here())
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    window.__callahanOpen = () => {
+      const to = widgetTarget(loadActiveWorkout())
+      // Already there: leave the page mounted, with whatever is typed into it.
+      if (to !== here()) navigateRef.current(to)
+    }
+    if (window.__callahanOpenPending) {
+      window.__callahanOpenPending = false
+      window.__callahanOpen()
+    }
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      delete window.__callahanOpen
+    }
+  }, [])
 }
 
 function ProtectedRoute({ children }) {
@@ -334,6 +365,7 @@ function AppRoutes() {
   const { restTimer, isTicking, now } = useGlobalRestTimer()
   useRouteTracking(isAuthenticated)
   useDashboardResumeTracking()
+  useWidgetOpen()
   useLockDocumentScroll()
   useScrollFocusedFieldIntoView()
   useScrollRestoration()

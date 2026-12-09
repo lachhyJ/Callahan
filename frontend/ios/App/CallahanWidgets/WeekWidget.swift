@@ -217,7 +217,7 @@ struct WeekWidgetView: View {
                 WeekMessage(title: "This week", detail: message)
             }
         }
-        .widgetURL(DeepLink.workouts)
+        .widgetURL(DeepLink.open)
         .containerBackground(.fill.tertiary, for: .widget)
     }
 }

@@ -265,7 +265,7 @@ struct TonightWidgetView: View {
                 TonightMessage(title: "Tonight", detail: message)
             }
         }
-        .widgetURL(DeepLink.dashboard)
+        .widgetURL(DeepLink.open)
         .containerBackground(.fill.tertiary, for: .widget)
     }
 }

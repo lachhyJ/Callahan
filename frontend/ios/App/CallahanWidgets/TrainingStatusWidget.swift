@@ -197,7 +197,7 @@ struct TrainingStatusWidgetView: View {
         switch entry.state {
         case let .ok(payload, fetchFailed):
             StatusContent(payload: payload, fetchFailed: fetchFailed, now: entry.date, family: family)
-                .widgetURL(DeepLink.wellness)
+                .widgetURL(DeepLink.open)
                 .containerBackground(for: .widget) {
                     // Full colour paints the whole card in the status colour. Under
                     // Clear / Tinted the system supplies the glass or tint itself, so

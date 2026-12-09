@@ -133,16 +133,13 @@ struct OverviewWidgetView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Link(destination: DeepLink.wellness) {
-                StatusPanel(state: entry.status, now: entry.date)
-                    .frame(width: 100)
-                    .frame(maxHeight: .infinity)
-            }
-            Link(destination: DeepLink.workouts) {
-                WeekSide(week: entry.week, status: entry.status, now: entry.date)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
+            StatusPanel(state: entry.status, now: entry.date)
+                .frame(width: 100)
+                .frame(maxHeight: .infinity)
+            WeekSide(week: entry.week, status: entry.status, now: entry.date)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+        .widgetURL(DeepLink.open)
         .containerBackground(.fill.tertiary, for: .widget)
     }
 }

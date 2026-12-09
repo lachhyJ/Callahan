@@ -11,22 +11,23 @@ enum DeepLink {
     static let scheme = "callahan"
 
     /// URL host -> route in the React app. `workouts` is the gym session picker
-    /// (the `/` route), which the Today widget opens.
+    /// (the `/` route). `open` is not a page: it asks the web app to choose (see
+    /// widgetOpen.js), and is what the home screen widgets use.
     private static let routes: [String: String] = [
         "workouts": "/",
         "plan": "/plan",
         "wellness": "/wellness",
         "dashboard": "/dashboard",
         "quotes": "/quotes",
+        "open": openRoute,
     ]
+
+    private static let openRoute = "/open"
 
     /// The URLs widgets set as their tap target. Compiled into both the app and the
     /// widget extension, so the table above and these constants cannot drift apart;
     /// the app resolves them back to routes with `route(for:)`.
-    static let workouts = link("workouts")
-    static let plan = link("plan")
-    static let wellness = link("wellness")
-    static let dashboard = link("dashboard")
+    static let open = link("open")
     static let quotes = link("quotes")
 
     private static func link(_ host: String) -> URL {
@@ -53,6 +54,12 @@ enum DeepLink {
     /// interpolate; anything else yields no script.
     static func script(for route: String) -> String? {
         guard isKnown(route: route) else { return nil }
+        if route == openRoute {
+            // On a cold start the app may not have mounted yet, so leave a flag.
+            return """
+            if (window.__callahanOpen) { window.__callahanOpen(); } else { window.__callahanOpenPending = true; }
+            """
+        }
         return """
         (function () {
           if (window.location.pathname === '\(route)') return;
