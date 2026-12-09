@@ -70,15 +70,27 @@ class RecordView extends WatchUi.View {
         // white and a size up: light grey XTINY was hard to read in daylight.
         var count = "Lap " + _engine.lapsInBlock().format("%d");
         var countColour = Graphics.COLOR_LT_GRAY;
-        if (gameplay) {
-            // Live state: green while a point is on, orange between points.
-            var point = _engine.inPoint();
-            count = point ? "POINT " + (_engine.lapsInBlock() / 2).format("%d") : "REST";
-            countColour = point ? Graphics.COLOR_GREEN : Graphics.COLOR_ORANGE;
-        }
+        var heading = _engine.blockName();
+        var headingColour = _engine.isWarmup() ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_GREEN;
+        var headingFont = Graphics.FONT_SMALL;
         if (_engine.isPaused()) {
             countColour = Graphics.COLOR_YELLOW;
             count = "PAUSED";
+        }
+        if (gameplay) {
+            // Whether a point is on is what gets read mid-game, so it takes
+            // the heading: green while a point is on, orange between points.
+            // The block name doesn't change during a block and moves up.
+            var point = _engine.inPoint();
+            count = _engine.blockName();
+            countColour = Graphics.COLOR_LT_GRAY;
+            heading = point ? "POINT " + (_engine.lapsInBlock() / 2).format("%d") : "REST";
+            headingColour = point ? Graphics.COLOR_GREEN : Graphics.COLOR_ORANGE;
+            if (_engine.isPaused()) {
+                heading = "PAUSED";
+                headingColour = Graphics.COLOR_YELLOW;
+            }
+            headingFont = Graphics.FONT_LARGE;
         }
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(top - 8, 62, Graphics.FONT_TINY, clock.hour.format("%d") + ":" + clock.min.format("%02d"),
@@ -86,8 +98,8 @@ class RecordView extends WatchUi.View {
         dc.setColor(countColour, Graphics.COLOR_TRANSPARENT);
         dc.drawText(top + 8, 62, Graphics.FONT_XTINY, count,
             Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
-        dc.setColor(_engine.isWarmup() ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, 108, Graphics.FONT_SMALL, _engine.blockName(), j);
+        dc.setColor(headingColour, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, 108, headingFont, heading, j);
 
         var label;
         var main;
@@ -97,7 +109,7 @@ class RecordView extends WatchUi.View {
             label = "TIMER"; main = Fmt.clock(_engine.elapsedMs());
             leftLabel = "DIST"; leftValue = Fmt.km(_engine.distanceM());
         } else if (page == 1 && gameplay) {
-            label = _engine.inPoint() ? "POINT" : "REST"; main = Fmt.clock(_engine.lapMs());
+            label = _engine.inPoint() ? "THIS POINT" : "THIS REST"; main = Fmt.clock(_engine.lapMs());
             leftLabel = "POINTS"; leftValue = _engine.pointsDone().format("%d");
         } else if (page == 1) {
             label = "LAP TIME"; main = Fmt.clock(_engine.lapMs());
