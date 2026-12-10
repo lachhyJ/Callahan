@@ -77,6 +77,22 @@ public class WatchSessionsControllerTests
     }
 
     [Fact]
+    public async Task ALateUploadKeepsATypePickedByHand()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var a = await Synced(db);
+        await new ActivitiesController(db).UpdateSessionTypes(a.Id, new UpdateActivitySessionTagsRequest(Throws, [Throws]));
+
+        await new WatchSessionsController(db).Put(a.Id, Data());
+
+        a = await Reload(db);
+        Assert.Equal(Throws, a.ActivitySessionTypeId);
+        Assert.Equal(Throws, Assert.Single(a.SessionTags).ActivitySessionTypeId);
+        Assert.Equal(2, await db.WatchSessions.SelectMany(w => w.Blocks).CountAsync());
+    }
+
+    [Fact]
     public async Task HalfTimeIsStoredOnTheBlockItFallsIn()
     {
         using var conn = new SqliteConnection("DataSource=:memory:");

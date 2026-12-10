@@ -119,6 +119,9 @@ namespace Callahan.Api.Migrations
                     b.Property<int?>("RestPeriods")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("SessionTypesSetByHand")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("Source")
                         .HasColumnType("INTEGER");
 

@@ -95,7 +95,8 @@ public class WatchSessionsController(AppDbContext db) : ControllerBase
                 CreatedAt = DateTime.UtcNow, Blocks = blocks,
             };
             db.WatchSessions.Add(session);
-            Tag(activity, type);
+            // A retried upload can arrive after the type was picked by hand.
+            if (!activity.SessionTypesSetByHand) Tag(activity, type);
             ActivitiesController.ApplyLapDerivedAggregates(activity, activity.Laps.ToList(), activity.Track);
             // No kick: the sync that sent this pushes the rename queue when it ends.
             await GarminActivityNamer.QueueAsync(db, activity);
@@ -133,7 +134,8 @@ public class WatchSessionsController(AppDbContext db) : ControllerBase
 
     // The type picked on the watch becomes the activity's only session type.
     // It was chosen on purpose at the start of the session, so it replaces
-    // the sync-time guess and counts as confirmed for the Garmin rename.
+    // the sync-time guess (not a later hand pick) and counts as confirmed for
+    // the Garmin rename.
     private void Tag(Activity activity, ActivitySessionType type)
     {
         var stale = activity.SessionTags.Where(t => t.ActivitySessionTypeId != type.Id).ToList();

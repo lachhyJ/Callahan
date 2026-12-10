@@ -343,6 +343,7 @@ public class ActivitiesController : ControllerBase
         }
 
         activity.ActivitySessionTypeId = request.PrimaryId;
+        activity.SessionTypesSetByHand = true;
         // Keep the primary nav in sync for ToDto / ApplyLapDerivedAggregates
         // (the classifier keys off ActivitySessionType.Name).
         activity.ActivitySessionType = request.PrimaryId is int p ? types[p] : null;
