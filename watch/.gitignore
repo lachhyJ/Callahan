@@ -1,5 +1,0 @@
-bin/
-
-# Holds a real 30-day JWT, written by scripts/garmin-watch-token/bake-and-build.sh
-# — never commit it. GeneratedAuthToken.mc.example is the tracked template.
-source/GeneratedAuthToken.mc

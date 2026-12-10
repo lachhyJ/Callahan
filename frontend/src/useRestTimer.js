@@ -308,7 +308,7 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
     // on the device clock instead of arriving over APNs a few seconds late —
     // booking the server push too would double the alert. Still schedule
     // server-side either way (suppressing the push when native) so
-    // PendingTimers has an entry for the Garmin watch data field to poll;
+    // PendingTimers has an entry for the Garmin watch app to poll;
     // that's the one thing native itself has no server-side record of.
     try {
       // Server-side the timer is "N seconds from now"; for a rest anchored in the

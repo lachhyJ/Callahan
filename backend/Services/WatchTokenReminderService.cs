@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Callahan.Api.Services;
 
-// One push a day while the Garmin data field's token is inside its warning window
+// One push a day while the Garmin watch app's token is inside its warning window
 // or already expired. Same coarse poll-loop shape as TaperReminderService. Silent
 // in the "awaiting-watch" state: a rebuild is already in hand and only needs
 // copying across, which the Dashboard banner covers.

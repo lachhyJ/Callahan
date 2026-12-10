@@ -4,8 +4,8 @@ using Callahan.Api.DTOs;
 
 namespace Callahan.Api.Tests;
 
-// The Garmin watch data field parses GET /api/resttimer/current by string key
-// and fixed character offset (watch/source/RestTimerCurrentResult.mc), not by
+// The Garmin watch app parses GET /api/resttimer/current by string key
+// and fixed character offset (watch-app/source/GymRest.mc), not by
 // type. A renamed property, a naming-policy change or a different DateTimeOffset
 // format would pass every other test and break the watch silently. This pins
 // the JSON itself, serialised the way MVC does (web defaults: camelCase).

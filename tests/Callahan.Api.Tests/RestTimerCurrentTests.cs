@@ -34,7 +34,7 @@ file sealed class SpyLogger<T> : ILogger<T>
     }
 }
 
-// GET /api/resttimer/current is what the Garmin Connect IQ data field polls.
+// GET /api/resttimer/current is what the Garmin Connect IQ watch app polls.
 // The behaviour that matters: it exposes an absolute EndsAtUtc (so poll
 // latency doesn't delay the buzz), returns 204 when nothing is pending, and
 // returns the newest timer by scheduling order (not end time) if more than

@@ -90,7 +90,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 var principal = context.Principal;
                 if (principal?.FindFirst(WatchTokenStore.ClientClaim)?.Value != WatchTokenStore.WatchClient) return;
                 // The watch app downloads field plans each time it opens (reporting its
-                // build with them), and the old data field polls the rest timer. Either
+                // build with them) and polls the rest timer in gym mode. Either
                 // one shows the watch has a file baked with this token.
                 var path = context.Request.Path;
                 var launched = path.Equals("/api/program/field-plans", StringComparison.OrdinalIgnoreCase);

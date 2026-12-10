@@ -17,7 +17,7 @@ public class TokenService
 
     public string GenerateToken(string username) => Generate(username, watch: false).Token;
 
-    // The Garmin data field's token. Same lifetime and signing as a session token,
+    // The Garmin watch app's token. Same lifetime and signing as a session token,
     // plus a client claim and a jti so the server can tell it apart from a browser
     // session and recognise which build of it the watch is carrying.
     public (string Token, WatchTokenRecord Record) GenerateWatchToken(string username)

@@ -45,7 +45,7 @@ This page describes how the pieces fit together. For *why* they're arranged this
 | `watch-rebuild-trigger` | Python sidecar | Behind one optional button that asks my laptop to rebuild the watch app. It takes no input from the request |
 | nightly cron | `docker run --rm` of the sync image | Pulls activities and wellness on a schedule |
 | iOS app | Capacitor shell around a webview, plus a widget extension | Loads the live site rather than bundling the build, so a push updates web and app together |
-| watch app | Garmin Connect IQ, in `watch-app/` | Field, club and gym modes. Replaces the earlier data field in `watch/` |
+| watch app | Garmin Connect IQ, in `watch-app/` | Field, club and gym modes |
 
 ## Request path
 

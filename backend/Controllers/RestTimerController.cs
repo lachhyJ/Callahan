@@ -227,7 +227,7 @@ public class RestTimerController : ControllerBase
         }
     }
 
-    // Returns the most-recently-scheduled pending timer, for the Garmin data field
+    // Returns the most-recently-scheduled pending timer, for the Garmin watch app
     // to poll. There should only ever be one entry (the phone cancels before it
     // reschedules), but that invariant isn't enforced anywhere, so order by
     // ScheduledAtUtc — not EndsAtUtc, which isn't a proxy for scheduling order —
@@ -311,7 +311,7 @@ public class RestTimerController : ControllerBase
 
         // Native callers already alert locally on the device clock (see
         // ActiveWorkoutPage.jsx's startRestTimer) and only schedule here so
-        // the Garmin watch data field has something to poll — a push on top
+        // the Garmin watch app has something to poll — a push on top
         // of that would double the alert.
         if (suppressPush)
         {

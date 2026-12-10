@@ -55,7 +55,7 @@ public class AuthController : ControllerBase
         // check they are equal, and this one is non-null by construction.
         if (string.Equals(request.Client, WatchTokenStore.WatchClient, StringComparison.Ordinal))
         {
-            // The Garmin data field's build script. Recording the mint is what lets
+            // The Garmin watch app's build script. Recording the mint is what lets
             // the Dashboard say "built, not yet on the watch" until a poll arrives.
             var (watchToken, record) = _tokenService.GenerateWatchToken(expectedUsername);
             await WatchTokenStore.RecordMintedAsync(_db, record);

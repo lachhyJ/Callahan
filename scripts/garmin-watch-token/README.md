@@ -1,14 +1,12 @@
 # Garmin watch app token refresh
 
-The Garmin watch app (the Connect IQ rest-timer data field in `watch/`)
-authenticates with a 30-day JWT minted by Callahan's own login endpoint.
+The Garmin watch app (`watch-app/`) authenticates with a 30-day JWT minted by Callahan's own login endpoint.
 
 **As sideloaded (unsigned), the token can't be pasted in at runtime** —
 that was the original v0 design, but it turned out not to be reachable in
-practice: Garmin Connect Mobile's "My Data Fields" settings screen only
-lists Connect IQ Store apps, data fields (unlike standalone apps/widgets)
-have no on-device settings screen of their own, and Garmin Express — the
-normal fallback settings editor — doesn't support Apple Silicon Macs.
+practice: Garmin Connect Mobile only offers settings for Connect IQ Store
+installs, and Garmin Express — the normal fallback settings editor — doesn't
+support Apple Silicon Macs.
 `bake-and-build.sh` below is the actual working path: the token gets
 baked into the build itself, and refreshing it means rebuilding and
 re-copying the `.PRG` onto the watch.
@@ -43,9 +41,9 @@ The first run will prompt macOS's own Keychain access dialog — choose
 
 1. Mints a fresh token from Callahan's own login endpoint.
 2. Writes it, and the server's base URL, into
-   `watch/source/GeneratedAuthToken.mc` as compiled constants (gitignored
+   `watch-app/source/GeneratedAuthToken.mc` as compiled constants (gitignored
    — see below — never committed).
-3. Rebuilds `watch/bin/CallahanDataField.prg`.
+3. Rebuilds `watch-app/bin/Callahan.prg`.
 
 The watch app is also stamped with the last commit that touched `watch-app/`
 and the build date. Its start screen shows the stamp, and the bottom of the
@@ -67,7 +65,7 @@ exist: copy `GeneratedAuthToken.mc.example` beside it by hand.
 
 Neither the token nor the URL is a Connect IQ Property. Properties persist
 across app updates for the same app id, so a changed default never reaches
-an already-installed watch, and a sideloaded data field has no settings
+an already-installed watch, and a sideloaded app has no settings
 screen to edit one.
 
 ## Why not OAuth
@@ -76,5 +74,4 @@ screen to edit one.
 token handling at all) is the long-term upgrade path, but it needs actual OAuth server infrastructure on the Callahan
 backend that doesn't exist yet (an authorization endpoint, a redirect
 handler, a code-for-token exchange), which is a real chunk of work for a
-single-user app. Worth it only once the rest-timer data field itself is
-proven useful in practice, not before.
+single-user app.

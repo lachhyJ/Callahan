@@ -683,7 +683,7 @@ export function setTimeZone(zone) {
   return apiFetch('/api/timezone', { method: 'PUT', body: JSON.stringify({ zone }) })
 }
 
-// Expiry state of the Garmin data field's baked-in token (see WatchTokenStore).
+// Expiry state of the Garmin watch app's baked-in token (see WatchTokenStore).
 export function getWatchTokenStatus() {
   return apiFetch('/api/watch-token')
 }
