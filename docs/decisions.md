@@ -17,6 +17,7 @@ date is when the decision was made, not when it was written down.
 - [Testing and verification](#testing-and-verification)
 - [Deployment and operations](#deployment-and-operations)
 - [The Garmin watch](#the-garmin-watch)
+- [Interface and interaction](#interface-and-interaction)
 - [The native iOS wrap](#the-native-ios-wrap)
 
 ---
@@ -366,6 +367,82 @@ entirely). Test any migration that references existing rows against both a copy 
 production *and* a freshly-seeded database — production alone will pass even when the
 migration is broken everywhere else.
 
+### Rows with history attached are retired, never renamed or deleted
+**2026-09-06.** When my training program changed shape completely, the old workout templates
+got an `IsRetired` flag and stayed in the database, hidden from the picker. Logged sessions
+resolve a template's name and planned sets through that foreign key, so deleting the rows
+would orphan history, and renaming them to reuse the IDs would silently rewrite what past
+sessions were compared against. The same call came up again in November for a second pair
+of in-season templates: a new template set plus a mode switch, not a rename.
+
+**How to apply:** if other features read history through a row, filter it out of the
+"active" list at the read boundary and leave direct lookups working.
+
+### A timed set gets its own column; `Reps` is never overloaded
+**2026-09-08.** Held exercises log a non-null `DurationSeconds`, with reps and weight stored
+as zero. Putting seconds in `Reps` would have folded hold time into every volume and
+estimated-1RM figure with no way to tell "8 reps" from "8 seconds" afterwards. Making `Reps`
+nullable would have pushed a null check through about twenty read sites. Every strength
+query filters timed sets out explicitly, because "it multiplies to zero anyway" is false for
+classification logic: a single zero-weight set marked a lift as bodyweight.
+
+**How to apply:** when a new kind of row joins a table many aggregates read, add a
+discriminator column rather than changing what an existing column means, then visit every
+site that sums or maxes over it.
+
+### Anything typed by hand is stored on the server
+**2026-09-08.** Bar weights, plate inventory and equipment types lived only in
+`localStorage`, on the reasoning that they were device preferences and not workout data.
+Then a saved trap-bar weight vanished and I had to dig it out of an old log. Nothing in the
+app had cleared it: browsers evict script-writable storage, and reinstalling the native
+build resets the webview's. These values now live in a small key/value table, and
+`localStorage` is only a read cache.
+
+**How to apply:** "device-local is fine" is a claim about what it costs to lose the data.
+If someone typed it and can't easily reconstruct it, that cost isn't zero.
+
+### The calendar owns when a session happens; the app stores only a link
+**2026-10-09.** My weekly planner originally owned the layout of the week, but I actually
+plan in Apple Calendar. Instead of two-way sync, the day and time of a session now live only
+in the calendar, and the app keeps a link from a plan slot to an event. Sync is hard because
+one fact is stored twice and both copies can change; storing it once removes the conflict.
+Writes use the event's ETag and rewrite only the start and end lines, so notes and alarms
+added in Calendar survive.
+
+I parked the whole feature twelve days later: it duplicated something I already did well in
+Calendar. The data model was right and the feature still wasn't worth much.
+
+**How to apply:** before designing sync, ask whether one side can simply be the owner.
+
+### Check which day an upstream "latest" value belongs to
+**2026-10-02.** Garmin's training status endpoint takes a date but returns the *most recent*
+payload, so copying it onto the requested date would smear one reading across every day of a
+backfill. A block is stored only if its own embedded date matches the day being synced.
+Backfilling one new metric also goes through a merge-only `PATCH`: the routine sync's `PUT`
+deliberately nulls omitted fields, which would wipe settled sleep data on old days.
+
+**How to apply:** look for an embedded date in any "most recent"-shaped response, and don't
+reuse an overwrite path for a one-column backfill.
+
+### Automatic renames only replace names nobody typed
+**2026-12-01.** Tagging a session can rename the activity in Garmin, but only if its current
+name is still Garmin's default or one Callahan set earlier. I read every existing name
+first: each hand-written one carried something the app has no field for, such as the
+opponent or the camp. The check runs against the live name in Garmin, not the app's copy.
+
+**How to apply:** when writing back to a system a person also edits, replace only values you
+can prove no person chose.
+
+### A group's setting is its own field, not borrowed from a member
+**2026-09-16.** A superset's rest between rounds is stored on the group's first slot as
+`SupersetRestSeconds`. I first tried deriving it from one exercise's own rest, twice. "The
+first member's" kept firing after that exercise had finished its sets; "whichever member
+still has work" made the group's rest depend on who happened to be in front. Both broke as
+soon as members had different set counts. Once only one member has sets left, its own rest
+applies again.
+
+**How to apply:** if a value belongs to a group, store it for the group.
+
 ---
 
 ## Measuring a sport from GPS
@@ -525,6 +602,25 @@ presses first, field dimensions second. Don't widen the box to match a remembere
 `scripts/ultimate-stream-explore/fieldgeometry_v2.py` is the reference; it fails on import if
 its constants drift from `FieldGeometry.cs`.
 
+### A one-reading sprint counts unless its acceleration is impossible
+**2026-12-01.** Sprint counts include efforts visible in a single GPS reading. That looked
+inconsistent with ignoring single-sample spikes in top speed, so I checked: 39% of 352
+efforts were a single reading, mostly between neighbours moving at 4–5.5 m/s, and only one
+needed an implausible acceleration. The watch records every 1–10 s, so a short cut shows up
+once. A spike ruins a maximum, where one value is the whole answer, far more than a count.
+
+**How to apply:** filter on implied acceleration if counts ever look wrong, not on the
+number of readings.
+
+### Training scrimmages use the lap button, not the GPS classifier
+**2026-12-10.** For club scrimmages, points and rests alternate with my lap presses. The
+tournament classifier put the start of play 35 minutes late on a real session, and an
+inferred answer can't be corrected. A wrong press can: fixes are stored as added or removed
+presses beside the laps, so a re-sync never undoes them.
+
+**How to apply:** where a cheap human signal exists, prefer it to inference, and store
+corrections apart from the raw data.
+
 ---
 
 ## Metric design
@@ -647,6 +743,35 @@ re-filtered, a pruned one cannot.
 at read time. A threshold applied at write time is baked permanently into the dataset by
 whoever happened to be guessing that day.
 
+### A rule that's right for a count is wrong for a sum
+**2026-09-10.** One recording can carry several session tags. The monthly session count
+credits it under every tag, but distance is additive, so the distance chart gives it all to
+the primary tag; otherwise the rows add up to more than the total. For training load I used
+Garmin's own heart-rate-based figure, which was already sitting unparsed in the stored
+response, instead of inventing a per-sport weighting for a kilometre that nothing could
+calibrate.
+
+**How to apply:** check whether a quantity is additive before reusing an attribution rule,
+and look for an instrument that already measures "effort" before inventing a coefficient.
+
+### Wrist heart rate can't support per-set recovery
+**2026-12-01.** I planned to show heart-rate drop between sets as context on the rest timer.
+Checked against 44 sets with known tick times, wrist readings under grip gave impossible
+curves (117 to 64 bpm in 30 s on pull-ups). The feature became a whole-session chart with a
+band per exercise, where the shape is still meaningful. The raw stream is stored, so the
+analysis can be rerun with a chest strap.
+
+**How to apply:** validate a sensor in the conditions the feature will use it in before
+designing the feature.
+
+### A downsampled speed line shows each slice's peak
+**2026-12-03.** At phone width a two-hour session gets one point per ~28 seconds. A mean
+over that window erases the 3–5 second bursts the chart exists to show, so each slice shows
+the peak of a 4 s rolling mean (which first flattens GPS spikes), and the caption says it's
+a peak. Heart rate, which moves slowly, uses the mean.
+
+**How to apply:** pick the downsampling function from what the reader is looking for.
+
 ---
 
 ## Security and auth
@@ -711,6 +836,12 @@ dependency doing raw HTML rendering, a rich-text feature) or the app stops being
 single-user. Until then, the CSP and the login rate limiter are the actual
 defence-in-depth here, not the storage choice.
 
+**Update, 2026-12-10.** The "no `dangerouslySetInnerHTML`" premise changed when the program
+document started rendering in the app (2026-09-08). Three screens now inject HTML rendered
+from my own markdown file. Raw HTML in the source is escaped by the renderer, and each
+screen sanitises the result with DOMPurify before injecting it. The storage choice stands,
+but it now depends on those two layers as well as on React's escaping.
+
 ### The dev-login bypass is gated on two independent conditions
 **2026-08-16.** `POST /api/auth/dev-login` issues a real JWT with no password check. The
 route is only **registered** — in `Program.cs`, not merely guarded inside a controller
@@ -762,6 +893,15 @@ out of the running container, not by reading the file.
 **How to apply:** for anything whose failure mode is silent, verify against the running
 system rather than the source. `docker exec <container> printenv <VAR>` beats reading the
 env file.
+
+### A custom URL scheme only ever looks up a fixed table
+**2026-10-04.** Widgets open the app through `callahan://` links, and any app or web page on
+the phone can open that scheme too. The host is looked up in a table of known routes, with
+no path, query or credentials accepted, and the string handed to the webview is always a
+constant from that table, never built from the URL. The route change happens in the running
+app, so a stray link can't reload it and lose a workout in progress.
+
+**How to apply:** treat a deep link as untrusted input that may select, never construct.
 
 ---
 
@@ -882,6 +1022,11 @@ of the fixture — pin it where it's guaranteed to take effect and say why in th
 More generally, prefer covering the layer where the defects actually occurred over the
 layer that's conventional to cover.
 
+**Update, 2026-09-30.** There are now a few component-level tests. The workout screen crashed
+twice on mount from using a value before it was declared, which the linter I use has no
+rule for. Server-rendering the page with `renderToString` executes that code path and still
+needs no jsdom. It doesn't run effects, so it only guards render-time crashes.
+
 ### A quality gate belongs on the path that introduces risk, not the one that removes it
 **2026-09-02.** The deploy workflow runs backend and frontend tests before the SSH steps,
 guarded so that only a `push` event runs them. A manual `workflow_dispatch` run skips them
@@ -896,6 +1041,25 @@ run against the checked-out `main` would not be testing.
 
 **How to apply:** whenever adding a gate to a pipeline that also carries an emergency path,
 check whether the gate would block the emergency.
+
+### Each kind of seeded data draws from its own random generator
+**2026-10-28.** The screenshot suite's fixtures came from one seeded `Random`, so the number
+of exercises in the catalogue shifted the stream and changed unrelated wellness and activity
+data between machines. Each domain now has its own generator, and the suite runs against a
+database that is deleted at every start.
+
+**How to apply:** a shared random stream couples everything drawn from it. Seed per domain.
+
+### Blurred test data is checked for identical output, not passing tests
+**2026-09-29.** The committed GPS fixtures are real games with location and date disguised.
+Longitude shifts are harmless, but latitude feeds a cosine in the distance maths, so moving
+it changed point counts in six games until the longitude offsets were rescaled to
+compensate. Rounding to six decimal places (about 0.1 m) also flipped classifier
+thresholds. The C# tests use tolerance bands and passed through both defects. The check is
+now a diff of the analysis output before and after, which has to be identical.
+
+**How to apply:** when you transform test data, assert the results are equal. A tolerance
+sized for the algorithm will hide damage done by the transform.
 
 ---
 
@@ -969,13 +1133,53 @@ and that one is specific to a rendering mode this app doesn't use.
 **How to apply:** read what's actually in the suggested target version before applying the
 fix.
 
+### Deploys queue, and each one is pinned to the pushed commit
+**2026-09-05.** Two pushes 83 seconds apart ran `docker compose up` over each other and one
+died on a container name clash. Deploys now share a concurrency group with
+`cancel-in-progress: false`. Cancelling is the usual default and is wrong here: it kills the
+SSH client mid-deploy, which can strand a half-renamed container. A month later I pinned each
+run to its own commit SHA (**2026-10-06**), because resetting to whatever `main` was by then
+let a failed deploy belong to someone else's commit.
+
+**How to apply:** only cancel in-progress work that is safe to interrupt, and check what the
+cancel signal actually reaches.
+
+### A green deploy isn't proof the new code is running
+**2026-12-10.** After a Docker Compose upgrade, `up -d --build` compared containers against
+the image tagged *before* the build, so the old container kept running under a successful
+deploy. The script now builds and brings up as two commands, then fails unless every service
+is running the image its tag points at, before recording the deployed commit.
+
+**How to apply:** assert the outcome you want rather than trusting the command's exit code.
+The check catches the same symptom from causes I haven't met yet.
+
+### Fail loudly only where a missing file would be silently wrong
+**2026-09-05.** A bind mount to a host directory takes its path from an untracked `.env`,
+using the `${VAR:?}` form. Docker otherwise creates an empty directory for a wrong path, and
+the page 404s behind a green deploy. The opposite case turned up later (**2026-11-29**): a
+sidecar for one optional button had a required `env_file`, and its absence blocked the whole
+deploy. That one is now `required: false` and reports "not configured".
+
+**How to apply:** choose by what the failure looks like if the deploy carries on.
+
+### Re-signing a free-provisioned app means deleting the cached profile
+**2026-09-22.** Free Apple provisioning expires after seven days. A scheduled script rebuilds
+and reinstalls every few days, but my first version did nothing useful: Xcode reuses a
+still-valid cached profile, so the build succeeded and the expiry date didn't move. Deleting
+the cached profile first is what forces a new one. The script later learned to put profiles
+back if anything fails (**2026-10-04**), and to alert me after repeated failures
+(**2026-09-27**), because it had once failed silently for two days.
+
+**How to apply:** verify a renewal job by reading the expiry date, not the build result. A
+retrying job still needs to say when every retry is failing.
+
 ---
 
 ## The Garmin watch
 
-A Connect IQ data field on my Forerunner shows the rest timer on the wrist during a gym
-session. It's a small surface, but its constraints are unforgiving, and every decision
-here came from one of them.
+This started as a Connect IQ data field showing the rest timer on the wrist during a gym
+session, and grew into a watch app that records field, club and gym sessions. The surface is
+small and its constraints are unforgiving; every decision here came from one of them.
 
 ### A data field inside the native activity, not a watch app
 **2026-09-20.** The field lives on a screen of the watch's built-in Strength activity,
@@ -993,6 +1197,12 @@ something a watch app builds on. So the HTTP client, the token handling and the
 poll-then-count-down state machine are separate modules, not methods on the field class.
 Those move across to a watch app intact; the shell doesn't.
 
+**Update, 2026-12-01.** I moved to a single watch app with field, club and gym modes, whose
+gym mode takes over from the data field. The modes share the recording, the block engine,
+the rest countdown and the API client, so two apps would have meant two copies of most of
+the code. I had priced a watch app as expensive because it gives up Garmin's rep detection,
+then realised I only used the native activity for time and heart rate.
+
 ### The watch asks the server, and the server answers with an end time, not a duration
 **2026-09-20.** My first instinct was a direct phone-to-watch channel, to keep the timers
 in sync. Two facts made it unnecessary. The rest timer is the one piece of workout state
@@ -1008,6 +1218,13 @@ watch corrects for its own clock being slightly off.
 state is already server-side. And send instants, not durations: that turns a latency
 requirement into a display-quality preference, which is nearly always cheaper to meet.
 
+**Update, 2026-12-08.** This holds for *reading* the timer. Marking a set done from the
+wrist is a *write* to a workout that lives on a locked, suspended phone, and nothing on the
+server can wake it. So that goes over Bluetooth with Garmin's mobile SDK, and native code on
+the phone runs the same completion as the lock-screen button. The skip and ±15s buttons use
+both routes, and the Bluetooth message carries the time left, not "+15", so arriving twice
+can't apply it twice.
+
 ### Configuration that must change is compiled in, not stored as a setting
 **2026-09-26.** Connect IQ keeps an app's stored settings across reinstalls of the same
 app, by design. A token baked in as a setting's default therefore never reached a watch
@@ -1020,6 +1237,27 @@ to log in.
 
 **How to apply:** on a platform where settings outlive the install, anything that has to
 change on rebuild belongs in the code, not in a setting's default.
+
+### Watch data travels inside the recording
+**2026-12-03.** The watch app writes session type and block details into the activity file as
+developer fields on each lap, and the Garmin sync reads them back. My first version sent them
+to the server directly and matched them to the activity by start time. One route removes the
+matching, the need for the phone to be nearby, and a baked-in token for uploads. A probe
+showed that lap-level fields survive Garmin's round trip and a session-level string did not.
+The platform can add a lap but not remove one, so "undo lap" flags the next lap and the
+server merges the pair (**2026-12-06**).
+
+**How to apply:** before adding a second channel, check whether the one you already have can
+carry the data, and test what survives it.
+
+### The server learns which token the watch has from the watch
+**2026-11-29.** Rebuilding the watch app bakes in a new token, but the build finishing says
+nothing about whether it was copied onto the watch. Each minted token carries an ID, and the
+reminder banner clears only when a request arrives bearing the newest one. There's no dismiss
+button.
+
+**How to apply:** to confirm a device has a new credential, read what the device presents,
+not what you built.
 
 ---
 
@@ -1052,6 +1290,26 @@ with the container's own padding restoring the clearance the negative margin had
 something meets a numeric minimum and still reads as wrong, the minimum is not the thing to
 adjust — going below it just restores the original defect in a form nobody will notice
 until they're wearing gloves.
+
+### The weight of a confirmation tracks the consequence, not the verb
+**2026-09-05.** I lost a logged session by confirming a discard I read as the
+unfinished-sets warning: both were `window.confirm`, which looks identical whatever the
+stakes. There are now two variants. Destroying logged work gets the red one with focus on
+Cancel; anything recoverable gets a quieter one. Each names what will be lost, down to the
+weight and reps.
+
+**How to apply:** a dialog that shouts at everything stops being read. Choose the severity
+from what is lost if the user is wrong.
+
+### Set ticks fire on pointer-up, not on click
+**2026-10-07.** Tapping sets quickly, the phone dropped the second tap's click and showed
+text-selection handles. Acting on `pointerup` fixed that, then exposed late synthetic clicks
+re-toggling the previous row. Cancelling `touchend` stops iOS creating the click at all.
+An un-tick within 350 ms of ticking is ignored, and nothing that appears on
+state change may alter a card's height, which would move rows under the thumb.
+
+**How to apply:** for rapid repeated touch targets, remove the source of duplicate events
+rather than de-duplicating them afterwards.
 
 ---
 
@@ -1152,7 +1410,7 @@ provisioning cannot add anyway.
 something. Any future native control that mutates app state needs the same
 reconcile-on-resume treatment.
 
-### Four ActivityKit and WidgetKit behaviours worth knowing
+### ActivityKit and WidgetKit behaviours worth knowing
 Each of these cost real debugging time:
 
 - **`Text(timerInterval:)` truncates in five distinct ways.** A `maxWidth` truncates to
@@ -1180,6 +1438,15 @@ Each of these cost real debugging time:
   scene delegate builds the root controller in code, so setting a custom class in the
   storyboard has no effect at all; two separate view-controller subclasses appeared to "not
   fire" before that was found.
+- **A local update to a Live Activity doesn't reliably redraw it while the app is
+  backgrounded.** The state changes, but the card on screen can lag until the next unlock.
+  Only a push update is documented to wake the widget, which needs a paid developer account.
+  Also decide "is the rest over" from your own state, not `isStale` alone: that flag only
+  reflects the system noticing a stale date by itself.
+- **Clear and Tinted widget styles recolour every colour and shape to one accent.** A status
+  colour that carries meaning disappears. An `Image` marked
+  `widgetAccentedRenderingMode(.fullColor)` is the one thing left alone, so draw the colour
+  as an image.
 
 ### Landscape is unsupported, not untested
 Rotating the phone to landscape made iOS rescale the page to the landscape layout width
@@ -1200,3 +1467,44 @@ because it also disables pinch-zoom.
 **How to apply:** when a bug occurs only in a mode the product has no use for, removing the
 mode beats supporting it — but write that down, because "we never tested landscape" and
 "landscape is unsupported" are indistinguishable from the code.
+
+### A stale web bundle is detected from the page, not the server
+**2026-10-06.** A suspended webview resumes with its old JavaScript and never remounts, so a
+launch-only version check never ran and the phone sat on a bundle nineteen commits old. On
+every return to the foreground the app now fetches `/` and compares the hashed entry script
+with the one it loaded. Keying on a backend version ID would have missed frontend-only
+deploys, which don't restart the backend. It waits while a workout is active.
+
+**How to apply:** detect staleness from the artefact that actually changes.
+
+### An intermittent bug gets instrumentation, not a third guess
+**2026-09-05.** Music ducking under the rest beep failed twice and then worked on an
+identical run. Two fixes had shipped on plausible reasoning, each costing a workout to test.
+An on-device event log answered it in one run through a missing line: the duck timer never
+fired. `Timer.scheduledTimer` inside a Capacitor plugin method attaches to a background
+queue's run loop, which never runs. That bug had been hiding two others behind it.
+
+**How to apply:** make the log readable where the failure happens (here, a phone in a gym),
+and design it so an absent line means something. Never assume a plugin method is on the main
+thread.
+
+### Two sides control one timer, so every message names which rest it means
+**2026-10-02.** The rest timer can be changed from the web code or natively from the lock
+screen, and the web side is often asleep. A webview waking up still held the previous,
+expired rest and cancelled it with a bare "cancel", which killed the new rest the lock
+screen had just started. A cancel now carries the end time it means, and native ignores it
+if it holds a later one. The same bug appeared on the web side (**2026-12-10**): an expiry
+now clears the timer only if state still holds that same timer.
+
+**How to apply:** any destructive message between two writers should identify its target,
+and cleanup fired by a timer should compare before clearing.
+
+### The day's quote is chosen by highest hash
+**2026-10-27.** The lock-screen widget picks a daily quote offline. A random draw would
+change on every timeline rebuild, and `hash % count` reshuffles every day whenever a quote is
+added or deleted. Scoring each quote with a hash of the day and its ID, and taking the
+highest, moves a day's pick only if the new quote wins it or the winner is deleted. Swift's
+`Hasher` is seeded per process, so the hash is written out by hand.
+
+**How to apply:** rendezvous hashing is the small tool for "stable choice from a set that
+changes".

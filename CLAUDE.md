@@ -86,10 +86,10 @@ stranger reading the code would benefit from.
 - **Write to the vault first, always.** A decision is recorded in the vault's own
   `decisions.md` as it happens, in the existing session-batched format. Nothing changes
   about that cadence.
-- **Promotion to `docs/decisions.md` is a separate, deliberate pass** — offer it at the
-  same checkpoints as the vault update, naming the specific entry ("the FieldGeometry
-  retune is worth promoting too — want that in the same pass?"). Never promote silently:
-  it's public, and the wording should be seen before it ships.
+- **Promote to `docs/decisions.md` without asking** when you're confident an entry clears
+  the bar below and adds value. Do it at the same checkpoints as the vault update, and
+  name what you added in the report. If it's a 50/50 call (including any doubt about
+  whether it's safe to publish), draft the entry, show it, and say which way you lean.
 - **The bar is quality, not a quota.** Promote an entry only if all three hold: it turns
   on a **real tradeoff** with a non-obvious answer; it's **legible without the session**
   around it; and it involves no NAS paths, LAN IPs, host accounts, secret names, token
@@ -106,8 +106,8 @@ stranger reading the code would benefit from.
 - **The repo file is topic-grouped, the vault file is date-grouped.** A promoted entry
   goes under the matching `##` topic heading (Stack and architecture, Data modelling and
   storage, Measuring a sport from GPS, Metric design, Security and auth, Testing and
-  verification, Deployment and operations, The native iOS wrap) — never appended as a new
-  dated section. Add a new topic heading only if an entry genuinely fits none.
+  verification, Deployment and operations, The Garmin watch, Interface and interaction,
+  The native iOS wrap) — never appended as a new dated section. Add a new topic heading only if an entry genuinely fits none.
 - **Rewrite, don't copy.** Public entries are second person / first person singular ("I"),
   never "Lachlan"; carry no `[[wikilinks]]`; drop the `**Decision:** / **Reason:** /
   **How to apply:**` label scaffolding in favour of prose with a bolded date opener; and
@@ -117,8 +117,11 @@ stranger reading the code would benefit from.
   a stale public rationale is worse than an absent one. Check `docs/decisions.md` for a
   matching entry whenever you write a superseding one to the vault.
 - **`docs/architecture.md` changes only on structural change** — a new container, a new
-  backend service worth naming, a data-model shape change. Not on feature work.
-- Same confirm-before-writing rule as the vault files applies.
+  backend service worth naming, a data-model shape change, a new client. Not on feature
+  work. **Check this at every doc-update pass**, and update the file if one of those
+  changed.
+- Neither public doc needs confirming before it's written. Pushing still follows the
+  normal ask.
 
 Do **not** write Callahan project memory into this Claude Code session's own memory
 files — the vault is the durable, cross-session home for it. (Recurring lesson in Aug
