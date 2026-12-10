@@ -54,7 +54,14 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
       // the audio clock when the rest started and has already sounded — playing
       // again here would double it.
       if (!isNativeAudio) playBeepNow()
-      setRestTimer(null)
+      logDiary(`rest over: endAt=${restTimer.endAt}, clearing`)
+      // Only the rest that expired. A newer one (set done on the watch or the
+      // card) can already be queued ahead of this, and a bare null would wipe it.
+      setRestTimer((cur) => {
+        if (cur === restTimer) return null
+        if (cur) logDiary(`rest over: kept newer endAt=${cur.endAt}`)
+        return cur
+      })
     }
   }, [now, restTimer])
 
@@ -179,6 +186,10 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
     async function reconcile() {
       const native = await readNativeRestState()
       if (cancelled || !native) return
+      // One line per sync, "no change" included, so a missing bar can be traced
+      // to what each side held at the time.
+      const held = restTimerRef.current
+      logDiary(`reconcile: ${document.visibilityState}, native active=${native.active} endAt=${native.endAt ?? 'none'} pending=${native.pendingCompletions || 0}, local endAt=${held?.endAt ?? 'none'}`)
 
       // Sets ticked from the card come back as a count. Apply them before the
       // timer, so the rest native started is described by the set the workout
@@ -209,6 +220,7 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
         logDiary(`reconcile: native.active but endAt=${native.endAt} already past, treating inactive`)
       }
       const action = reconcileRest(prev, native, current, nowMs)
+      if (action.kind === 'set' && !action.rest) logDiary('reconcile: native has a rest but no next set describes it')
       if (action.kind === 'clear') {
         logDiary('reconcile: native inactive, clearing local restTimer')
         if (action.cancelTimerId) cancelRestTimer(action.cancelTimerId).catch(() => {})
@@ -329,6 +341,7 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
   }
 
   function skipRest() {
+    logDiary(`skip pressed in app: endAt=${restTimer?.endAt ?? 'none'}`)
     if (restTimer?.timerId) {
       cancelRestTimer(restTimer.timerId).catch(() => {})
     }
