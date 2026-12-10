@@ -1023,6 +1023,32 @@ namespace Callahan.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Callahan.Api.Models.GameplayAnalysis", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ActivityId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BlockStartSeconds")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PressEditsJson")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActivityId", "BlockStartSeconds")
+                        .IsUnique();
+
+                    b.ToTable("GameplayAnalyses");
+                });
+
             modelBuilder.Entity("Callahan.Api.Models.MonthlyReport", b =>
                 {
                     b.Property<int>("Id")
@@ -2182,6 +2208,17 @@ namespace Callahan.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Exercise");
+                });
+
+            modelBuilder.Entity("Callahan.Api.Models.GameplayAnalysis", b =>
+                {
+                    b.HasOne("Callahan.Api.Models.Activity", "Activity")
+                        .WithMany()
+                        .HasForeignKey("ActivityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Activity");
                 });
 
             modelBuilder.Entity("Callahan.Api.Models.PlanSlot", b =>

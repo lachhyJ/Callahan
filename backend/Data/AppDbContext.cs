@@ -33,6 +33,7 @@ public class AppDbContext : DbContext
     public DbSet<Tournament> Tournaments => Set<Tournament>();
     public DbSet<WatchSession> WatchSessions => Set<WatchSession>();
     public DbSet<WatchBlock> WatchBlocks => Set<WatchBlock>();
+    public DbSet<GameplayAnalysis> GameplayAnalyses => Set<GameplayAnalysis>();
     public DbSet<Season> Seasons => Set<Season>();
     public DbSet<UsageEvent> UsageEvents => Set<UsageEvent>();
     public DbSet<Routine> Routines => Set<Routine>();
@@ -199,6 +200,11 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<WatchSession>()
             .HasMany(w => w.Blocks).WithOne(b => b.WatchSession!)
             .HasForeignKey(b => b.WatchSessionId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<GameplayAnalysis>().HasIndex(g => new { g.ActivityId, g.BlockStartSeconds }).IsUnique();
+        modelBuilder.Entity<GameplayAnalysis>()
+            .HasOne(g => g.Activity).WithMany()
+            .HasForeignKey(g => g.ActivityId)
             .OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<Activity>()
             .HasOne(a => a.Track)

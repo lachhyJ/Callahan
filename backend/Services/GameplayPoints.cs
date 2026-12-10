@@ -1,0 +1,79 @@
+using System.Text.Json;
+using Callahan.Api.DTOs;
+
+namespace Callahan.Api.Services;
+
+// Points in a gameplay block, read from the lap presses. The watch's rule: the
+// first lap is the line-up (rest), then point, rest, point. Pure.
+public static class GameplayPoints
+{
+    // A press this close to a recorded one is the same press.
+    private const int PressMatchSeconds = 2;
+    // No point is this short: it is a press made to get back in step.
+    public const int MinPointSeconds = 20;
+
+    private sealed record Edits(List<int>? Add, List<int>? Remove);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public static List<int> ApplyEdits(IEnumerable<int> presses, string? editsJson)
+    {
+        Edits? edits = null;
+        if (!string.IsNullOrWhiteSpace(editsJson))
+        {
+            try { edits = JsonSerializer.Deserialize<Edits>(editsJson, Json); }
+            catch (JsonException) { }
+        }
+        var result = presses.ToList();
+        // Each removal takes only the nearest press: a double press is two
+        // within a second or two of each other.
+        foreach (var r in edits?.Remove ?? [])
+        {
+            var near = result.Where(p => Math.Abs(p - r) <= PressMatchSeconds).OrderBy(p => Math.Abs(p - r)).ToList();
+            if (near.Count > 0) result.Remove(near[0]);
+        }
+        return result.Concat(edits?.Add ?? []).Distinct().Order().ToList();
+    }
+
+    // presses and blockEnd are seconds from the activity's start; the track
+    // counts from its first sample, `offset` seconds after that.
+    public static GameplayAnalysisDto Build(
+        IReadOnlyList<int> presses, int blockEnd, double offset,
+        IReadOnlyList<TrackSample> track, IReadOnlyList<int?>? hr)
+    {
+        var points = new List<GameplayPointDto>();
+        var flags = new List<GameplayFlagDto>();
+        var inside = presses.Where(p => p < blockEnd).ToList();
+        int restFrom = inside.Count > 0 ? inside[0] : blockEnd;
+
+        for (int i = 0; i < inside.Count; i++)
+        {
+            int start = inside[i], end = i + 1 < inside.Count ? inside[i + 1] : blockEnd;
+            var idx = Enumerable.Range(0, track.Count)
+                .Where(k => track[k].T >= start + offset && track[k].T < end + offset).ToList();
+
+            if (i % 2 == 0)
+            {
+                // Two samples, so one GPS spike doesn't raise a flag.
+                var fast = idx.Where(k => track[k].Spd >= ClubSessionMetrics.HighSpeedMps).ToList();
+                if (fast.Count >= 2)
+                    flags.Add(new GameplayFlagDto(
+                        (int)Math.Round(track[fast[0]].T - offset),
+                        Math.Round(fast.Max(k => track[k].Spd), 1)));
+                continue;
+            }
+            if (end - start < MinPointSeconds) continue;
+
+            double metres = 0;
+            foreach (var k in idx)
+                if (k + 1 < track.Count && track[k + 1].T < end + offset)
+                    metres += ClubSessionMetrics.Metres(track[k], track[k + 1]);
+            var figures = ClubSessionMetrics.FromTrack(idx.Select(k => track[k]).ToList());
+            var beats = hr is null ? [] : idx.Where(k => hr[k] is not null).Select(k => hr[k]!.Value).ToList();
+            points.Add(new GameplayPointDto(
+                start, end - start, start - restFrom, Math.Round(metres),
+                figures.HighSpeedDistanceM, beats.Count == 0 ? null : (int)Math.Round(beats.Average())));
+            restFrom = end;
+        }
+        return new GameplayAnalysisDto(points, flags);
+    }
+}

@@ -54,6 +54,66 @@ public class ClubSessionsTests
         Assert.Null(ClubSessionMetrics.ParseRaw("not json").MaxHeartRate);
     }
 
+    [Fact]
+    public void GameplayPoints_AlternateFromTheLineUp_SkipACorrectionPress_AndFlagRunningInARest()
+    {
+        // Presses at 0 (line-up), 100, 160, 261 (1 s lap), 262; block ends at 400.
+        // Hard running at 200-201, in the rest that starts at 160.
+        var track = Enumerable.Range(0, 400).Select(i => S(i, i is 200 or 201 ? 6 : 1)).ToList();
+        var a = GameplayPoints.Build([0, 100, 160, 261, 262], 400, 0, track, null);
+
+        Assert.Equal(new[] { 100 }, a.Points.Select(p => p.StartSec)); // 261-262 is no point
+        Assert.Equal((60, 100), (a.Points[0].DurationSec, a.Points[0].RestSec));
+        Assert.Equal(new Callahan.Api.DTOs.GameplayFlagDto(200, 6), Assert.Single(a.Flags));
+
+        // Add the missed press and drop the extra one: the running is now a point.
+        var presses = GameplayPoints.ApplyEdits([0, 100, 160, 261, 262], """{"add":[199],"remove":[262]}""");
+        Assert.Equal(new[] { 0, 100, 160, 199, 261 }, presses);
+        var fixedUp = GameplayPoints.Build(presses, 400, 0, track, null);
+        Assert.Equal(new[] { 100, 199 }, fixedUp.Points.Select(p => p.StartSec));
+        Assert.Equal(12, fixedUp.Points[1].HighSpeedM);
+        Assert.Empty(fixedUp.Flags);
+    }
+
+    [Fact]
+    public async Task Analysis_IsOptIn_OnlyForAGameplayBlock_AndSurvivesBlocksBeingReplaced()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var id = await Add(db, ClubTraining, new DateOnly(2026, 11, 25), "{}", track: false);
+        var start = new DateTime(2026, 11, 25, 8, 0, 0, DateTimeKind.Utc);
+        var a = db.Activities.Single(x => x.Id == id);
+        a.Track = new ActivityTrack
+        {
+            StartEpochMs = new DateTimeOffset(start).ToUnixTimeMilliseconds(), SampleCount = 4,
+            SamplesJson = """{"t":[0,70,130,300],"lat":[0,0,0,0],"lon":[0,0,0,0],"spd":[1,2,2,0]}""",
+        };
+        db.ActivityLaps.Add(new ActivityLap { ActivityId = id, LapIndex = 1, StartTimeGmt = start, DurationSeconds = 60 });
+        db.ActivityLaps.Add(new ActivityLap { ActivityId = id, LapIndex = 2, StartTimeGmt = start.AddSeconds(60), DurationSeconds = 120 });
+        db.WatchSessions.Add(new WatchSession
+        {
+            ActivityId = id, ActivitySessionTypeId = ClubTraining,
+            Blocks = [new WatchBlock { Name = "Gameplay", Kind = "gameplay", StartSeconds = 0, EndSeconds = 300 }],
+        });
+        await db.SaveChangesAsync();
+        var c = new ClubSessionsController(db);
+        async Task<Callahan.Api.DTOs.ClubSessionBlockDto> Block() =>
+            ((Callahan.Api.DTOs.ClubSessionStreamDto)((OkObjectResult)(await c.GetStream(id)).Result!).Value!).Blocks.Single();
+
+        Assert.Null((await Block()).Analysis);
+        Assert.IsType<NotFoundResult>(await c.PutAnalysis(id, new(99, true)));
+        Assert.IsType<NoContentResult>(await c.PutAnalysis(id, new(0, true)));
+        Assert.Equal(60, Assert.Single((await Block()).Analysis!.Points).StartSec);
+
+        var session = db.WatchSessions.Single();
+        session.Blocks = [new WatchBlock { Name = "Gameplay", Kind = "gameplay", StartSeconds = 0, EndSeconds = 300 }];
+        await db.SaveChangesAsync();
+        Assert.NotNull((await Block()).Analysis);
+
+        await c.PutAnalysis(id, new(0, false));
+        Assert.Null((await Block()).Analysis);
+    }
+
     private static async Task<int> Add(Callahan.Api.Data.AppDbContext db, int typeId, DateOnly date, string raw, bool track)
     {
         var a = new Activity
@@ -159,7 +219,7 @@ public class ClubSessionsTests
         Assert.Equal(new[]
         {
             new Callahan.Api.DTOs.ClubSessionBlockDto("Drill", "drill", 0, 96, 100, 250, 6, 117),
-            new Callahan.Api.DTOs.ClubSessionBlockDto("Gameplay", "gameplay", 101, 200, 100, 400, 0, 170),
+            new Callahan.Api.DTOs.ClubSessionBlockDto("Gameplay", "gameplay", 101, 200, 100, 400, 0, 170) { BlockStartSeconds = 105 },
         }, s.Blocks);
     }
 

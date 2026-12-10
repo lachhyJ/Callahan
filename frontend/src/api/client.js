@@ -750,3 +750,10 @@ export function getClubSession(id) {
 export function getClubSessionStream(id) {
   return apiFetch(`/api/club-sessions/${id}/stream`)
 }
+
+export function setGameplayAnalysis(activityId, blockStartSeconds, enabled) {
+  return apiFetch(`/api/club-sessions/${activityId}/analysis`, {
+    method: 'PUT',
+    body: JSON.stringify({ blockStartSeconds, enabled }),
+  })
+}

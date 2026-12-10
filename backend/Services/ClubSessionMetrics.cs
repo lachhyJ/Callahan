@@ -46,6 +46,15 @@ public static class ClubSessionMetrics
         return new TrackFigures(Math.Round(metres, 0), efforts);
     }
 
+    public static double Metres(TrackSample a, TrackSample b)
+    {
+        const double radius = 6371000.0;
+        double lat1 = a.Lat * Math.PI / 180, lat2 = b.Lat * Math.PI / 180;
+        double dLat = lat2 - lat1, dLon = (b.Lon - a.Lon) * Math.PI / 180;
+        double h = Math.Pow(Math.Sin(dLat / 2), 2) + Math.Cos(lat1) * Math.Cos(lat2) * Math.Pow(Math.Sin(dLon / 2), 2);
+        return 2 * radius * Math.Asin(Math.Sqrt(h));
+    }
+
     public sealed record RawExtras(int? MaxHeartRate, IReadOnlyList<int>? ZoneSeconds)
     {
         public int? MovingSeconds { get; init; }

@@ -101,18 +101,54 @@ public class ClubSessionsController : ControllerBase
             .OrderBy(b => b.Index)
             .ToListAsync();
 
-        return Ok(new ClubSessionStreamDto(t, s.Spd, hr, lapDtos, ToBlockDtos(watchBlocks, laps, epoch, s, hr)));
+        var analyses = await _db.GameplayAnalyses.AsNoTracking()
+            .Where(g => g.ActivityId == id && g.Enabled)
+            .ToListAsync();
+        var track = ActivitiesController.TryDecodeTrack(row.Json) ?? [];
+
+        return Ok(new ClubSessionStreamDto(t, s.Spd, hr, lapDtos, ToBlockDtos(watchBlocks, laps, epoch, s, hr, analyses, track)));
+    }
+
+    // Opt a gameplay block in to (or out of) point analysis. Opting out keeps
+    // any press corrections.
+    [HttpPut("{id}/analysis")]
+    public async Task<IActionResult> PutAnalysis(int id, GameplayAnalysisRequest request)
+    {
+        if (!await ClubQuery().AnyAsync(a => a.Id == id)) return NotFound();
+        if (!await _db.WatchBlocks.AnyAsync(b => b.WatchSession!.ActivityId == id
+                && b.Kind == "gameplay" && b.StartSeconds == request.BlockStartSeconds))
+            return NotFound();
+
+        var row = await _db.GameplayAnalyses.FirstOrDefaultAsync(
+            g => g.ActivityId == id && g.BlockStartSeconds == request.BlockStartSeconds);
+        if (row is null)
+            _db.GameplayAnalyses.Add(row = new GameplayAnalysis { ActivityId = id, BlockStartSeconds = request.BlockStartSeconds });
+        row.Enabled = request.Enabled;
+        await _db.SaveChangesAsync();
+        return NoContent();
     }
 
     // Block times count from the activity's start (the first lap's), while the
     // stream counts from the first GPS sample, which can be a few seconds later.
     private static List<ClubSessionBlockDto> ToBlockDtos(
-        List<WatchBlock> blocks, List<ActivityLap> laps, DateTime epoch, TrackSamplesDto s, IReadOnlyList<int?>? hr)
+        List<WatchBlock> blocks, List<ActivityLap> laps, DateTime epoch, TrackSamplesDto s, IReadOnlyList<int?>? hr,
+        List<GameplayAnalysis> analyses, IReadOnlyList<TrackSample> track)
     {
         if (blocks.Count == 0) return [];
         double SinceEpoch(ActivityLap l) => (DateTime.SpecifyKind(l.StartTimeGmt!.Value, DateTimeKind.Utc) - epoch).TotalSeconds;
         double offset = laps.Count == 0 ? 0 : SinceEpoch(laps[0]);
         double span = s.T[^1];
+
+        GameplayAnalysisDto? Analyse(WatchBlock b)
+        {
+            var row = analyses.FirstOrDefault(g => g.BlockStartSeconds == b.StartSeconds);
+            if (b.Kind != "gameplay" || row is null || laps.Count == 0 || track.Count != s.T.Count) return null;
+            var presses = laps
+                .Select(l => (int)Math.Round(SinceEpoch(l) - offset))
+                .Where(p => p >= b.StartSeconds - 2 && p < b.EndSeconds - 2);
+            return GameplayPoints.Build(
+                GameplayPoints.ApplyEdits(presses, row.PressEditsJson), b.EndSeconds, offset, track, hr);
+        }
 
         var result = new List<ClubSessionBlockDto>();
         foreach (var b in blocks.Where(b => b.EndSeconds - b.StartSeconds >= MinBlockSeconds))
@@ -140,7 +176,11 @@ public class ClubSessionsController : ControllerBase
                 b.Name, b.Kind, startSec, endSec, b.EndSeconds - b.StartSeconds,
                 distances.Count == 0 ? null : distances.Sum(),
                 figures.HighSpeedDistanceM,
-                beats.Count == 0 ? null : (int)Math.Round(beats.Average())));
+                beats.Count == 0 ? null : (int)Math.Round(beats.Average()))
+            {
+                BlockStartSeconds = b.StartSeconds,
+                Analysis = Analyse(b),
+            });
         }
         return result;
     }

@@ -256,4 +256,22 @@ public record ClubSessionLapDto(int Index, int StartSec, int EndSec);
 // lap or heart-rate reading falls inside it.
 public record ClubSessionBlockDto(
     string Name, string Kind, int StartSec, int EndSec, int DurationSec,
-    double? DistanceM, double HighSpeedM, int? AvgHr);
+    double? DistanceM, double HighSpeedM, int? AvgHr)
+{
+    // The block's start in seconds from the activity's start: its key for the
+    // opt-in. Analysis is null unless opted in.
+    public int BlockStartSeconds { get; init; }
+    public GameplayAnalysisDto? Analysis { get; init; }
+}
+
+// StartSec is seconds from the activity's start. RestSec is the time since the
+// previous point (or the block's first press).
+public record GameplayPointDto(int StartSec, int DurationSec, int RestSec, double DistanceM, double HighSpeedM, int? AvgHr);
+
+// Hard running during a rest: the point after it was probably pressed late or
+// not at all.
+public record GameplayFlagDto(int AtSec, double Mps);
+
+public record GameplayAnalysisDto(IReadOnlyList<GameplayPointDto> Points, IReadOnlyList<GameplayFlagDto> Flags);
+
+public record GameplayAnalysisRequest(int BlockStartSeconds, bool Enabled);

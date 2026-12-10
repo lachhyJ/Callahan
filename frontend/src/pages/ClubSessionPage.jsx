@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { getClubSession, getClubSessions, getClubSessionStream } from '../api/client'
+import { getClubSession, getClubSessions, getClubSessionStream, setGameplayAnalysis } from '../api/client'
 import { formatDateLong, formatTimeOfDay } from '../dateUtils'
 import { formatHoursMinutes } from '../utils/format'
 import { zoneShares, versusUsual, formatVersus, movingPct, intensityMinutes } from '../utils/clubSessions'
@@ -46,6 +46,8 @@ export default function ClubSessionPage() {
   const [all, setAll] = useState([])
   const [stream, setStream] = useState(null)
   const [error, setError] = useState(null)
+  const [analysisBusy, setAnalysisBusy] = useState(false)
+  const [analysisError, setAnalysisError] = useState(null)
 
   useEffect(() => {
     setSession(null)
@@ -67,6 +69,19 @@ export default function ClubSessionPage() {
   useEffect(() => {
     getClubSessions().then(setAll).catch(() => {})
   }, [])
+
+  async function handleSetAnalysis(blockStartSeconds, enabled) {
+    setAnalysisBusy(true)
+    setAnalysisError(null)
+    try {
+      await setGameplayAnalysis(sessionId, blockStartSeconds, enabled)
+      setStream(await getClubSessionStream(sessionId))
+    } catch (err) {
+      setAnalysisError(err.message)
+    } finally {
+      setAnalysisBusy(false)
+    }
+  }
 
   if (error) {
     return (
@@ -123,7 +138,10 @@ export default function ClubSessionPage() {
         </section>
       )}
 
-      {stream?.blocks?.length > 0 && <ClubSessionBlocks blocks={stream.blocks} />}
+      {stream?.blocks?.length > 0 && (
+        <ClubSessionBlocks blocks={stream.blocks} startTimeLocal={session.startTimeLocal} onSetAnalysis={handleSetAnalysis} busy={analysisBusy} />
+      )}
+      {analysisError && <p className="error">{analysisError}</p>}
 
       {shares && (
         <section>
