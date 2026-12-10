@@ -7,12 +7,12 @@ namespace Callahan.Api.Services;
 
 public record WatchTokenRecord(string Jti, DateTime ExpiresUtc);
 
-// What the server knows about the Garmin data field's baked-in token, as one
+// What the server knows about the Garmin watch's baked-in token, as one
 // AppSettings row. Two facts, both learned from the token itself rather than from
 // anything the athlete reports: the newest token the bake script minted
-// (Minted), and the one the watch was last seen polling with (Installed).
+// (Minted), and the one the watch was last seen using (Installed).
 // Installed is what makes the Dashboard banner honest: the file being built
-// proves nothing about the watch, only a poll carrying the new token does.
+// proves nothing about the watch, only a request from it carrying the new token does.
 public record WatchTokenState(
     WatchTokenRecord? Minted,
     WatchTokenRecord? Installed,

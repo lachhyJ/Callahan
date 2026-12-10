@@ -71,7 +71,7 @@ public class WatchTokenTests : IDisposable
     }
 
     [Fact]
-    public async Task APollWithTheMintedWatchToken_MarksItInstalled_AndABrowserTokenDoesNot()
+    public async Task OpeningTheWatchAppWithTheMintedToken_MarksItInstalled_AndABrowserTokenDoesNot()
     {
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
             .UseEnvironment("Production")
@@ -95,23 +95,23 @@ public class WatchTokenTests : IDisposable
         var awaiting = await client.GetFromJsonAsync<WatchTokenStatusDto>("/api/watch-token");
         Assert.Equal("awaiting-watch", awaiting!.State);
 
-        // The watch app downloading field plans with it proves nothing about the
-        // data field, so it stays awaiting.
+        // Any other request with it proves nothing about what's on the watch.
         var browser = client.DefaultRequestHeaders.Authorization;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", watchToken);
+        await client.GetAsync("/api/health");
+        await client.GetAsync("/api/watch-token");
+        client.DefaultRequestHeaders.Authorization = browser;
+        var still = await client.GetFromJsonAsync<WatchTokenStatusDto>("/api/watch-token");
+        Assert.Equal("awaiting-watch", still!.State);
+
+        // Opening the watch app, which downloads the field plans, flips it.
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", watchToken);
         client.DefaultRequestHeaders.Add(WatchBuildStore.Header, "3af0421 10 Dec");
         await client.GetAsync("/api/program/field-plans");
         client.DefaultRequestHeaders.Remove(WatchBuildStore.Header);
         client.DefaultRequestHeaders.Authorization = browser;
-        var still = await client.GetFromJsonAsync<WatchTokenStatusDto>("/api/watch-token");
-        Assert.Equal("awaiting-watch", still!.State);
-        Assert.Equal("3af0421 10 Dec", still.WatchBuild);
-
-        // The data field's first poll with the new file flips it.
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", watchToken);
-        await client.GetAsync("/api/resttimer/current");
-        client.DefaultRequestHeaders.Authorization = browser;
         var ok = await client.GetFromJsonAsync<WatchTokenStatusDto>("/api/watch-token");
+        Assert.Equal("3af0421 10 Dec", ok!.WatchBuild);
         Assert.Equal("ok", ok!.State);
         Assert.InRange(ok.DaysLeft!.Value, 29, 30);
     }

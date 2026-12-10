@@ -79,7 +79,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
         };
 
-        // Every poll from the Garmin data field carries a watch-client token. Noting
+        // Every request from the Garmin watch carries a watch-client token. Noting
         // which one is how the Dashboard knows the watch really has a freshly built
         // file (and when the one it has runs out). Failures here must never fail
         // the request itself, so they are logged and swallowed.
@@ -89,8 +89,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             {
                 var principal = context.Principal;
                 if (principal?.FindFirst(WatchTokenStore.ClientClaim)?.Value != WatchTokenStore.WatchClient) return;
-                // The watch app reports its build with the field-plan download.
-                if (context.Request.Path.Equals("/api/program/field-plans", StringComparison.OrdinalIgnoreCase))
+                // The watch app downloads field plans each time it opens (reporting its
+                // build with them), and the old data field polls the rest timer. Either
+                // one shows the watch has a file baked with this token.
+                var path = context.Request.Path;
+                var launched = path.Equals("/api/program/field-plans", StringComparison.OrdinalIgnoreCase);
+                if (launched)
                 {
                     try
                     {
@@ -103,12 +107,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                         context.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>()
                             .LogWarning(ex, "Could not record the watch app build");
                     }
-                    return;
                 }
-                // Only the data field's own poll counts. The watch app is baked
-                // with the same token, and its field-plan download proves nothing
-                // about whether the data field was ever sideloaded.
-                if (!context.Request.Path.Equals("/api/resttimer/current", StringComparison.OrdinalIgnoreCase)) return;
+                if (!launched && !path.Equals("/api/resttimer/current", StringComparison.OrdinalIgnoreCase)) return;
                 var jti = principal.FindFirst("jti")?.Value;
                 // SecurityToken.ValidTo, not a cast: .NET 10 validates into a JsonWebToken,
                 // not the older JwtSecurityToken.

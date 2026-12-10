@@ -6,7 +6,7 @@ import { getWatchTokenStatus, startWatchRebuild } from '../api/client'
 // over the words to do it.
 const REBUILD_PROMPT =
   'Rebuild the Garmin watch token: run scripts/garmin-watch-token/bake-and-build.sh in Callahan, '
-  + 'then tell me when watch/bin/CallahanDataField.prg is ready to copy to the watch with OpenMTP.'
+  + 'then tell me when the files in Desktop/Copy to watch are ready to copy to the watch with OpenMTP.'
 
 async function copyText(text) {
   try {
@@ -26,13 +26,13 @@ function headline(status) {
         ? 'Watch token expires tomorrow.'
         : `Watch token expires in ${status.daysLeft} days.`
     case 'awaiting-watch':
-      return 'New watch file built. Copy it to the watch (OpenMTP, GARMIN/Apps); this clears once the watch checks in with it.'
+      return 'New watch file built. Copy it to the watch (OpenMTP, GARMIN/Apps), then open Callahan on it with your phone connected.'
     default:
       return null
   }
 }
 
-// Stays up until the server has seen the watch poll with the newest token
+// Stays up until the server has heard from the watch with the newest token
 // (state "awaiting-watch" outlives the build itself), so it can't be dismissed
 // by a rebuild the watch never received. No dismiss button for the same reason.
 export default function WatchTokenBanner() {

@@ -29,7 +29,7 @@ is never typed into a terminal or shell history:
 
 Callahan tracks this token: the Dashboard shows a banner from 5 days before it
 expires (and a push goes out once a day), and it stays until the watch has
-polled with the new file. The banner's **Rebuild on Mac** button starts this
+used the new file (opening the watch app is enough). The banner's **Rebuild on Mac** button starts this
 whole step as a Claude thread on the Mac once `scripts/watch-rebuild/` is set up.
 Pull `main` before running the script by hand: the token only gets tracked if
 the script is the current one.
