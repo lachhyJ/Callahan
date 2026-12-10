@@ -44,11 +44,24 @@ function readBuildInfo() {
   }
 }
 
+// The last commit that touched the watch app, to compare with the stamp the
+// watch reports. Same split as above: deploy.sh passes it in production.
+function readWatchCommit() {
+  if (process.env.CALLAHAN_GIT_COMMIT) return process.env.CALLAHAN_WATCH_COMMIT || null
+  try {
+    const args = ['log', '-1', '--abbrev=7', '--format=%h', '--', ':/watch-app']
+    return execFileSync('git', args, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || null
+  } catch {
+    return null
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
   define: {
     __BUILD_INFO__: JSON.stringify(readBuildInfo()),
+    __WATCH_COMMIT__: JSON.stringify(readWatchCommit()),
   },
   server: {
     port: Number(process.env.PORT) || 5173,
