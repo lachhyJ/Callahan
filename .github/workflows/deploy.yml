@@ -72,6 +72,9 @@ jobs:
           host: ${{ secrets.NAS_HOST }}
           username: ${{ secrets.NAS_USER }}
           key: ${{ secrets.NAS_DEPLOY_SSH_KEY }}
+          # The default 10 minutes failed a good deploy while the NAS was busy
+          # with its 1 am cloud syncs.
+          command_timeout: 30m
           # Pin to the commit that triggered this run, not whatever origin/main
           # is when the job reaches the NAS: otherwise another thread's later
           # push gets built under this run's name and its failure is blamed on
