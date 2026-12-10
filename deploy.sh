@@ -28,7 +28,39 @@ if [ -f .env ]; then
   echo "CALLAHAN_WATCH_COMMIT=$(git log -1 --abbrev=7 --format=%h -- watch-app)" >> .env
 fi
 
-sudo docker compose -f docker-compose.prod.yml up -d --build
+compose=(sudo docker compose -f docker-compose.prod.yml)
+
+# Build and up are two commands on purpose. `up -d --build` on Compose 2.38
+# (on the NAS since the TrueNAS 25.10 upgrade) compares each container against
+# the image tagged *before* the build, so a new image left the old container
+# "Running" until the following deploy. A separate `up` reads the new tags.
+# Fixed upstream in Compose 2.39.0.
+"${compose[@]}" build
+"${compose[@]}" up -d --no-build
+
+# Fail loudly if any service is not running the image its tag now points at,
+# whatever the cause. Runs before .deployed_sha is written.
+services=$("${compose[@]}" config --services)
+stale=0
+for service in $services; do
+  container=$("${compose[@]}" ps -aq "$service")
+  if [ -z "$container" ]; then
+    echo "ERROR: $service has no container after up" >&2
+    stale=1
+    continue
+  fi
+  ref=$(sudo docker inspect -f '{{.Config.Image}}' "$container")
+  running=$(sudo docker inspect -f '{{.Image}}' "$container")
+  built=$(sudo docker image inspect -f '{{.Id}}' "$ref")
+  if [ "$running" != "$built" ]; then
+    echo "ERROR: $service is running $running but $ref is now $built" >&2
+    stale=1
+  fi
+done
+if [ "$stale" -ne 0 ]; then
+  echo "Deploy failed. To fix: docker compose -f docker-compose.prod.yml up -d --force-recreate <service>" >&2
+  exit 1
+fi
 
 # Each build leaves the previous images untagged ("dangling"); nothing else on
 # the host prunes them (453 had piled up by 2026-09-29). Dangling images only -

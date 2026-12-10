@@ -10,8 +10,12 @@ via a forced `command=` in `authorized_keys` — it can only ever run
 `deploy-wrapper.sh`, nothing else, even if the key leaked. That wrapper runs
 `deploy.sh`, which does `git fetch && git checkout main && git reset --hard <ref>`
 against the NAS checkout (path in `deploy.sh`), rebuilds with
-`docker compose -f docker-compose.prod.yml up -d --build`, and records the deployed
-commit SHA to `.deployed_sha` on the NAS. Note: `docker-compose.yml` (no `.prod`
+`docker compose -f docker-compose.prod.yml build` then `up -d --no-build` (never
+`up --build`, which left stale containers on Compose 2.38), fails if any container
+isn't running its freshly tagged image, and otherwise records the deployed
+commit SHA to `.deployed_sha` on the NAS. The `git reset` replaces `deploy.sh`
+while the old copy is still running, so a change to it takes effect from the
+following deploy. Note: `docker-compose.yml` (no `.prod`
 suffix) also exists — that's the **local-dev** compose file (see README's "Running
 locally with Docker"), not used by the NAS at all; don't confuse the two or "clean
 up" the plain one thinking it's dead.

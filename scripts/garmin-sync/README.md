@@ -103,7 +103,7 @@ the button 502s with a clear message, everything else unaffected. The
 nightly cron `docker run --rm` is untouched — the button is additive and
 every write is idempotent, so the two can even overlap harmlessly.
 
-`deploy.sh`'s `docker compose ... up -d --build` builds and (re)starts this
+`deploy.sh` runs `docker compose ... build` then `up -d`, which (re)starts this
 service on every deploy, and since it's tagged `callahan-garmin-sync` that
 same build refreshes the cron's image.
 
