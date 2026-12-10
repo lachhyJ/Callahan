@@ -47,6 +47,10 @@ The first run will prompt macOS's own Keychain access dialog — choose
    — see below — never committed).
 3. Rebuilds `watch/bin/CallahanDataField.prg`.
 
+The watch app is also stamped with the last commit that touched `watch-app/`
+and the build date. Its start screen shows the stamp, and the bottom of the
+Dashboard shows the one the watch last reported (it reports on each launch).
+
 The base URL defaults to the production host; set `CALLAHAN_BASE_URL` to
 build against another backend.
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { buildInfoLabel } from '../buildInfo'
+import { getWatchTokenStatus } from '../api/client'
+import { buildInfoLabel, watchBuildLabel } from '../buildInfo'
 import { getNativeStatus, nativeBuildTag } from '../nativeInfo'
 import { connectWatch, getWatchName, onWatchPicked } from '../watchLink'
 
@@ -20,7 +21,13 @@ export default function BuildFooter() {
     return onWatchPicked(read)
   }, [])
 
+  const [watchBuild, setWatchBuild] = useState(null)
+  useEffect(() => {
+    getWatchTokenStatus().then((s) => setWatchBuild(s?.watchBuild ?? null)).catch(() => {})
+  }, [])
+
   const web = buildInfoLabel()
+  const watchApp = watchBuildLabel(watchBuild)
   if (!web && !nativeStatus) return null
 
   return (
@@ -35,6 +42,7 @@ export default function BuildFooter() {
       <span className="build-tag">
         {[web && `web: ${web}`, nativeStatus && `ios: ${nativeBuildTag(nativeStatus)}`].filter(Boolean).join(' · ')}
       </span>
+      {watchApp && <span className="build-tag">{watchApp}</span>}
     </div>
   )
 }

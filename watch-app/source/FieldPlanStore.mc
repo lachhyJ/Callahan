@@ -23,7 +23,10 @@ class FieldPlanStore {
             null,
             {
                 :method => Communications.HTTP_REQUEST_METHOD_GET,
-                :headers => { "Authorization" => "Bearer " + GeneratedAuthToken.VALUE },
+                :headers => {
+                    "Authorization" => "Bearer " + GeneratedAuthToken.VALUE,
+                    "X-Callahan-Watch-Build" => GeneratedAuthToken.BUILD,
+                },
                 :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON,
             },
             method(:onResponse));

@@ -19,11 +19,13 @@ git reset --hard "$REF"
 # so a fresh host missing it still fails loudly at PROGRAM_DOCS_HOST_PATH
 # below rather than this quietly creating one.
 if [ -f .env ]; then
-  sed -i '/^CALLAHAN_GIT_COMMIT=/d;/^CALLAHAN_GIT_BRANCH=/d' .env
+  sed -i '/^CALLAHAN_WATCH_COMMIT=/d;/^CALLAHAN_GIT_COMMIT=/d;/^CALLAHAN_GIT_BRANCH=/d' .env
   # The branch is always main here (the checkout above), so only the commit
   # is passed; vite.config.js defaults the branch to main. The sed still
   # clears a CALLAHAN_GIT_BRANCH line left by older deploys.
   echo "CALLAHAN_GIT_COMMIT=$(git rev-parse --short HEAD)" >> .env
+  # What a freshly built watch app would be stamped with (bake-and-build.sh).
+  echo "CALLAHAN_WATCH_COMMIT=$(git log -1 --abbrev=7 --format=%h -- watch-app)" >> .env
 fi
 
 sudo docker compose -f docker-compose.prod.yml up -d --build

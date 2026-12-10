@@ -8,4 +8,5 @@ import Toybox.Lang;
 module GeneratedAuthToken {
     const VALUE = "";
     const BASE_URL = "";
+    const BUILD = "dev";
 }

@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Callahan.Api.Controllers;
 
-public record WatchTokenStatusDto(string State, DateTime? ExpiresUtc, int? DaysLeft);
+public record WatchTokenStatusDto(string State, DateTime? ExpiresUtc, int? DaysLeft, string? WatchBuild = null);
 
 [ApiController]
 [Authorize]
@@ -25,7 +25,8 @@ public class WatchTokenController : ControllerBase
     public async Task<ActionResult<WatchTokenStatusDto>> Get()
     {
         var status = WatchTokenStore.Compute(await WatchTokenStore.GetAsync(_db), DateTime.UtcNow);
-        return Ok(new WatchTokenStatusDto(status.State, status.ExpiresUtc, status.DaysLeft));
+        var build = await WatchBuildStore.GetAsync(_db);
+        return Ok(new WatchTokenStatusDto(status.State, status.ExpiresUtc, status.DaysLeft, build?.Build));
     }
 
     // Starts the rebuild thread on the MacBook (see WatchRebuildClient). The

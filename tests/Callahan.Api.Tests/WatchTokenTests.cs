@@ -99,10 +99,13 @@ public class WatchTokenTests : IDisposable
         // data field, so it stays awaiting.
         var browser = client.DefaultRequestHeaders.Authorization;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", watchToken);
+        client.DefaultRequestHeaders.Add(WatchBuildStore.Header, "3af0421 10 Dec");
         await client.GetAsync("/api/program/field-plans");
+        client.DefaultRequestHeaders.Remove(WatchBuildStore.Header);
         client.DefaultRequestHeaders.Authorization = browser;
         var still = await client.GetFromJsonAsync<WatchTokenStatusDto>("/api/watch-token");
         Assert.Equal("awaiting-watch", still!.State);
+        Assert.Equal("3af0421 10 Dec", still.WatchBuild);
 
         // The data field's first poll with the new file flips it.
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", watchToken);

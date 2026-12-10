@@ -10,3 +10,15 @@ export function buildInfoLabel() {
   const ref = `${branch === 'main' ? '' : `${branch}@`}${commit}${dirty ? '+' : ''}`
   return worktree === 'Callahan' ? ref : `${worktree} · ${ref}`
 }
+
+const latestWatchCommit = typeof __WATCH_COMMIT__ === 'undefined' ? null : __WATCH_COMMIT__
+
+// "watch app: 3af0421 10 Dec" from the stamp the watch reported, saying so when
+// the watch app's code has moved on since. Hashes are compared by prefix because
+// git can abbreviate to different lengths on the Mac and the NAS.
+export function watchBuildLabel(build, latest = latestWatchCommit) {
+  if (!build) return null
+  const installed = build.split(' ')[0].replace('+', '')
+  const behind = latest && !latest.startsWith(installed) && !installed.startsWith(latest)
+  return `watch app: ${build}${behind ? ' (update available)' : ''}`
+}

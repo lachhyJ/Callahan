@@ -37,6 +37,14 @@ SDK_DIR=$(cat "$SDK_ROOT/current-sdk.cfg")
 # build at a local backend.
 export CALLAHAN_BASE_URL="${CALLAHAN_BASE_URL:-https://callahan.ljlab.online}"
 
+# Stamped into the watch app so you can tell which build is installed: the last
+# commit that touched watch-app/ ("+" if it has uncommitted changes) and the
+# build date. The web app compares the commit with the one it was deployed with.
+watch_commit=$(git log -1 --abbrev=7 --format=%h -- "$APP_DIR")
+if [ -n "$(git status --porcelain -- "$APP_DIR")" ]; then watch_commit="$watch_commit+"; fi
+export CALLAHAN_WATCH_BUILD
+CALLAHAN_WATCH_BUILD="$watch_commit $(LC_ALL=C date '+%-d %b')"
+
 export CALLAHAN_TOKEN
 CALLAHAN_TOKEN=$(bash _fetch-token.sh)
 
@@ -63,7 +71,7 @@ mkdir -p "$OUT_DIR"
 cp "$WATCH_DIR/bin/CallahanDataField.prg" "$APP_DIR/bin/Callahan.prg" "$OUT_DIR/"
 
 echo ""
-echo "Build ready in: $OUT_DIR"
+echo "Build ready in: $OUT_DIR (watch app $CALLAHAN_WATCH_BUILD)"
 echo "  Callahan.prg           the watch app (club, field, gym)"
 echo "  CallahanDataField.prg  the old gym rest timer, until gym mode is proven"
 echo "Next: open OpenMTP, connect the watch, and copy both into GARMIN/Apps"

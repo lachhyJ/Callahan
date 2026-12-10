@@ -89,6 +89,22 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             {
                 var principal = context.Principal;
                 if (principal?.FindFirst(WatchTokenStore.ClientClaim)?.Value != WatchTokenStore.WatchClient) return;
+                // The watch app reports its build with the field-plan download.
+                if (context.Request.Path.Equals("/api/program/field-plans", StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                        await WatchBuildStore.RecordAsync(
+                            db, context.Request.Headers[WatchBuildStore.Header].ToString(), DateTime.UtcNow);
+                    }
+                    catch (Exception ex)
+                    {
+                        context.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>()
+                            .LogWarning(ex, "Could not record the watch app build");
+                    }
+                    return;
+                }
                 // Only the data field's own poll counts. The watch app is baked
                 // with the same token, and its field-plan download proves nothing
                 // about whether the data field was ever sideloaded.

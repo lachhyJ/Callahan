@@ -14,6 +14,7 @@ def literal(value):
 
 token = literal(os.environ["CALLAHAN_TOKEN"])
 base_url = literal(os.environ["CALLAHAN_BASE_URL"])
+build = literal(os.environ["CALLAHAN_WATCH_BUILD"])
 
 content = f'''import Toybox.Lang;
 
@@ -23,6 +24,7 @@ content = f'''import Toybox.Lang;
 module GeneratedAuthToken {{
     const VALUE = "{token}";
     const BASE_URL = "{base_url}";
+    const BUILD = "{build}";
 }}
 '''
 

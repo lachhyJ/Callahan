@@ -56,6 +56,7 @@ services:
         VITE_VAPID_PUBLIC_KEY: BNdG1ygvo2x1yrr86vLjAbIlejJrQ9eN_YlILa_BEqNPAwN4JbBIIvzxQpaQAJ-WnAAQyreh4hVv4wlWyz8uNSA
         # Set by deploy.sh into .env before this runs — see frontend/Dockerfile.
         CALLAHAN_GIT_COMMIT: ${CALLAHAN_GIT_COMMIT:-}
+        CALLAHAN_WATCH_COMMIT: ${CALLAHAN_WATCH_COMMIT:-}
     restart: unless-stopped
     ports:
       - "30070:80"

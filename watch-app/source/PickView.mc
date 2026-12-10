@@ -33,6 +33,9 @@ class PickView extends WatchUi.View {
         var j = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, cy - 110, Graphics.FONT_XTINY, "CALLAHAN", j);
+        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, cy - 72, Graphics.FONT_XTINY, GeneratedAuthToken.BUILD, j);
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         var gym = isGym();
         var field = gym ? -1 : index - SessionTypes.count();
         dc.drawText(cx, cy + 50, Graphics.FONT_XTINY,
