@@ -4850,6 +4850,15 @@ td {
 .season-admin-chevron { color: var(--text-tertiary); }
 
 .season-link { text-decoration: none; }
+
+/* The Ultimate page's way into club sessions: a card, so it doesn't read as a
+   section heading. */
+.club-sessions-link {
+  box-sizing: border-box;
+  background: var(--surface-raised);
+  border-radius: var(--radius-lg);
+  padding: var(--space-sm) var(--space-md);
+}
 .season-link:hover .season-admin-name,
 .season-link:focus-visible .season-admin-name { color: var(--accent); }
 

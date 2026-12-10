@@ -84,8 +84,10 @@ export default function SessionHeartRateChart({ stream, sets }) {
         className="progression-chart-svg"
         role="img"
         aria-label="Heart rate across the session"
+        onPointerDown={handlePointerMove}
         onPointerMove={handlePointerMove}
-        onPointerLeave={() => setActiveIdx(null)}
+        // A finger "leaves" as it lifts: keep the readout up after a tap.
+        onPointerLeave={(e) => { if (e.pointerType !== 'touch') setActiveIdx(null) }}
         onTouchMove={handlePointerMove}
       >
         {bands.map((b) => (

@@ -377,11 +377,12 @@ export default function GamesListPage() {
         </p>
       )}
 
-      <Link to="/club-sessions" className="season-admin-toggle season-link">
+      <Link to="/club-sessions" className="season-admin-toggle season-link club-sessions-link">
         <span className="season-admin-text">
           <span className="season-admin-name">Club sessions</span>
           <span className="season-admin-meta">Distance, heart rate, load and high-speed efforts, session by session</span>
         </span>
+        <span className="season-admin-chevron" aria-hidden="true">›</span>
       </Link>
 
       <SeasonsSection

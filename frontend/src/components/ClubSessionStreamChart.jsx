@@ -96,7 +96,8 @@ export default function ClubSessionStreamChart({ stream }) {
         aria-label={hasHr ? 'Speed and heart rate across the session' : 'Speed across the session'}
         onPointerDown={handlePointerMove}
         onPointerMove={handlePointerMove}
-        onPointerLeave={() => setActiveSec(null)}
+        // A finger "leaves" as it lifts: keep the readout up after a tap.
+        onPointerLeave={(e) => { if (e.pointerType !== 'touch') setActiveSec(null) }}
         onTouchMove={handlePointerMove}
       >
         {bands.map((l, i) => {
