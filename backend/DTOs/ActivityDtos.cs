@@ -60,7 +60,10 @@ public record ActivityDto(
     // leave it null so a long note never rides along on every list row.
     string? Reflection = null,
     // A Garmin rename still waiting to be pushed (see GarminNamesController).
-    string? GarminNamePending = null);
+    string? GarminNamePending = null,
+    // Whether watch app data is stored for this activity. Only the sync's POST
+    // answers this (null elsewhere): it re-reads a recent recording while false.
+    bool? HasWatchData = null);
 
 // PUT /api/activities/{id}/reflection body. Blank or null clears it.
 public record UpdateActivityReflectionRequest(string? Reflection);

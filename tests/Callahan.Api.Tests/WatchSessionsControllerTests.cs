@@ -56,6 +56,26 @@ public class WatchSessionsControllerTests
         Assert.IsType<NotFoundResult>((await watch.Get(a.Id + 1)).Result);
     }
 
+    // The sync re-reads a recent recording while this is false.
+    [Fact]
+    public async Task TheSyncResponseSaysWhetherWatchDataIsStored()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var a = await Synced(db);
+
+        async Task<bool?> Resync()
+        {
+            var result = await new ActivitiesController(db).Create(new CreateActivityRequest(
+                new DateOnly(2026, 9, 9), "Ultimate", 7200, null, null, null, null, "Garmin", "1"));
+            return ((ActivityDto)((OkObjectResult)result.Result!).Value!).HasWatchData;
+        }
+
+        Assert.False(await Resync());
+        await new WatchSessionsController(db).Put(a.Id, Data());
+        Assert.True(await Resync());
+    }
+
     [Fact]
     public async Task HalfTimeIsStoredOnTheBlockItFallsIn()
     {

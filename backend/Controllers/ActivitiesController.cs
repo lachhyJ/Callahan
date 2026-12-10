@@ -227,7 +227,10 @@ public class ActivitiesController : ControllerBase
                 existing.RawJson = request.RawJson ?? existing.RawJson;
                 GarminActivityMetrics.Apply(existing, existing.RawJson);
                 await _db.SaveChangesAsync();
-                return Ok(await ToDtoAsync(existing));
+                return Ok((await ToDtoAsync(existing)) with
+                {
+                    HasWatchData = await _db.WatchSessions.AnyAsync(w => w.ActivityId == existing.Id),
+                });
             }
         }
 
@@ -291,7 +294,7 @@ public class ActivitiesController : ControllerBase
         _db.Activities.Add(activity);
         await _db.SaveChangesAsync();
 
-        return Ok(await ToDtoAsync(activity));
+        return Ok((await ToDtoAsync(activity)) with { HasWatchData = false });
     }
 
     // Set an activity's session-type labels. PrimaryId is the primary label

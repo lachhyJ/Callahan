@@ -239,8 +239,9 @@ consecutive laps of one block, and PUTs the result to
 `/api/activities/{id}/watch-data`. A native recording has none of the fields
 and sends nothing. Half time, marked from the watch's menu, is a lap with
 `callahan_phase` 3; its start is sent so the gameplay analysis counts it as
-neither a point nor a rest. That's one extra download per new Ultimate activity, and
-`--force-laps` re-reads them; Callahan then refreshes the blocks but keeps the
+neither a point nor a rest. That's one extra download per new Ultimate activity,
+repeated on later syncs for 7 days while Callahan has no watch data for it, so a
+failed upload retries itself. `--force-laps` re-reads them; Callahan then refreshes the blocks but keeps the
 session type, which may have been changed by hand since.
 
 ### Backfilling a past date range

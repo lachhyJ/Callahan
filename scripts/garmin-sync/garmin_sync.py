@@ -473,6 +473,22 @@ def watch_data_from_fit(fit_bytes):
             "joinedLapStarts": joined, "halfTimeLapStarts": half_time}
 
 
+# How long after an activity's date a missing upload of its watch data is tried
+# again. A failed or rejected upload would otherwise be lost, as the recording
+# is only read on first sync. Native recordings never gain watch data, so this
+# is also how many days each of those keeps being downloaded.
+WATCH_RETRY_DAYS = 7
+
+
+def should_read_recording(result, activity_date, first_sync, force, today):
+    """Whether to download the original recording for its watch app data.
+    result is the backend's reply to the activity POST."""
+    if force or first_sync:
+        return True
+    age = (today - date.fromisoformat(activity_date)).days
+    return result.get("hasWatchData") is False and age <= WATCH_RETRY_DAYS
+
+
 def fetch_watch_data(client, garmin_activity_id):
     archive = client.download_activity(str(garmin_activity_id), dl_fmt=client.ActivityDownloadFormat.ORIGINAL)
     with zipfile.ZipFile(io.BytesIO(archive)) as z:
@@ -1160,11 +1176,12 @@ def cmd_sync(client, days, dry_run, api_base, sync_laps=True, force_laps=False,
 
         # Watch app data, last so the laps and track are in when the session
         # type it carries is applied (a Game needs them for the field split).
-        # One original-file download per new Ultimate activity; most are
+        # One original-file download per new Ultimate activity, repeated for
+        # WATCH_RETRY_DAYS while Callahan has no watch data for it; most are
         # native recordings and come back None.
         if (sync_laps and not watch_stopped
                 and activity_type == "Ultimate"
-                and (force_laps or first_sync)):
+                and should_read_recording(result, payload["date"], first_sync, force_laps, date.today())):
             try:
                 watch = fetch_watch_data(client, a.get("activityId"))
                 if watch:
