@@ -63,6 +63,10 @@ public class ClubSessionsTests
         var a = GameplayPoints.Build([0, 100, 160, 261, 262], 400, 0, track, null);
 
         Assert.Equal(new[] { 100 }, a.Points.Select(p => p.StartSec)); // 261-262 is no point
+        // Every stretch between presses is listed, the short one included.
+        Assert.Equal(
+            new[] { (0, 100, "rest"), (100, 60, "point"), (160, 101, "rest"), (261, 1, "short"), (262, 138, "rest") },
+            a.Laps.Select(l => (l.StartSec, l.DurationSec, l.Kind)));
         Assert.Equal((60, 100), (a.Points[0].DurationSec, a.Points[0].RestSec));
         Assert.Equal(new Callahan.Api.DTOs.GameplayFlagDto(200, 6), Assert.Single(a.Flags));
 
@@ -102,6 +106,7 @@ public class ClubSessionsTests
 
         Assert.Null((await Block()).Analysis);
         Assert.IsType<NotFoundResult>(await c.PutAnalysis(id, new(99, true)));
+        Assert.IsType<NotFoundResult>(await c.PutAnalysisWarnings(id, new(true))); // nothing opted in yet
         Assert.IsType<NoContentResult>(await c.PutAnalysis(id, new(0, true)));
         Assert.Equal(60, Assert.Single((await Block()).Analysis!.Points).StartSec);
 
@@ -109,6 +114,20 @@ public class ClubSessionsTests
         session.Blocks = [new WatchBlock { Name = "Gameplay", Kind = "gameplay", StartSeconds = 0, EndSeconds = 300 }];
         await db.SaveChangesAsync();
         Assert.NotNull((await Block()).Analysis);
+
+        Assert.False((await Block()).Analysis!.WarningsHidden);
+        Assert.IsType<NoContentResult>(await c.PutAnalysisWarnings(id, new(true)));
+        Assert.True((await Block()).Analysis!.WarningsHidden);
+
+        // Hidden for the session: a block opted in afterwards starts hidden too.
+        session = db.WatchSessions.Single();
+        session.Blocks.Add(new WatchBlock { Name = "Gameplay", Kind = "gameplay", Index = 1, StartSeconds = 400, EndSeconds = 600 });
+        await db.SaveChangesAsync();
+        await c.PutAnalysis(id, new(400, true));
+        Assert.True(db.GameplayAnalyses.Single(g => g.BlockStartSeconds == 400).WarningsHidden);
+
+        await c.PutAnalysisWarnings(id, new(false));
+        Assert.DoesNotContain(db.GameplayAnalyses, g => g.WarningsHidden);
 
         await c.PutAnalysis(id, new(0, false));
         Assert.Null((await Block()).Analysis);

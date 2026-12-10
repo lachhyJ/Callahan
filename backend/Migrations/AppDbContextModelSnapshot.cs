@@ -1041,6 +1041,9 @@ namespace Callahan.Api.Migrations
                     b.Property<string>("PressEditsJson")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("WarningsHidden")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ActivityId", "BlockStartSeconds")

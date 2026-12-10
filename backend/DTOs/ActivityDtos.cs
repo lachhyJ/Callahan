@@ -272,6 +272,16 @@ public record GameplayPointDto(int StartSec, int DurationSec, int RestSec, doubl
 // not at all.
 public record GameplayFlagDto(int AtSec, double Mps);
 
-public record GameplayAnalysisDto(IReadOnlyList<GameplayPointDto> Points, IReadOnlyList<GameplayFlagDto> Flags);
+// One stretch between two presses. Kind is "point", "rest" or "short" (a
+// point too short to count).
+public record GameplayLapDto(int StartSec, int DurationSec, string Kind, double DistanceM, double HighSpeedM, int? AvgHr);
+
+public record GameplayAnalysisDto(
+    IReadOnlyList<GameplayPointDto> Points, IReadOnlyList<GameplayFlagDto> Flags, IReadOnlyList<GameplayLapDto> Laps)
+{
+    public bool WarningsHidden { get; init; }
+}
 
 public record GameplayAnalysisRequest(int BlockStartSeconds, bool Enabled);
+
+public record GameplayWarningsRequest(bool Hidden);

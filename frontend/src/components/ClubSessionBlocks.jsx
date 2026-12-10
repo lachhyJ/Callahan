@@ -1,8 +1,10 @@
 import { formatElapsed } from '../utils/sessionHeartRate'
-import GameplayPoints from './GameplayPoints'
+import { Link } from 'react-router-dom'
+import { ChevronRightIcon } from '../icons'
+import { summary } from '../utils/gameplayPoints'
 
 // The watch app's blocks with their figures, numbered as on the stream chart.
-export default function ClubSessionBlocks({ blocks, startTimeLocal, onSetAnalysis, busy }) {
+export default function ClubSessionBlocks({ blocks, sessionId, onAnalyse, busy }) {
   const gameplay = blocks.map((b, i) => ({ ...b, number: i + 1 })).filter((b) => b.kind === 'gameplay')
   return (
     <section>
@@ -23,19 +25,24 @@ export default function ClubSessionBlocks({ blocks, startTimeLocal, onSetAnalysi
           ))}
         </tbody>
       </table>
-      {gameplay.map((b) => (
-        <div key={b.startSec}>
-          {b.analysis && (
-            <>
-              <h2 className="trend-chart-title">Points · block {b.number}</h2>
-              <GameplayPoints analysis={b.analysis} startTimeLocal={startTimeLocal} />
-            </>
-          )}
-          <button type="button" className="secondary-btn club-analysis-toggle" disabled={busy} onClick={() => onSetAnalysis(b.blockStartSeconds, !b.analysis)}>
-            {b.analysis ? 'Hide points' : 'Show points'} for block {b.number}
-          </button>
-        </div>
-      ))}
+      {gameplay.map((b) => {
+        const label = gameplay.length > 1 ? ` · block ${b.number}` : ''
+        if (!b.analysis) {
+          return (
+            <button key={b.startSec} type="button" className="secondary-btn game-row-link" disabled={busy} onClick={() => onAnalyse(b.blockStartSeconds)}>
+              <span>Analyse gameplay{label}</span>
+              <ChevronRightIcon />
+            </button>
+          )
+        }
+        const { count, liveSec } = summary(b.analysis.points)
+        return (
+          <Link key={b.startSec} className="game-row-link" to={`/club-sessions/${sessionId}/gameplay/${b.blockStartSeconds}`}>
+            <span>{count} {count === 1 ? 'point' : 'points'}, {Math.round(liveSec / 60)} min played{label}</span>
+            <ChevronRightIcon />
+          </Link>
+        )
+      })}
     </section>
   )
 }

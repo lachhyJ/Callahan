@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Callahan.Api.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261210085420_AddGameplayAnalyses")]
+    [Migration("20261210094214_AddGameplayAnalyses")]
     partial class AddGameplayAnalyses
     {
         /// <inheritdoc />
@@ -1043,6 +1043,9 @@ namespace Callahan.Api.Migrations
 
                     b.Property<string>("PressEditsJson")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("WarningsHidden")
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 

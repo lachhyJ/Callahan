@@ -122,8 +122,26 @@ public class ClubSessionsController : ControllerBase
         var row = await _db.GameplayAnalyses.FirstOrDefaultAsync(
             g => g.ActivityId == id && g.BlockStartSeconds == request.BlockStartSeconds);
         if (row is null)
-            _db.GameplayAnalyses.Add(row = new GameplayAnalysis { ActivityId = id, BlockStartSeconds = request.BlockStartSeconds });
+            _db.GameplayAnalyses.Add(row = new GameplayAnalysis
+            {
+                ActivityId = id,
+                BlockStartSeconds = request.BlockStartSeconds,
+                // A block opted in later follows what the session already chose.
+                WarningsHidden = await _db.GameplayAnalyses.AnyAsync(g => g.ActivityId == id && g.WarningsHidden),
+            });
         row.Enabled = request.Enabled;
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    // Hides (or restores) the check-these-presses warnings for the whole session.
+    [HttpPut("{id}/analysis/warnings")]
+    public async Task<IActionResult> PutAnalysisWarnings(int id, GameplayWarningsRequest request)
+    {
+        if (!await ClubQuery().AnyAsync(a => a.Id == id)) return NotFound();
+        var rows = await _db.GameplayAnalyses.Where(g => g.ActivityId == id).ToListAsync();
+        if (rows.Count == 0) return NotFound();
+        foreach (var row in rows) row.WarningsHidden = request.Hidden;
         await _db.SaveChangesAsync();
         return NoContent();
     }
@@ -147,7 +165,8 @@ public class ClubSessionsController : ControllerBase
                 .Select(l => (int)Math.Round(SinceEpoch(l) - offset))
                 .Where(p => p >= b.StartSeconds - 2 && p < b.EndSeconds - 2);
             return GameplayPoints.Build(
-                GameplayPoints.ApplyEdits(presses, row.PressEditsJson), b.EndSeconds, offset, track, hr);
+                GameplayPoints.ApplyEdits(presses, row.PressEditsJson), b.EndSeconds, offset, track, hr)
+                with { WarningsHidden = row.WarningsHidden };
         }
 
         var result = new List<ClubSessionBlockDto>();

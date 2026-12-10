@@ -757,3 +757,10 @@ export function setGameplayAnalysis(activityId, blockStartSeconds, enabled) {
     body: JSON.stringify({ blockStartSeconds, enabled }),
   })
 }
+
+export function setGameplayWarningsHidden(activityId, hidden) {
+  return apiFetch(`/api/club-sessions/${activityId}/analysis/warnings`, {
+    method: 'PUT',
+    body: JSON.stringify({ hidden }),
+  })
+}

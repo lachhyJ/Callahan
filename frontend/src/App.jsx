@@ -42,6 +42,7 @@ import QuotesPage from './pages/QuotesPage'
 import SeasonDetailPage from './pages/SeasonDetailPage'
 import ClubSessionsPage from './pages/ClubSessionsPage'
 import ClubSessionPage from './pages/ClubSessionPage'
+import GameplayPage from './pages/GameplayPage'
 import './App.css'
 
 const DASHBOARD_TAB = { to: '/dashboard', label: 'Dashboard', Icon: DashboardIcon }
@@ -406,6 +407,7 @@ function AppRoutes() {
           <Route path="/tournaments/:tournamentId" element={<ProtectedRoute><TournamentDetailPage /></ProtectedRoute>} />
           <Route path="/club-sessions" element={<ProtectedRoute><ClubSessionsPage /></ProtectedRoute>} />
           <Route path="/club-sessions/:sessionId" element={<ProtectedRoute><ClubSessionPage /></ProtectedRoute>} />
+          <Route path="/club-sessions/:sessionId/gameplay/:blockStart" element={<ProtectedRoute><GameplayPage /></ProtectedRoute>} />
           <Route path="/seasons/:seasonId" element={<ProtectedRoute><SeasonDetailPage /></ProtectedRoute>} />
           <Route path="/trends" element={<ProtectedRoute><TrendsPage /></ProtectedRoute>} />
           <Route path="/program" element={<ProtectedRoute><ProgramPage /></ProtectedRoute>} />

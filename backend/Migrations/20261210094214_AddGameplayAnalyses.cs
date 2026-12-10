@@ -19,6 +19,7 @@ namespace Callahan.Api.Migrations
                     ActivityId = table.Column<int>(type: "INTEGER", nullable: false),
                     BlockStartSeconds = table.Column<int>(type: "INTEGER", nullable: false),
                     Enabled = table.Column<bool>(type: "INTEGER", nullable: false),
+                    WarningsHidden = table.Column<bool>(type: "INTEGER", nullable: false),
                     PressEditsJson = table.Column<string>(type: "TEXT", nullable: true)
                 },
                 constraints: table =>

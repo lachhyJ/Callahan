@@ -42,6 +42,7 @@ public static class GameplayPoints
     {
         var points = new List<GameplayPointDto>();
         var flags = new List<GameplayFlagDto>();
+        var laps = new List<GameplayLapDto>();
         var inside = presses.Where(p => p < blockEnd).ToList();
         int restFrom = inside.Count > 0 ? inside[0] : blockEnd;
 
@@ -51,7 +52,18 @@ public static class GameplayPoints
             var idx = Enumerable.Range(0, track.Count)
                 .Where(k => track[k].T >= start + offset && track[k].T < end + offset).ToList();
 
-            if (i % 2 == 0)
+            double metres = 0;
+            foreach (var k in idx)
+                if (k + 1 < track.Count && track[k + 1].T < end + offset)
+                    metres += ClubSessionMetrics.Metres(track[k], track[k + 1]);
+            var figures = ClubSessionMetrics.FromTrack(idx.Select(k => track[k]).ToList());
+            var beats = hr is null ? [] : idx.Where(k => hr[k] is not null).Select(k => hr[k]!.Value).ToList();
+            int? avgHr = beats.Count == 0 ? null : (int)Math.Round(beats.Average());
+
+            var kind = i % 2 == 0 ? "rest" : end - start < MinPointSeconds ? "short" : "point";
+            laps.Add(new GameplayLapDto(start, end - start, kind, Math.Round(metres), figures.HighSpeedDistanceM, avgHr));
+
+            if (kind == "rest")
             {
                 // Two samples, so one GPS spike doesn't raise a flag.
                 var fast = idx.Where(k => track[k].Spd >= ClubSessionMetrics.HighSpeedMps).ToList();
@@ -59,21 +71,14 @@ public static class GameplayPoints
                     flags.Add(new GameplayFlagDto(
                         (int)Math.Round(track[fast[0]].T - offset),
                         Math.Round(fast.Max(k => track[k].Spd), 1)));
-                continue;
             }
-            if (end - start < MinPointSeconds) continue;
-
-            double metres = 0;
-            foreach (var k in idx)
-                if (k + 1 < track.Count && track[k + 1].T < end + offset)
-                    metres += ClubSessionMetrics.Metres(track[k], track[k + 1]);
-            var figures = ClubSessionMetrics.FromTrack(idx.Select(k => track[k]).ToList());
-            var beats = hr is null ? [] : idx.Where(k => hr[k] is not null).Select(k => hr[k]!.Value).ToList();
-            points.Add(new GameplayPointDto(
-                start, end - start, start - restFrom, Math.Round(metres),
-                figures.HighSpeedDistanceM, beats.Count == 0 ? null : (int)Math.Round(beats.Average())));
-            restFrom = end;
+            else if (kind == "point")
+            {
+                points.Add(new GameplayPointDto(
+                    start, end - start, start - restFrom, Math.Round(metres), figures.HighSpeedDistanceM, avgHr));
+                restFrom = end;
+            }
         }
-        return new GameplayAnalysisDto(points, flags);
+        return new GameplayAnalysisDto(points, flags, laps);
     }
 }
