@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { getActivity, getActivityFieldTimeline, getTournaments, updateActivityReflection, updateActivityScore, updateActivityTournament, updateWarmupRecorded } from '../api/client'
 import { activityLabel } from '../utils/activityLabel'
 import { formatClock } from '../utils/format'
-import { formatDateLong } from '../dateUtils'
+import { formatDateLong, formatTimeOfDay } from '../dateUtils'
 import FieldTimeline from '../components/FieldTimeline'
 import FieldSplitBar from '../components/FieldSplitBar'
 import GarminNameEditor from '../components/GarminNameEditor'
@@ -105,7 +105,11 @@ export default function UltimateGameDetailPage() {
   return (
     <main className="page">
       <p className="session-date">
-        {[formatDateLong(activity.date), ...title.meta].join(' · ')}
+        {[
+          formatDateLong(activity.date),
+          activity.startTimeLocal && formatTimeOfDay(activity.startTimeLocal),
+          ...title.meta,
+        ].filter(Boolean).join(' · ')}
       </p>
       <h1 className="game-title">{title.heading}</h1>
       {activity.source === 'Garmin' && (
