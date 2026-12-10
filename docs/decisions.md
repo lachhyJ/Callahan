@@ -774,6 +774,24 @@ a peak. Heart rate, which moves slowly, uses the mean.
 
 ---
 
+### Don't build ratios on a detector whose errors only cancel in the total
+**2026-12-11.** The tournament page no longer shows live minutes per point, the
+live / not-live split bar, or a chart of live minutes per game. Points played reads
+"~44", and live play is labelled as detected and "at least".
+
+All of these came from the GPS point detector, which infers points from where I am on
+the field. Checked against hand-counted points from a three-day tournament, its weekend
+total was within one or two of the truth, but only because it was off by one in six of
+seven games, in both directions. On-field time was also badly undercounted, because the
+field box it fits from the track missed most of the play. Each number looked plausible
+on its own, but the ratios and comparisons built from them ranked games by how well the
+detector did, not by how the games went. Garmin's own distance figure doesn't depend on
+the detector, so it now carries the per-game chart.
+
+**How to apply:** before putting a derived number in a summary, check it against
+ground truth game by game, not in total. Agreement in the total can hide errors that
+cancel out.
+
 ## Security and auth
 
 ### The home screen widget carries its own narrow key instead of the login token
