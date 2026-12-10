@@ -51,3 +51,8 @@ frontend/ios/App/CallahanWidgets/Widget.local.xcconfig
 
 # Build output that ended up under a literal "bin\Debug" directory name
 backend/bin\\*/
+
+# Local SQLite databases
+*.db
+*.db-wal
+*.db-shm
