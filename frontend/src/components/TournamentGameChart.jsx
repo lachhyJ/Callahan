@@ -14,9 +14,8 @@ function formatDay(iso) {
 }
 
 // Per-game value across a tournament, in chronological order — a line + area +
-// crosshair chart modelled on ProgressionChart. Deliberately one series: the
-// totals/rates switch lives in the parent, which rebuilds `points` and passes
-// a matching `unitLabel` plus a `caption` naming what the line plots.
+// crosshair chart modelled on ProgressionChart. One series: the parent passes
+// `points` with a matching `unitLabel` and a `caption` naming what it plots.
 // Expects points.length >= 2 (parent guards).
 export default function TournamentGameChart({ points, unitLabel, caption }) {
   const svgRef = useRef(null)

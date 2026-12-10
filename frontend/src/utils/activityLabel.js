@@ -33,20 +33,16 @@ export function activityLabel(activity) {
   return [title, ...meta].join(' · ')
 }
 
-// A one-glance teaser for the live-play data behind the game-detail link -
-// cheap enough to compute inline that the feature doesn't stay hidden behind
-// a tap. Null (never "0 pts") whenever the fields aren't there, so it stays
-// blank for pre-backfill or unclassified games. Shared by ActivitySessionRow
-// (History/Dashboard) and GameRow (games + tournament lists) - one definition
-// for the "14 pts · 24% live play" string. "Live play" is on-field time
-// inside a detected point, as opposed to waiting on the line between points;
-// see backend/decisions "the active-play figure".
+// A one-glance teaser behind the game-detail link. Null (never "0 pts")
+// whenever the fields aren't there, so it stays blank for pre-backfill or
+// unclassified games. Shared by ActivitySessionRow (History/Dashboard) and
+// GameRow (games + tournament lists). Points carry a "~": the GPS point
+// detector can split a point at a stoppage or miss a short one, so a game's
+// count is often off by one. The old "% live play" figure was dropped - it
+// depends on the fitted field box, which can miss most of the play.
 export function livePlayTeaser(activity) {
   if (activity.type !== 'Ultimate' || activity.pointsPlayed == null) return null
-  const pts = `${activity.pointsPlayed} pt${activity.pointsPlayed === 1 ? '' : 's'}`
-  if (activity.livePlaySeconds == null) return pts
-  const total = activity.onFieldSeconds + activity.offFieldSeconds + (activity.mixedSeconds ?? 0)
-  if (!total) return pts
-  const livePct = Math.round((activity.livePlaySeconds / total) * 100)
-  return `${pts} · ${livePct}% live play`
+  const pts = `~${activity.pointsPlayed} pt${activity.pointsPlayed === 1 ? '' : 's'}`
+  if (!activity.distanceKm) return pts
+  return `${pts} · ${Number(activity.distanceKm).toFixed(1)} km`
 }

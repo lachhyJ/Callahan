@@ -43,7 +43,6 @@ export function summariseGames(games) {
     totalLiveDistanceKm,
     totalTrackedSeconds,
     totalDistanceKm,
-    avgLiveMinPerPoint: totalPoints ? totalLiveSeconds / 60 / totalPoints : null,
   }
 }
 

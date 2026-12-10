@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { getActivities, getTournaments } from '../api/client'
 import { formatDateRange, formatDateMedium } from '../dateUtils'
-import { formatHoursMinutes } from '../utils/format'
 import { summariseGames, groupByDay, unclassifiedTournamentActivities, compareByPlayOrder } from '../utils/tournamentStats'
 import GameSummaryStats from '../components/GameSummaryStats'
 import TournamentGameChart from '../components/TournamentGameChart'
@@ -21,7 +20,6 @@ export default function TournamentDetailPage() {
   const [unclassified, setUnclassified] = useState([])
   const [tournament, setTournament] = useState(null)
   const [error, setError] = useState(null)
-  const [chartMode, setChartMode] = useState('totals')
 
   const load = useCallback(() => {
     Promise.all([
@@ -77,20 +75,11 @@ export default function TournamentDetailPage() {
   const summary = summariseGames(games)
   const days = groupByDay(games)
 
+  // Distance per game, not live play: live minutes ranked games by how well
+  // the point detector did, not by how they went (AMUC DII review).
   const chartPoints = games
-    .filter((g) => g.livePlaySeconds != null && (chartMode === 'totals' || g.pointsPlayed))
-    .map((g) => ({
-      date: g.date,
-      value:
-        chartMode === 'totals'
-          ? g.livePlaySeconds / 60
-          : g.livePlaySeconds / 60 / g.pointsPlayed,
-    }))
-  const chartUnit = chartMode === 'totals' ? 'min live' : 'min/pt'
-  const chartCaption =
-    chartMode === 'totals'
-      ? 'live-play minutes per game — in the order played'
-      : 'live-play minutes per point played — in the order played'
+    .filter((g) => g.distanceKm)
+    .map((g) => ({ date: g.date, value: Number(g.distanceKm) }))
 
   return (
     <main className="page">
@@ -114,10 +103,9 @@ export default function TournamentDetailPage() {
                 <div className="tournament-day-stats">
                   {d.summary.gamesWithMetrics > 0 ? (
                     <>
-                      <span>{d.summary.totalPoints} pts</span>
-                      <span>{formatHoursMinutes(d.summary.totalLiveSeconds)} live</span>
-                      {d.summary.avgLiveMinPerPoint != null && (
-                        <span>{d.summary.avgLiveMinPerPoint.toFixed(1)} min/pt</span>
+                      <span>~{d.summary.totalPoints} pts</span>
+                      {d.summary.totalDistanceKm > 0 && (
+                        <span>{d.summary.totalDistanceKm.toFixed(1)} km</span>
                       )}
                     </>
                   ) : (
@@ -153,25 +141,7 @@ export default function TournamentDetailPage() {
       <section className="section-gap">
         <h2 className="trend-chart-title">Game by game</h2>
         {chartPoints.length >= 2 && (
-          <>
-            <div className="unit-toggle-row">
-              <button
-                type="button"
-                className={`secondary-btn${chartMode === 'totals' ? ' active' : ''}`}
-                onClick={() => setChartMode('totals')}
-              >
-                Per game
-              </button>
-              <button
-                type="button"
-                className={`secondary-btn${chartMode === 'rates' ? ' active' : ''}`}
-                onClick={() => setChartMode('rates')}
-              >
-                Per point
-              </button>
-            </div>
-            <TournamentGameChart points={chartPoints} unitLabel={chartUnit} caption={chartCaption} />
-          </>
+          <TournamentGameChart points={chartPoints} unitLabel="km" caption="km covered per game — in the order played" />
         )}
         <div className="history-week-list section-gap">
           <div className="history-week">

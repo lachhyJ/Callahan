@@ -1,8 +1,9 @@
 import { formatHoursMinutes } from '../utils/format'
-import FieldSplitBar from './FieldSplitBar'
 
-// Stat cards + field split for a summariseGames() result, shared by the
-// tournament and season pages. extraCards go after Games (e.g. a season's
+// Stat cards for a summariseGames() result, shared by the
+// tournament and season pages. No live / not-live
+// split bar here: on tournament data the fitted field box missed most of the
+// play, so "not live" mostly meant "outside the box" (AMUC DII review). extraCards go after Games (e.g. a season's
 // tournament count). noun names the span in the no-data note.
 export default function GameSummaryStats({ summary, noun, extraCards = null }) {
   const hasMetrics = summary.gamesWithMetrics > 0
@@ -18,28 +19,25 @@ export default function GameSummaryStats({ summary, noun, extraCards = null }) {
           <>
             <div className="stat-card">
               <span className="stat-label">Points played</span>
-              <span className="stat-value">{summary.totalPoints}</span>
+              <span className="stat-value">~{summary.totalPoints}</span>
+              <span className="stat-qualifier">detector, ±1 per game</span>
             </div>
-            <div className="stat-card">
-              <span className="stat-label">Live play</span>
-              <span className="stat-value">{formatHoursMinutes(summary.totalLiveSeconds)}</span>
-            </div>
-            {summary.avgLiveMinPerPoint != null && (
-              <div className="stat-card">
-                <span className="stat-label">Live min / point</span>
-                <span className="stat-value">{summary.avgLiveMinPerPoint.toFixed(1)}</span>
-              </div>
-            )}
             {summary.totalDistanceKm > 0 && (
               <div className="stat-card">
                 <span className="stat-label">Distance covered</span>
                 <span className="stat-value">{summary.totalDistanceKm.toFixed(1)} km</span>
               </div>
             )}
+            <div className="stat-card">
+              <span className="stat-label">Detected live play</span>
+              <span className="stat-value">{formatHoursMinutes(summary.totalLiveSeconds)}</span>
+              <span className="stat-qualifier">at least — misses some points</span>
+            </div>
             {summary.totalLiveDistanceKm > 0 && (
               <div className="stat-card">
-                <span className="stat-label">Distance in play</span>
+                <span className="stat-label">Distance in detected play</span>
                 <span className="stat-value">{summary.totalLiveDistanceKm.toFixed(1)} km</span>
+                <span className="stat-qualifier">at least</span>
               </div>
             )}
           </>
@@ -47,12 +45,11 @@ export default function GameSummaryStats({ summary, noun, extraCards = null }) {
       </div>
 
       {hasMetrics && (
-        <FieldSplitBar
-          liveSeconds={summary.totalLiveSeconds}
-          onFieldSeconds={summary.totalOnFieldSeconds}
-          offFieldSeconds={summary.totalOffFieldSeconds}
-          mixedSeconds={summary.totalMixedSeconds}
-        />
+        <p className="game-method-note">
+          Points and live play come from the GPS point detector, which can split a
+          point at a stoppage or miss a short one, so a game's count can be off by
+          one. Distance covered is Garmin's own figure.
+        </p>
       )}
 
       {hasMetrics && summary.gamesWithMetrics < summary.gameCount && (

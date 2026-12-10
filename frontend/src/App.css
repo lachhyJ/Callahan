@@ -2769,6 +2769,12 @@ td {
   font-variant-numeric: tabular-nums;
 }
 
+/* How far to trust the number above it - detector-derived stats only. */
+.stat-qualifier {
+  font-size: var(--text-xs);
+  color: var(--warning-text);
+}
+
 .chart-single-point-note {
   color: var(--text);
   font-size: var(--text-sm);
