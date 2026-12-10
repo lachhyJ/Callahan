@@ -1259,6 +1259,17 @@ button.
 **How to apply:** to confirm a device has a new credential, read what the device presents,
 not what you built.
 
+### A second device that changes shared state needs a reader on the first
+**2026-12-07.** Giving the watch ±15s and skip buttons exposed a gap: the phone ran its own
+countdown and never read the server's timer, so a change made on the wrist had no way back.
+The web view can't poll while the phone is locked, so native code polls while a rest is
+counting down, faster in the last few seconds. The audio session that keeps the rest beep
+alive keeps the polling alive too. Since **2026-12-10** the same press also arrives over
+Bluetooth, and both routes carry the time left.
+
+**How to apply:** before letting a second device change shared state, check that the first
+one actually reads it.
+
 ---
 
 ## Interface and interaction
