@@ -57,6 +57,19 @@ public class WatchSessionsControllerTests
     }
 
     [Fact]
+    public async Task HalfTimeIsStoredOnTheBlockItFallsIn()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var a = await Synced(db);
+
+        await new WatchSessionsController(db).Put(a.Id, Data() with { HalfTimeLapStarts = [4000] });
+
+        var blocks = await db.WatchBlocks.AsNoTracking().OrderBy(b => b.Index).ToListAsync();
+        Assert.Equal([[], [4000]], blocks.Select(b => b.HalfTimeStarts));
+    }
+
+    [Fact]
     public async Task AReSyncRefreshesBlocksButKeepsAHandRetag()
     {
         using var conn = new SqliteConnection("DataSource=:memory:");

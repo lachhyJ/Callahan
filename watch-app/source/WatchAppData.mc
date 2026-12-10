@@ -34,7 +34,7 @@ class WatchAppData {
         // pressed by mistake and undone); the sync merges the two.
         _join = session.createField("callahan_join", JOIN_ID, FitContributor.DATA_TYPE_UINT8,
             {:mesgType => FitContributor.MESG_TYPE_LAP});
-        // 1 = a point or a field rep, 2 = a rest, 0 = neither.
+        // 1 = a point or a field rep, 2 = a rest, 3 = half time, 0 = neither.
         _phase = session.createField("callahan_phase", PHASE_ID, FitContributor.DATA_TYPE_UINT8,
             {:mesgType => FitContributor.MESG_TYPE_LAP});
     }

@@ -18,8 +18,11 @@ const figures = (group) => {
   }
 }
 
-// The first point's rest is the wait at the line-up, not a rest between points,
-// so it is left out of the typical rest and of the rest comparison.
+// The rest before each half's first point is the wait at the line-up, not a
+// rest between points, so it is left out of the typical rest and comparison.
+const betweenPoints = (points) =>
+  points.filter((p, i) => i > 0 && Boolean(p.secondHalf) === Boolean(points[i - 1].secondHalf))
+
 export function summary(points) {
   const liveSec = sum(points, (p) => p.durationSec)
   const distanceM = sum(points, (p) => p.distanceM)
@@ -28,24 +31,29 @@ export function summary(points) {
     liveSec,
     distanceM,
     metresPerMin: liveSec > 0 ? Math.round((distanceM / liveSec) * 60) : 0,
-    typicalRestSec: median(points.slice(1).map((p) => p.restSec)),
+    typicalRestSec: median(betweenPoints(points).map((p) => p.restSec)),
   }
 }
 
 // A smaller change than this in m per min between halves reads as held.
 const HELD_WITHIN = 0.05
 
-// First half against second half of a block's points, for "did I fade". Null
-// under four points; an odd middle point is left out of both.
+// First half against second half, for "did I fade": either side of half time
+// if it was marked, else the points split down the middle (an odd one left out
+// of both). Null under four points, or under two on a side of half time.
 export function halves(points) {
   if (points.length < 4) return null
+  const marked = points.some((p) => p.secondHalf)
   const n = Math.floor(points.length / 2)
-  const first = figures(points.slice(0, n))
-  const second = figures(points.slice(-n))
+  const before = marked ? points.filter((p) => !p.secondHalf) : points.slice(0, n)
+  const after = marked ? points.filter((p) => p.secondHalf) : points.slice(-n)
+  if (before.length < 2 || after.length < 2) return null
+  const first = figures(before)
+  const second = figures(after)
   const change = second.metresPerMin - first.metresPerMin
   const held = Math.abs(change) <= first.metresPerMin * HELD_WITHIN
   const verdict = held ? 'held' : change < 0 ? 'faded' : 'picked up'
-  return { first, second, verdict }
+  return { first, second, verdict, marked }
 }
 
 // Indexes of the longest point and the one with the most fast running.
@@ -58,7 +66,7 @@ export function standouts(points) {
 // Points after the longer half of rests against points after the shorter half.
 // Null under four rests; an odd middle one is left out of both.
 export function restComparison(points) {
-  const rested = points.slice(1).sort((a, b) => a.restSec - b.restSec)
+  const rested = betweenPoints(points).sort((a, b) => a.restSec - b.restSec)
   if (rested.length < 4) return null
   const n = Math.floor(rested.length / 2)
   const group = (g) => ({ ...figures(g), restSec: median(g.map((p) => p.restSec)), count: g.length })

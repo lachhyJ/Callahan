@@ -86,6 +86,10 @@ class RecordView extends WatchUi.View {
             countColour = Graphics.COLOR_LT_GRAY;
             heading = point ? "POINT " + (_engine.lapsInBlock() / 2).format("%d") : "REST";
             headingColour = point ? Graphics.COLOR_GREEN : Graphics.COLOR_ORANGE;
+            if (_engine.isHalfTime()) {
+                heading = "HALF TIME";
+                headingColour = Graphics.COLOR_BLUE;
+            }
             if (_engine.isPaused()) {
                 heading = "PAUSED";
                 headingColour = Graphics.COLOR_YELLOW;
@@ -109,7 +113,7 @@ class RecordView extends WatchUi.View {
             label = "TIMER"; main = Fmt.clock(_engine.elapsedMs());
             leftLabel = "DIST"; leftValue = Fmt.km(_engine.distanceM());
         } else if (page == 1 && gameplay) {
-            label = _engine.inPoint() ? "THIS POINT" : "THIS REST"; main = Fmt.clock(_engine.lapMs());
+            label = _engine.inPoint() ? "THIS POINT" : (_engine.isHalfTime() ? "HALF TIME" : "THIS REST"); main = Fmt.clock(_engine.lapMs());
             leftLabel = "POINTS"; leftValue = _engine.pointsDone().format("%d");
         } else if (page == 1) {
             label = "LAP TIME"; main = Fmt.clock(_engine.lapMs());
@@ -188,6 +192,9 @@ class RecordDelegate extends WatchUi.BehaviorDelegate {
         if (_engine.canUndo()) {
             menu.addItem(new WatchUi.MenuItem("Undo lap", null, :undo, {}));
         }
+        if (_engine.isGameplay() && !_engine.isHalfTime()) {
+            menu.addItem(new WatchUi.MenuItem("Half time", null, :halfTime, {}));
+        }
         for (var i = 0; i < BlockKinds.count(); i++) {
             menu.addItem(new WatchUi.MenuItem("New " + BlockKinds.label(i), null, i, {}));
         }
@@ -219,6 +226,9 @@ class SessionMenuDelegate extends WatchUi.Menu2InputDelegate {
             WatchUi.popView(WatchUi.SLIDE_DOWN);
         } else if (id == :pause) {
             _engine.pause();
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+        } else if (id == :halfTime) {
+            _engine.startHalfTime();
             WatchUi.popView(WatchUi.SLIDE_DOWN);
         } else if (id == :undo) {
             _engine.undoLap();

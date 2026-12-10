@@ -165,7 +165,7 @@ public class ClubSessionsController : ControllerBase
                 .Select(l => (int)Math.Round(SinceEpoch(l) - offset))
                 .Where(p => p >= b.StartSeconds - 2 && p < b.EndSeconds - 2);
             return GameplayPoints.Build(
-                GameplayPoints.ApplyEdits(presses, row.PressEditsJson), b.EndSeconds, offset, track, hr)
+                GameplayPoints.ApplyEdits(presses, row.PressEditsJson), b.EndSeconds, offset, track, hr, b.HalfTimeStarts)
                 with { WarningsHidden = row.WarningsHidden };
         }
 

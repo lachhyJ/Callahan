@@ -237,7 +237,9 @@ API doesn't return developer fields, so for each new Ultimate activity the
 sync downloads the original recording, reads them with `fitdecode`, merges
 consecutive laps of one block, and PUTs the result to
 `/api/activities/{id}/watch-data`. A native recording has none of the fields
-and sends nothing. That's one extra download per new Ultimate activity, and
+and sends nothing. Half time, marked from the watch's menu, is a lap with
+`callahan_phase` 3; its start is sent so the gameplay analysis counts it as
+neither a point nor a rest. That's one extra download per new Ultimate activity, and
 `--force-laps` re-reads them; Callahan then refreshes the blocks but keeps the
 session type, which may have been changed by hand since.
 

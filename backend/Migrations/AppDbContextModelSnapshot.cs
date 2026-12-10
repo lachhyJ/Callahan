@@ -1615,6 +1615,10 @@ namespace Callahan.Api.Migrations
                     b.Property<int>("EndSeconds")
                         .HasColumnType("INTEGER");
 
+                    b.PrimitiveCollection<string>("HalfTimeStarts")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("Index")
                         .HasColumnType("INTEGER");
 

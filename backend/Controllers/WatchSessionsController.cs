@@ -63,6 +63,8 @@ public class WatchSessionsController(AppDbContext db) : ControllerBase
             {
                 Index = blocks.Count, Name = name, Kind = b.Kind,
                 StartSeconds = b.StartSeconds, EndSeconds = b.EndSeconds,
+                HalfTimeStarts = (request.HalfTimeLapStarts ?? [])
+                    .Where(s => s >= b.StartSeconds && s < b.EndSeconds).ToList(),
             });
         }
 

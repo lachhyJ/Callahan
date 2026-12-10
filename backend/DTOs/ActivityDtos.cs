@@ -265,15 +265,18 @@ public record ClubSessionBlockDto(
 }
 
 // StartSec is seconds from the activity's start. RestSec is the time since the
-// previous point (or the block's first press).
-public record GameplayPointDto(int StartSec, int DurationSec, int RestSec, double DistanceM, double HighSpeedM, int? AvgHr);
+// previous point (or the block's first press, or the end of half time).
+public record GameplayPointDto(int StartSec, int DurationSec, int RestSec, double DistanceM, double HighSpeedM, int? AvgHr)
+{
+    public bool SecondHalf { get; init; }
+}
 
 // Hard running during a rest: the point after it was probably pressed late or
 // not at all.
 public record GameplayFlagDto(int AtSec, double Mps);
 
-// One stretch between two presses. Kind is "point", "rest" or "short" (a
-// point too short to count).
+// One stretch between two presses. Kind is "point", "rest", "short" (a point
+// too short to count) or "half" (half time).
 public record GameplayLapDto(int StartSec, int DurationSec, string Kind, double DistanceM, double HighSpeedM, int? AvgHr);
 
 public record GameplayAnalysisDto(

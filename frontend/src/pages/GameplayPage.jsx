@@ -60,7 +60,7 @@ function Findings({ points }) {
     <ul className="game-lines">
       {split && (
         <li>
-          <strong>{verdicts[split.verdict]}:</strong> {split.first.metresPerMin} → {split.second.metresPerMin} m/min, first half of points to second. Fast m a point {split.first.fastPerPoint} → {split.second.fastPerPoint}.
+          <strong>{verdicts[split.verdict]}:</strong> {split.first.metresPerMin} → {split.second.metresPerMin} m/min, {split.marked ? 'first half to second' : 'first half of points to second'}. Fast m a point {split.first.fastPerPoint} → {split.second.fastPerPoint}.
         </li>
       )}
       {out && (
@@ -175,8 +175,12 @@ export default function GameplayPage() {
   const metric = metrics.find((m) => m.key === metricKey) ?? metrics[0]
   const totals = summary(points)
   const numberOf = new Map(points.map((p, i) => [p.startSec, i + 1]))
-  const rows = withWarnings(view === 'points' ? points : laps, warningsHidden ? [] : flags)
-  const lapName = (lap) => lap.kind === 'rest' ? 'Rest' : lap.kind === 'short' ? 'Short press' : 'Point'
+  // The points list gets a half-time line too, so the two halves read apart.
+  const listed = view === 'points'
+    ? [...points, ...laps.filter((l) => l.kind === 'half')].sort((a, b) => a.startSec - b.startSec)
+    : laps
+  const rows = withWarnings(listed, warningsHidden ? [] : flags)
+  const lapName = (lap) => lap.kind === 'rest' ? 'Rest' : lap.kind === 'short' ? 'Short press' : lap.kind === 'half' ? 'Half time' : 'Point'
 
   return (
     <main className="page">
@@ -226,6 +230,15 @@ export default function GameplayPage() {
               return (
                 <li key={`w${warning.atSec}`} className="game-warning">
                   Hard running in a rest, up to {warning.mps.toFixed(1)} m/s at {when(warning.atSec)}. A press may be late or missing.
+                </li>
+              )
+            }
+            if (view === 'points' && row.kind === 'half') {
+              return (
+                <li key={row.startSec}>
+                  <div className="game-list-row game-list-quiet">
+                    <span>Half time</span><span>{when(row.startSec)}</span><span>{formatElapsed(row.durationSec)}</span><span />
+                  </div>
                 </li>
               )
             }

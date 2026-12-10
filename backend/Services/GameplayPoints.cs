@@ -4,7 +4,8 @@ using Callahan.Api.DTOs;
 namespace Callahan.Api.Services;
 
 // Points in a gameplay block, read from the lap presses. The watch's rule: the
-// first lap is the line-up (rest), then point, rest, point. Pure.
+// first lap is the line-up (rest), then point, rest, point. A half-time lap is
+// neither, and the lap after it is a rest again. Pure.
 public static class GameplayPoints
 {
     // A press this close to a recorded one is the same press.
@@ -38,13 +39,15 @@ public static class GameplayPoints
     // counts from its first sample, `offset` seconds after that.
     public static GameplayAnalysisDto Build(
         IReadOnlyList<int> presses, int blockEnd, double offset,
-        IReadOnlyList<TrackSample> track, IReadOnlyList<int?>? hr)
+        IReadOnlyList<TrackSample> track, IReadOnlyList<int?>? hr, IReadOnlyList<int>? halfTimeStarts = null)
     {
         var points = new List<GameplayPointDto>();
         var flags = new List<GameplayFlagDto>();
         var laps = new List<GameplayLapDto>();
         var inside = presses.Where(p => p < blockEnd).ToList();
         int restFrom = inside.Count > 0 ? inside[0] : blockEnd;
+
+        bool restNext = true, secondHalf = false;
 
         for (int i = 0; i < inside.Count; i++)
         {
@@ -60,10 +63,17 @@ public static class GameplayPoints
             var beats = hr is null ? [] : idx.Where(k => hr[k] is not null).Select(k => hr[k]!.Value).ToList();
             int? avgHr = beats.Count == 0 ? null : (int)Math.Round(beats.Average());
 
-            var kind = i % 2 == 0 ? "rest" : end - start < MinPointSeconds ? "short" : "point";
+            bool halfTime = halfTimeStarts?.Any(h => Math.Abs(h - start) <= PressMatchSeconds) == true;
+            var kind = halfTime ? "half" : restNext ? "rest" : end - start < MinPointSeconds ? "short" : "point";
+            restNext = halfTime || !restNext;
             laps.Add(new GameplayLapDto(start, end - start, kind, Math.Round(metres), figures.HighSpeedDistanceM, avgHr));
 
-            if (kind == "rest")
+            if (halfTime)
+            {
+                secondHalf = true;
+                restFrom = end;
+            }
+            else if (kind == "rest")
             {
                 // Two samples, so one GPS spike doesn't raise a flag.
                 var fast = idx.Where(k => track[k].Spd >= ClubSessionMetrics.HighSpeedMps).ToList();
@@ -75,7 +85,8 @@ public static class GameplayPoints
             else if (kind == "point")
             {
                 points.Add(new GameplayPointDto(
-                    start, end - start, start - restFrom, Math.Round(metres), figures.HighSpeedDistanceM, avgHr));
+                    start, end - start, start - restFrom, Math.Round(metres), figures.HighSpeedDistanceM, avgHr)
+                    { SecondHalf = secondHalf });
                 restFrom = end;
             }
         }

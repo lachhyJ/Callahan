@@ -6,7 +6,9 @@ public record WatchBlockData(string? Name, string? Kind, int StartSeconds, int E
 // PUT /api/activities/{id}/watch-data, sent by the Garmin sync.
 // JoinedLapStarts: seconds (from the first lap's start) of laps the watch
 // flagged as continuing the previous one; those laps are merged.
-public record WatchDataRequest(int SessionTypeId, List<WatchBlockData>? Blocks, List<int>? JoinedLapStarts = null);
+// HalfTimeLapStarts: on the same clock, laps that are half time.
+public record WatchDataRequest(int SessionTypeId, List<WatchBlockData>? Blocks, List<int>? JoinedLapStarts = null,
+    List<int>? HalfTimeLapStarts = null);
 
 public record WatchBlockDto(string Name, string Kind, int StartSeconds, int EndSeconds);
 

@@ -28,6 +28,8 @@ class BlockEngine {
     private var _lastLapM as Float? = null;
 
     private var _paused as Boolean = false;
+    // Half time is a lap inside the gameplay block, not a block of its own.
+    private var _halfTime as Boolean = false;
 
     // One level of undo for the lap button. The recording keeps the lap that
     // was pressed (a Connect IQ app can't delete one), so undo restores the
@@ -35,6 +37,8 @@ class BlockEngine {
     // previous one; the sync merges the two.
     private var _canUndo as Boolean = false;
     private var _joined as Boolean = false;
+    private var _undoLapsInBlock as Number = 1;
+    private var _undoHalfTime as Boolean = false;
     private var _undoLapStartMs as Number = 0;
     private var _undoLapStartM as Float = 0.0;
     private var _undoLastMs as Number? = null;
@@ -50,7 +54,8 @@ class BlockEngine {
     // In a gameplay block laps alternate: the first is the line-up before the
     // first point (rest), then point, rest, point... Lachlan presses at the
     // start and the end of every point.
-    function inPoint() as Boolean { return isGameplay() && _lapsInBlock % 2 == 0; }
+    function inPoint() as Boolean { return isGameplay() && !_halfTime && _lapsInBlock % 2 == 0; }
+    function isHalfTime() as Boolean { return _halfTime; }
     function pointsDone() as Number { return (_lapsInBlock - 1) / 2; }
     function isWarmup() as Boolean { return _blocks == 1; }
 
@@ -100,23 +105,45 @@ class BlockEngine {
         _paused = false;
     }
 
-    // A lap inside the current block (BACK/LAP).
+    // A lap inside the current block (BACK/LAP). At half time it ends the
+    // break, and the next lap is always a rest.
     function lap() as Void {
+        if (_paused) { return; }
+        pressLap(false);
+    }
+
+    function startHalfTime() as Void {
+        if (!isGameplay() || _halfTime) { return; }
+        resume();
+        pressLap(true);
+    }
+
+    private function pressLap(startsHalfTime as Boolean) as Void {
         var session = _session;
-        if (session == null || _paused) { return; }
+        if (session == null) { return; }
+        _undoLapsInBlock = _lapsInBlock;
+        _undoHalfTime = _halfTime;
         _undoLapStartMs = _lapStartMs;
         _undoLapStartM = _lapStartM;
         _undoLastMs = _lastLapMs;
         _undoLastM = _lastLapM;
         session.addLap();
         closeLap();
-        _lapsInBlock += 1;
+        if (startsHalfTime) {
+            _halfTime = true;
+        } else if (_halfTime) {
+            _halfTime = false;
+            // Rests are the odd laps; the half-time lap isn't counted.
+            if (_lapsInBlock % 2 == 0) { _lapsInBlock += 1; }
+        } else {
+            _lapsInBlock += 1;
+        }
         _canUndo = true;
         _joined = false;
         writeData();
     }
 
-    function canUndo() as Boolean { return _canUndo && _lapsInBlock > 1; }
+    function canUndo() as Boolean { return _canUndo; }
 
     // Takes back the last lap press: the figures go back as if it hadn't
     // happened, and the lap running now is flagged as joining the one before.
@@ -126,7 +153,8 @@ class BlockEngine {
         _lapStartM = _undoLapStartM;
         _lastLapMs = _undoLastMs;
         _lastLapM = _undoLastM;
-        _lapsInBlock -= 1;
+        _lapsInBlock = _undoLapsInBlock;
+        _halfTime = _undoHalfTime;
         _canUndo = false;
         _joined = true;
         writeData();
@@ -236,6 +264,7 @@ class BlockEngine {
         _blockKind = kind;
         _blockStartMs = elapsedMs();
         _lapsInBlock = 1;
+        _halfTime = false;
         _blocks += 1;
         _joined = false;
         writeData();
@@ -245,7 +274,7 @@ class BlockEngine {
         var data = _data;
         if (data != null) {
             var phase = _fieldPhase;
-            if (phase == null) { phase = !isGameplay() ? 0 : (inPoint() ? 1 : 2); }
+            if (phase == null) { phase = !isGameplay() ? 0 : (_halfTime ? 3 : (inPoint() ? 1 : 2)); }
             data.set(_typeId, _blockName, BlockKinds.wire(_blockKind), _joined, phase);
         }
     }

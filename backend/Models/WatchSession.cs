@@ -29,4 +29,6 @@ public class WatchBlock
     public string Kind { get; set; } = "";
     public int StartSeconds { get; set; }
     public int EndSeconds { get; set; }
+    // Starts of the half-time laps inside the block, same clock as above.
+    public List<int> HalfTimeStarts { get; set; } = new();
 }

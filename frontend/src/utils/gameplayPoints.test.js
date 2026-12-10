@@ -21,6 +21,7 @@ describe('halves', () => {
       first: { metresPerMin: 120, fastPerPoint: 30 },
       second: { metresPerMin: 60, fastPerPoint: 5 },
       verdict: 'faded',
+      marked: false,
     })
   })
 
@@ -31,6 +32,14 @@ describe('halves', () => {
     [106, 'picked up'],
   ])('reads %i m/min after 100 as %s', (second, verdict) => {
     expect(halves([p(60, 100, 0), p(60, 100, 0), p(60, second, 0), p(60, second, 0)]).verdict).toBe(verdict)
+  })
+
+  it('splits at half time when it was marked, and drops the line-up wait after it', () => {
+    const second = (m) => ({ ...p(60, m, 0, 500), secondHalf: true })
+    const points = [p(60, 100, 0, 900), p(60, 100, 0, 60), p(60, 100, 0, 80), second(50), second(50)]
+    expect(halves(points)).toMatchObject({ first: { metresPerMin: 100 }, second: { metresPerMin: 50 }, marked: true })
+    expect(summary(points).typicalRestSec).toBe(80)
+    expect(halves(points.slice(0, 4))).toBeNull()
   })
 
   it('says nothing for fewer than four points', () => {

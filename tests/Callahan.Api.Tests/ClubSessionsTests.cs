@@ -79,6 +79,21 @@ public class ClubSessionsTests
         Assert.Empty(fixedUp.Flags);
     }
 
+    [Theory]
+    [InlineData(150)] // pressed during a point
+    [InlineData(165)] // pressed during the rest after it
+    public void GameplayPoints_HalfTimeIsNeitherPointNorRest_AndARestFollowsIt(int halfAt)
+    {
+        int[] before = halfAt == 150 ? [0, 100] : [0, 100, 160];
+        int[] presses = [.. before, halfAt, 500, 560];
+
+        var a = GameplayPoints.Build(presses, 700, 0, [], null, [halfAt + 1]);
+
+        Assert.Equal(["rest", "point", .. halfAt == 150 ? Array.Empty<string>() : ["rest"], "half", "rest", "point"],
+            a.Laps.Select(l => l.Kind));
+        Assert.Equal([(100, false, 100), (560, true, 60)], a.Points.Select(p => (p.StartSec, p.SecondHalf, p.RestSec)));
+    }
+
     [Fact]
     public async Task Analysis_IsOptIn_OnlyForAGameplayBlock_AndSurvivesBlocksBeingReplaced()
     {
