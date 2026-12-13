@@ -1288,6 +1288,18 @@ Bluetooth, and both routes carry the time left.
 **How to apply:** before letting a second device change shared state, check that the first
 one actually reads it.
 
+### The watch app ignores the touch screen by using key-only delegates
+**2026-12-13.** A long sleeve brushing the watch face opened the menu mid-session. Making
+the delegate's `onTap` and `onSwipe` return true looked like the fix and did nothing: a
+`BehaviorDelegate` turns a tap into its Select behaviour and a swipe into a page change
+before any touch handler runs, so the simulator still started a session on a tap. The
+recording, picker and gym screens now use an `InputDelegate` that reads physical keys only.
+The menus and the discard confirmation, which open only from a button, still accept touch.
+
+**How to apply:** to switch touch off on a Connect IQ screen, don't override the touch
+handlers on a `BehaviorDelegate`; take an `InputDelegate` and handle `onKey`. Test with a
+tap in the simulator.
+
 ---
 
 ## Interface and interaction
