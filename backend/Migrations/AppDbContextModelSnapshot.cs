@@ -1038,14 +1038,17 @@ namespace Callahan.Api.Migrations
                     b.Property<int>("BlockStartSeconds")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("CheckedFlagsJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("Enabled")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("PressEditsJson")
+                    b.Property<string>("Notes")
                         .HasColumnType("TEXT");
 
-                    b.Property<bool>("WarningsHidden")
-                        .HasColumnType("INTEGER");
+                    b.Property<string>("PressEditsJson")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 

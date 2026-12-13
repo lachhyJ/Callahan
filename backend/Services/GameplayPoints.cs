@@ -16,6 +16,18 @@ public static class GameplayPoints
     private sealed record Edits(List<int>? Add, List<int>? Remove);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    // How many presses the hand corrections add and remove, for the Detail tab.
+    public static (int Added, int Removed) CountEdits(string? editsJson)
+    {
+        if (string.IsNullOrWhiteSpace(editsJson)) return (0, 0);
+        try
+        {
+            var edits = JsonSerializer.Deserialize<Edits>(editsJson, Json);
+            return (edits?.Add?.Count ?? 0, edits?.Remove?.Count ?? 0);
+        }
+        catch (JsonException) { return (0, 0); }
+    }
+
     public static List<int> ApplyEdits(IEnumerable<int> presses, string? editsJson)
     {
         Edits? edits = null;

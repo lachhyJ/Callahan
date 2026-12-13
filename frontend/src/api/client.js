@@ -758,9 +758,18 @@ export function setGameplayAnalysis(activityId, blockStartSeconds, enabled) {
   })
 }
 
-export function setGameplayWarningsHidden(activityId, hidden) {
-  return apiFetch(`/api/club-sessions/${activityId}/analysis/warnings`, {
+// The player's own account of what happened in one gameplay block.
+export function setGameplayNotes(activityId, blockStartSeconds, notes) {
+  return apiFetch(`/api/club-sessions/${activityId}/analysis/notes`, {
     method: 'PUT',
-    body: JSON.stringify({ hidden }),
+    body: JSON.stringify({ blockStartSeconds, notes }),
+  })
+}
+
+// Replaces the set of flags marked checked on one gameplay block.
+export function setGameplayChecked(activityId, blockStartSeconds, flags) {
+  return apiFetch(`/api/club-sessions/${activityId}/analysis/checked`, {
+    method: 'PUT',
+    body: JSON.stringify({ blockStartSeconds, flags }),
   })
 }

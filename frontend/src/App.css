@@ -6563,3 +6563,128 @@ td {
 .garmin-name-row .activity-classify-btn {
   min-width: 44px;
 }
+
+/* Gameplay analysis: the Game / Detail tabs and the Detail tab's parts. */
+.gp-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  margin: var(--space-sm) 0 var(--space-md);
+}
+.gp-tabs button {
+  min-height: 44px;
+  padding: 0 var(--space-md);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  margin-bottom: -1px;
+  font-size: var(--text-sm);
+  color: var(--text);
+  touch-action: manipulation;
+  user-select: none;
+}
+.gp-tabs button[aria-selected='true'] { color: var(--text-h); border-bottom-color: var(--accent); }
+.gp-badge {
+  display: inline-block;
+  min-width: 1.25rem;
+  margin-left: var(--space-xs);
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  color: var(--warning-text);
+  background: var(--warning-bg);
+}
+.gp-panel { display: flex; flex-direction: column; gap: var(--space-lg); }
+.gp-panel .trend-chart-title { margin-top: 0; }
+.gp-headline { margin: 0; font-size: var(--text-base); color: var(--text-h); }
+.gp-pills { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-top: var(--space-xs); }
+.gp-pill {
+  min-height: 44px;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: transparent;
+  font-size: var(--text-sm);
+  color: var(--text-h);
+  touch-action: manipulation;
+  user-select: none;
+}
+.gp-readout {
+  margin-top: var(--space-xs);
+  padding: var(--space-sm);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  font-size: var(--text-sm);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.gp-readout strong { color: var(--text-h); }
+.gp-readout .game-list-detail { padding: var(--space-xs) 0 0; }
+
+.gp-counts { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.gp-counts td { padding: var(--space-xs) 0; border-top: 1px solid var(--border); }
+.gp-counts td:last-child { text-align: right; color: var(--text-h); font-variant-numeric: tabular-nums; }
+.gp-counts td.gp-warn { color: var(--warning-text); }
+.gp-count-note { font-weight: 400; color: var(--text-tertiary); }
+
+.gp-checks { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-xs); }
+.gp-check {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-sm);
+  border-left: 3px solid var(--warning-text);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+.gp-check strong { color: var(--text-h); }
+.gp-check-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.gp-check-done { border-left-color: var(--border); opacity: 0.65; }
+.gp-save { min-width: 44px; }
+.gp-lap-flagged .game-list-row { color: var(--warning-text); }
+
+/* Presses against GPS: two rows on one clock, zoomable. */
+.pvg { }
+.pvg-controls { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2xs); }
+.pvg-controls h2 { margin: 0; }
+.pvg-zoom { display: inline-flex; align-items: center; gap: var(--space-xs); font-size: var(--text-sm); color: var(--text); }
+.pvg-zoom button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: var(--text-lg);
+  touch-action: manipulation;
+  user-select: none;
+}
+.pvg-frame { display: grid; grid-template-columns: 3.75rem 1fr; gap: var(--space-2xs); }
+.pvg-gutter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+.pvg-gutter span { height: 32px; line-height: 32px; }
+.pvg-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+.pvg-inner { position: relative; cursor: pointer; padding-bottom: 20px; }
+.pvg-row { position: relative; height: 32px; margin-bottom: 6px; border-radius: var(--radius-sm); background: var(--surface-sunken); overflow: hidden; }
+.pvg-lap, .pvg-gps { position: absolute; top: 0; bottom: 0; border-right: 1px solid var(--bg); }
+.pvg-lap-point, .pvg-swatch.pvg-lap-point { background: var(--accent); opacity: 0.6; }
+.pvg-lap-rest { background: transparent; }
+.pvg-lap-short { background: var(--warning-text); opacity: 0.5; }
+.pvg-lap-half, .pvg-swatch.pvg-lap-half { background: var(--warning-text); opacity: 0.35; }
+.pvg-lap-picked { outline: 1.5px solid var(--text-h); outline-offset: -1.5px; }
+.pvg-gps-on, .pvg-swatch.pvg-gps-on { background: var(--text-tertiary); opacity: 0.55; }
+.pvg-gps-off { background: transparent; }
+.pvg-flag { position: absolute; top: 0; height: 70px; width: 2px; background: var(--warning-text); pointer-events: none; }
+.pvg-cursor { position: absolute; top: 0; height: 70px; width: 1px; background: var(--text-h); pointer-events: none; }
+.pvg-ticks { position: absolute; left: 0; right: 0; bottom: 0; height: 16px; }
+.pvg-tick { position: absolute; transform: translateX(-50%); font-size: var(--text-2xs); color: var(--text-tertiary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pvg-detail { min-height: 2.6em; margin: var(--space-xs) 0; font-size: var(--text-sm); color: var(--text); }
+.pvg-detail strong { color: var(--text-h); }
+.pvg-legend { display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-md); font-size: var(--text-xs); color: var(--text); }
+.pvg-legend span { display: inline-flex; align-items: center; gap: var(--space-2xs); }
+.pvg-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.pvg-swatch-flag { background: var(--warning-text); }

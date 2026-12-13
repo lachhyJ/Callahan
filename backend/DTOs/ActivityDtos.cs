@@ -285,9 +285,16 @@ public record GameplayLapDto(int StartSec, int DurationSec, string Kind, double 
 public record GameplayAnalysisDto(
     IReadOnlyList<GameplayPointDto> Points, IReadOnlyList<GameplayFlagDto> Flags, IReadOnlyList<GameplayLapDto> Laps)
 {
-    public bool WarningsHidden { get; init; }
+    // Hand corrections made to the lap presses (see GameplayAnalysis.PressEditsJson).
+    public int EditsAdded { get; init; }
+    public int EditsRemoved { get; init; }
+    public string? Notes { get; init; }
+    // Keys of the flags the player has marked checked.
+    public IReadOnlyList<string> CheckedFlags { get; init; } = [];
 }
 
 public record GameplayAnalysisRequest(int BlockStartSeconds, bool Enabled);
 
-public record GameplayWarningsRequest(bool Hidden);
+public record GameplayNotesRequest(int BlockStartSeconds, string? Notes);
+
+public record GameplayCheckedRequest(int BlockStartSeconds, List<string> Flags);

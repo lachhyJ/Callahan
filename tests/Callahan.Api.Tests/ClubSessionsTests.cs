@@ -11,6 +11,7 @@ public class ClubSessionsTests
 {
     private const int Pod = 6;
     private const int ClubTraining = 7;
+    private const int Game = 8;
 
     private static TrackSample S(double t, double spd) => new(t, 0, 0, spd);
 
@@ -121,7 +122,6 @@ public class ClubSessionsTests
 
         Assert.Null((await Block()).Analysis);
         Assert.IsType<NotFoundResult>(await c.PutAnalysis(id, new(99, true)));
-        Assert.IsType<NotFoundResult>(await c.PutAnalysisWarnings(id, new(true))); // nothing opted in yet
         Assert.IsType<NoContentResult>(await c.PutAnalysis(id, new(0, true)));
         Assert.Equal(60, Assert.Single((await Block()).Analysis!.Points).StartSec);
 
@@ -130,22 +130,70 @@ public class ClubSessionsTests
         await db.SaveChangesAsync();
         Assert.NotNull((await Block()).Analysis);
 
-        Assert.False((await Block()).Analysis!.WarningsHidden);
-        Assert.IsType<NoContentResult>(await c.PutAnalysisWarnings(id, new(true)));
-        Assert.True((await Block()).Analysis!.WarningsHidden);
-
-        // Hidden for the session: a block opted in afterwards starts hidden too.
-        session = db.WatchSessions.Single();
-        session.Blocks.Add(new WatchBlock { Name = "Gameplay", Kind = "gameplay", Index = 1, StartSeconds = 400, EndSeconds = 600 });
-        await db.SaveChangesAsync();
-        await c.PutAnalysis(id, new(400, true));
-        Assert.True(db.GameplayAnalyses.Single(g => g.BlockStartSeconds == 400).WarningsHidden);
-
-        await c.PutAnalysisWarnings(id, new(false));
-        Assert.DoesNotContain(db.GameplayAnalyses, g => g.WarningsHidden);
-
         await c.PutAnalysis(id, new(0, false));
         Assert.Null((await Block()).Analysis);
+    }
+
+    [Fact]
+    public async Task Analysis_ForAGame_IsOnUnlessSwitchedOff_AndKeepsNotesAndCheckedFlags()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var id = await Add(db, Game, new DateOnly(2026, 12, 12), "{}", track: false);
+        var start = new DateTime(2026, 12, 12, 8, 0, 0, DateTimeKind.Utc);
+        db.Activities.Single(x => x.Id == id).Track = new ActivityTrack
+        {
+            StartEpochMs = new DateTimeOffset(start).ToUnixTimeMilliseconds(), SampleCount = 4,
+            SamplesJson = """{"t":[0,70,130,300],"lat":[0,0,0,0],"lon":[0,0,0,0],"spd":[1,2,2,0]}""",
+        };
+        db.ActivityLaps.Add(new ActivityLap { ActivityId = id, LapIndex = 1, StartTimeGmt = start, DurationSeconds = 60 });
+        db.ActivityLaps.Add(new ActivityLap { ActivityId = id, LapIndex = 2, StartTimeGmt = start.AddSeconds(60), DurationSeconds = 120 });
+        db.WatchSessions.Add(new WatchSession
+        {
+            ActivityId = id, ActivitySessionTypeId = Game,
+            Blocks = [new WatchBlock { Name = "Gameplay", Kind = "gameplay", StartSeconds = 0, EndSeconds = 300 }],
+        });
+        await db.SaveChangesAsync();
+        var c = new ClubSessionsController(db);
+        async Task<Callahan.Api.DTOs.ClubSessionBlockDto> Block() =>
+            ((Callahan.Api.DTOs.ClubSessionStreamDto)((OkObjectResult)(await c.GetStream(id)).Result!).Value!).Blocks.Single();
+
+        // No opt-in row, still analysed.
+        var first = (await Block()).Analysis!;
+        Assert.Equal(60, Assert.Single(first.Points).StartSec);
+        Assert.Null(first.Notes);
+        Assert.Empty(first.CheckedFlags);
+
+        Assert.IsType<NoContentResult>(await c.PutAnalysisNotes(id, new(0, "  missed a press near 25:10  ")));
+        Assert.IsType<NoContentResult>(await c.PutAnalysisChecked(id, new(0, ["rest:1285", "rest:1285", "long:9"])));
+        var saved = (await Block()).Analysis!;
+        Assert.Equal("missed a press near 25:10", saved.Notes);
+        Assert.Equal(new[] { "rest:1285", "long:9" }, saved.CheckedFlags);
+
+        // Cleared by sending nothing; a block that doesn't exist, or junk, is refused.
+        await c.PutAnalysisNotes(id, new(0, " "));
+        await c.PutAnalysisChecked(id, new(0, []));
+        Assert.Null((await Block()).Analysis!.Notes);
+        Assert.Empty((await Block()).Analysis!.CheckedFlags);
+        Assert.IsType<NotFoundResult>(await c.PutAnalysisNotes(id, new(99, "x")));
+        Assert.IsType<BadRequestObjectResult>(await c.PutAnalysisNotes(id, new(0, new string('x', 4001))));
+        Assert.IsType<BadRequestObjectResult>(await c.PutAnalysisChecked(id, new(0, [new string('k', 41)])));
+
+        // Switching it off keeps the notes row and hides the analysis.
+        await c.PutAnalysis(id, new(0, false));
+        Assert.Null((await Block()).Analysis);
+        await c.PutAnalysis(id, new(0, true));
+        Assert.NotNull((await Block()).Analysis);
+    }
+
+    [Fact]
+    public async Task Stream_IsNotServedForOtherSessionTypes()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var pod = await Add(db, Pod, new DateOnly(2026, 12, 12), "{}", track: true);
+        Assert.IsType<NotFoundResult>((await new ClubSessionsController(db).GetStream(pod)).Result);
+        Assert.IsType<NotFoundResult>(await new ClubSessionsController(db).PutAnalysis(pod, new(0, true)));
     }
 
     private static async Task<int> Add(Callahan.Api.Data.AppDbContext db, int typeId, DateOnly date, string raw, bool track)

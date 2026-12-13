@@ -10,13 +10,19 @@ using Microsoft.EntityFrameworkCore;
 namespace Callahan.Api.Controllers;
 
 // Club Training sessions: any Ultimate activity carrying the Club Training tag
-// (primary or extra), newest first.
+// (primary or extra), newest first. The stream and gameplay-analysis routes
+// below also serve Games: the analysis belongs to a recording's watch blocks,
+// not to what kind of session it was tagged as.
 [ApiController]
 [Authorize]
 [Route("api/club-sessions")]
 public class ClubSessionsController : ControllerBase
 {
     private const string ClubTrainingName = "Club Training";
+    private const string GameName = "Game";
+    private const int MaxNotesLength = 4000;
+    private const int MaxCheckedFlags = 200;
+    private const int MaxFlagKeyLength = 40;
 
     // Club sessions only count from this date (set 2026-11-23: from the Wednesday
     // session just gone). Earlier Club Training activities keep their tag but are
@@ -36,6 +42,12 @@ public class ClubSessionsController : ControllerBase
     private IQueryable<Activity> ClubQuery() => _db.Activities.AsNoTracking()
         .Where(a => a.Type == ActivityType.Ultimate && a.Date >= CountFrom
             && a.SessionTags.Any(t => t.SessionType.Name == ClubTrainingName));
+
+    // Activities whose gameplay blocks can be analysed: club sessions (from any
+    // date) and games.
+    private IQueryable<Activity> GameplayQuery() => _db.Activities.AsNoTracking()
+        .Where(a => a.Type == ActivityType.Ultimate
+            && a.SessionTags.Any(t => t.SessionType.Name == ClubTrainingName || t.SessionType.Name == GameName));
 
     [HttpGet]
     public async Task<ActionResult<List<ClubSessionDto>>> GetAll()
@@ -62,8 +74,13 @@ public class ClubSessionsController : ControllerBase
     [HttpGet("{id}/stream")]
     public async Task<ActionResult<ClubSessionStreamDto>> GetStream(int id)
     {
-        var row = await ClubQuery().Where(a => a.Id == id)
-            .Select(a => new { Json = (string?)a.Track!.SamplesJson, Start = (long?)a.Track.StartEpochMs })
+        var row = await GameplayQuery().Where(a => a.Id == id)
+            .Select(a => new
+            {
+                Json = (string?)a.Track!.SamplesJson,
+                Start = (long?)a.Track.StartEpochMs,
+                IsGame = a.SessionTags.Any(t => t.SessionType.Name == GameName),
+            })
             .FirstOrDefaultAsync();
         if (row is null) return NotFound();
         if (row.Json is null || row.Start is null) return NoContent();
@@ -102,55 +119,88 @@ public class ClubSessionsController : ControllerBase
             .ToListAsync();
 
         var analyses = await _db.GameplayAnalyses.AsNoTracking()
-            .Where(g => g.ActivityId == id && g.Enabled)
+            .Where(g => g.ActivityId == id)
             .ToListAsync();
         var track = ActivitiesController.TryDecodeTrack(row.Json) ?? [];
 
-        return Ok(new ClubSessionStreamDto(t, s.Spd, hr, lapDtos, ToBlockDtos(watchBlocks, laps, epoch, s, hr, analyses, track)));
+        return Ok(new ClubSessionStreamDto(t, s.Spd, hr, lapDtos, ToBlockDtos(watchBlocks, laps, epoch, s, hr, analyses, track, row.IsGame)));
     }
 
     // Opt a gameplay block in to (or out of) point analysis. Opting out keeps
-    // any press corrections.
+    // any press corrections. Games start opted in; club sessions start out.
     [HttpPut("{id}/analysis")]
     public async Task<IActionResult> PutAnalysis(int id, GameplayAnalysisRequest request)
     {
-        if (!await ClubQuery().AnyAsync(a => a.Id == id)) return NotFound();
-        if (!await _db.WatchBlocks.AnyAsync(b => b.WatchSession!.ActivityId == id
-                && b.Kind == "gameplay" && b.StartSeconds == request.BlockStartSeconds))
-            return NotFound();
-
-        var row = await _db.GameplayAnalyses.FirstOrDefaultAsync(
-            g => g.ActivityId == id && g.BlockStartSeconds == request.BlockStartSeconds);
-        if (row is null)
-            _db.GameplayAnalyses.Add(row = new GameplayAnalysis
-            {
-                ActivityId = id,
-                BlockStartSeconds = request.BlockStartSeconds,
-                // A block opted in later follows what the session already chose.
-                WarningsHidden = await _db.GameplayAnalyses.AnyAsync(g => g.ActivityId == id && g.WarningsHidden),
-            });
+        var row = await RowFor(id, request.BlockStartSeconds);
+        if (row is null) return NotFound();
         row.Enabled = request.Enabled;
         await _db.SaveChangesAsync();
         return NoContent();
     }
 
-    // Hides (or restores) the check-these-presses warnings for the whole session.
-    [HttpPut("{id}/analysis/warnings")]
-    public async Task<IActionResult> PutAnalysisWarnings(int id, GameplayWarningsRequest request)
+    // The player's own account of what happened in the block.
+    [HttpPut("{id}/analysis/notes")]
+    public async Task<IActionResult> PutAnalysisNotes(int id, GameplayNotesRequest request)
     {
-        if (!await ClubQuery().AnyAsync(a => a.Id == id)) return NotFound();
-        var rows = await _db.GameplayAnalyses.Where(g => g.ActivityId == id).ToListAsync();
-        if (rows.Count == 0) return NotFound();
-        foreach (var row in rows) row.WarningsHidden = request.Hidden;
+        var notes = request.Notes?.Trim();
+        if (notes?.Length > MaxNotesLength) return BadRequest(new { error = $"Notes are limited to {MaxNotesLength} characters." });
+        var row = await RowFor(id, request.BlockStartSeconds);
+        if (row is null) return NotFound();
+        row.Notes = string.IsNullOrEmpty(notes) ? null : notes;
         await _db.SaveChangesAsync();
         return NoContent();
+    }
+
+    // Replaces the set of flags marked checked. Keys are made by the screen.
+    [HttpPut("{id}/analysis/checked")]
+    public async Task<IActionResult> PutAnalysisChecked(int id, GameplayCheckedRequest request)
+    {
+        var keys = request.Flags.Distinct().ToList();
+        if (keys.Count > MaxCheckedFlags || keys.Any(k => string.IsNullOrWhiteSpace(k) || k.Length > MaxFlagKeyLength))
+            return BadRequest(new { error = "Invalid flag keys." });
+        var row = await RowFor(id, request.BlockStartSeconds);
+        if (row is null) return NotFound();
+        row.CheckedFlagsJson = keys.Count == 0 ? null : JsonSerializer.Serialize(keys);
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    // The analysis row for one gameplay block, added (tracked) when it has none
+    // yet; null when the activity can't be analysed or has no such block.
+    private async Task<GameplayAnalysis?> RowFor(int id, int blockStartSeconds)
+    {
+        var activity = await GameplayQuery().Where(a => a.Id == id)
+            .Select(a => new { IsGame = a.SessionTags.Any(t => t.SessionType.Name == GameName) })
+            .FirstOrDefaultAsync();
+        if (activity is null) return null;
+        if (!await _db.WatchBlocks.AnyAsync(b => b.WatchSession!.ActivityId == id
+                && b.Kind == "gameplay" && b.StartSeconds == blockStartSeconds))
+            return null;
+
+        var row = await _db.GameplayAnalyses.FirstOrDefaultAsync(
+            g => g.ActivityId == id && g.BlockStartSeconds == blockStartSeconds);
+        if (row is null)
+            _db.GameplayAnalyses.Add(row = new GameplayAnalysis
+            {
+                ActivityId = id,
+                BlockStartSeconds = blockStartSeconds,
+                Enabled = activity.IsGame,
+            });
+        return row;
+    }
+
+    private static IReadOnlyList<string> ParseChecked(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try { return JsonSerializer.Deserialize<List<string>>(json) ?? []; }
+        catch (JsonException) { return []; }
     }
 
     // Block times count from the activity's start (the first lap's), while the
     // stream counts from the first GPS sample, which can be a few seconds later.
     private static List<ClubSessionBlockDto> ToBlockDtos(
         List<WatchBlock> blocks, List<ActivityLap> laps, DateTime epoch, TrackSamplesDto s, IReadOnlyList<int?>? hr,
-        List<GameplayAnalysis> analyses, IReadOnlyList<TrackSample> track)
+        List<GameplayAnalysis> analyses, IReadOnlyList<TrackSample> track, bool isGame)
     {
         if (blocks.Count == 0) return [];
         double SinceEpoch(ActivityLap l) => (DateTime.SpecifyKind(l.StartTimeGmt!.Value, DateTimeKind.Utc) - epoch).TotalSeconds;
@@ -160,13 +210,15 @@ public class ClubSessionsController : ControllerBase
         GameplayAnalysisDto? Analyse(WatchBlock b)
         {
             var row = analyses.FirstOrDefault(g => g.BlockStartSeconds == b.StartSeconds);
-            if (b.Kind != "gameplay" || row is null || laps.Count == 0 || track.Count != s.T.Count) return null;
+            // A game is analysed unless switched off; a club block only once opted in.
+            if (b.Kind != "gameplay" || !(row?.Enabled ?? isGame) || laps.Count == 0 || track.Count != s.T.Count) return null;
             var presses = laps
                 .Select(l => (int)Math.Round(SinceEpoch(l) - offset))
                 .Where(p => p >= b.StartSeconds - 2 && p < b.EndSeconds - 2);
+            var (added, removed) = GameplayPoints.CountEdits(row?.PressEditsJson);
             return GameplayPoints.Build(
-                GameplayPoints.ApplyEdits(presses, row.PressEditsJson), b.EndSeconds, offset, track, hr, b.HalfTimeStarts)
-                with { WarningsHidden = row.WarningsHidden };
+                GameplayPoints.ApplyEdits(presses, row?.PressEditsJson), b.EndSeconds, offset, track, hr, b.HalfTimeStarts)
+                with { EditsAdded = added, EditsRemoved = removed, Notes = row?.Notes, CheckedFlags = ParseChecked(row?.CheckedFlagsJson) };
         }
 
         var result = new List<ClubSessionBlockDto>();

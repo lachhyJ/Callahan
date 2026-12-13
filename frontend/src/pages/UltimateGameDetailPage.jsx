@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { getActivity, getActivityFieldTimeline, getTournaments, updateActivityReflection, updateActivityScore, updateActivityTournament, updateWarmupRecorded } from '../api/client'
+import { getActivity, getActivityFieldTimeline, getClubSessionStream, getTournaments, setGameplayAnalysis, updateActivityReflection, updateActivityScore, updateActivityTournament, updateWarmupRecorded } from '../api/client'
 import { activityLabel } from '../utils/activityLabel'
 import { formatClock } from '../utils/format'
 import { formatDateLong, formatTimeOfDay } from '../dateUtils'
 import FieldTimeline from '../components/FieldTimeline'
 import FieldSplitBar from '../components/FieldSplitBar'
 import GarminNameEditor from '../components/GarminNameEditor'
+import GameplayBody from '../components/GameplayBody'
 
 // How each LapFieldClassifier.Method value should read to someone who isn't
 // the one who built it — the honesty line under the stats, since
@@ -36,6 +37,9 @@ export default function UltimateGameDetailPage() {
   const { activityId } = useParams()
   const [activity, setActivity] = useState(null)
   const [timeline, setTimeline] = useState(null)
+  // The watch app's blocks for this recording (and any point analysis of them), or null.
+  const [stream, setStream] = useState(null)
+  const [analysisError, setAnalysisError] = useState(null)
   const [error, setError] = useState(null)
   const [tournaments, setTournaments] = useState(null)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -43,9 +47,21 @@ export default function UltimateGameDetailPage() {
   useEffect(() => {
     setActivity(null)
     setTimeline(null)
+    setStream(null)
     setError(null)
     getActivity(activityId).then(setActivity).catch((err) => setError(err.message))
   }, [activityId])
+
+  // Also its own silent effect: games recorded on the watch app have point-by-point
+  // analysis; older ones have no blocks (or a 404 here) and keep the totals view.
+  // The route is the club session one, since the analysis belongs to the blocks.
+  const loadStream = useCallback(() => {
+    getClubSessionStream(activityId).then(setStream).catch(() => {})
+  }, [activityId])
+  const isUltimate = activity?.type === 'Ultimate'
+  useEffect(() => {
+    if (isUltimate) loadStream()
+  }, [isUltimate, loadStream])
 
   // Own effect, silent catch — the timeline is a spot-check extra, never
   // allowed to block or blank the aggregate stats above it.
@@ -102,6 +118,26 @@ export default function UltimateGameDetailPage() {
     && activity.pointsPlayed > totalGamePoints
   const title = gameTitle(activity)
 
+  // The gameplay block to show point by point: the one with the most points.
+  const gameplayBlocks = stream?.blocks?.filter((b) => b.kind === 'gameplay') ?? []
+  const analysed = gameplayBlocks.filter((b) => b.analysis).sort((a, b) => b.analysis.points.length - a.analysis.points.length)[0] ?? null
+  const switchedOff = analysed == null ? gameplayBlocks[0] ?? null : null
+  // The GPS track's clock starts this long after the activity's.
+  const trackOffset = Math.max(0, stream?.laps?.[0]?.startSec ?? 0)
+  const when = (sec) => activity.startTimeLocal
+    ? formatTimeOfDay(new Date(new Date(activity.startTimeLocal).getTime() + sec * 1000))
+    : formatClock(sec)
+
+  async function setAnalysisOn(block, on) {
+    setAnalysisError(null)
+    try {
+      await setGameplayAnalysis(activityId, block.blockStartSeconds, on)
+      loadStream()
+    } catch (err) {
+      setAnalysisError(err.message)
+    }
+  }
+
   return (
     <main className="page">
       <p className="session-date">
@@ -151,82 +187,119 @@ export default function UltimateGameDetailPage() {
         </div>
       )}
 
-      {!hasFieldData && (
-        <p className="notes">
-          {activity.type === 'Ultimate'
-            ? 'No on/off-field data for this activity yet — it needs to be classified as “Game” with a synced GPS track.'
-            : `${formatClock(activity.durationSeconds)} logged.`}
-        </p>
-      )}
-
-      {hasFieldData && (
+      {analysed ? (
+        <GameplayBody
+          analysis={analysed.analysis}
+          activityId={activity.id}
+          blockStart={analysed.blockStartSeconds}
+          when={when}
+          offset={trackOffset}
+          scoreTotal={totalGamePoints}
+          gps={hasFieldData ? {
+            pointsPlayed: activity.pointsPlayed,
+            timeline,
+            note: [
+              activity.lapClassifierMethod && `GPS points computed ${METHOD_LABELS[activity.lapClassifierMethod] ?? activity.lapClassifierMethod}`,
+              activity.trackSampleCount > 0 && `${activity.trackSampleCount} GPS samples`,
+            ].filter(Boolean).join(' · ') + '.',
+          } : null}
+          onChange={(next) => setStream((cur) => ({ ...cur, blocks: cur.blocks.map((b) => (b === analysed ? { ...b, analysis: next } : b)) }))}
+          gameTab={<Reflections activity={activity} onSaved={setActivity} />}
+          settings={
+            <>
+              {activity.activitySessionTypeName === 'Game' && <WarmupSetting activity={activity} onSaved={setActivity} />}
+              {analysisError && <p className="error">{analysisError}</p>}
+              <button type="button" className="game-text-btn" onClick={() => setAnalysisOn(analysed, false)}>Hide point-by-point analysis</button>
+            </>
+          }
+        />
+      ) : (
         <>
-          <FieldSplitBar
-            liveSeconds={liveSeconds}
-            onFieldSeconds={activity.onFieldSeconds}
-            offFieldSeconds={activity.offFieldSeconds}
-            mixedSeconds={activity.mixedSeconds ?? 0}
-          />
+      {!hasFieldData && (
+          <p className="notes">
+            {activity.type === 'Ultimate'
+              ? 'No on/off-field data for this activity yet — it needs to be classified as “Game” with a synced GPS track.'
+              : `${formatClock(activity.durationSeconds)} logged.`}
+          </p>
+        )}
+  
+        {hasFieldData && (
+          <>
+            <FieldSplitBar
+              liveSeconds={liveSeconds}
+              onFieldSeconds={activity.onFieldSeconds}
+              offFieldSeconds={activity.offFieldSeconds}
+              mixedSeconds={activity.mixedSeconds ?? 0}
+            />
+  
+            <FieldTimeline timeline={timeline} />
+  
+            <div className="game-stat-row">
+              {activity.pointsPlayed != null && (
+                <div className="stat-card">
+                  <span className="stat-label">Points played</span>
+                  <span className="stat-value">
+                    {activity.pointsPlayed}
+                    {totalGamePoints != null && <span className="stat-denominator"> / {totalGamePoints}</span>}
+                  </span>
+                </div>
+              )}
+              {activity.restPeriods != null && (
+                <div className="stat-card">
+                  <span className="stat-label">Rest periods</span>
+                  <span className="stat-value">{activity.restPeriods}</span>
+                </div>
+              )}
+              {livePerPoint != null && (
+                <div className="stat-card">
+                  <span className="stat-label">Live min / point</span>
+                  <span className="stat-value">{livePerPoint}</span>
+                </div>
+              )}
+              {activity.distanceKm != null && (
+                <div className="stat-card">
+                  <span className="stat-label">Distance covered</span>
+                  <span className="stat-value">{Number(activity.distanceKm).toFixed(2)} km</span>
+                </div>
+              )}
+              {activity.livePlayDistanceKm != null && (
+                <div className="stat-card">
+                  <span className="stat-label">Distance in play</span>
+                  <span className="stat-value">{Number(activity.livePlayDistanceKm).toFixed(2)} km</span>
+                </div>
+              )}
+            </div>
+  
+            {pointsOverFinalScore && (
+              <p className="game-method-note game-warning">
+                Detected {activity.pointsPlayed} points but the final score only totals {totalGamePoints} — the point counter has over-counted this game.
+              </p>
+            )}
+  
+            {activity.lapClassifierMethod && (
+              <p className="game-method-note">
+                Computed {METHOD_LABELS[activity.lapClassifierMethod] ?? activity.lapClassifierMethod}
+                {activity.trackSampleCount > 0 && ` · ${activity.trackSampleCount} GPS samples`}
+                {activity.alternationViolations > 0 && ` · ${activity.alternationViolations} alternation violation${activity.alternationViolations === 1 ? '' : 's'}`}
+              </p>
+            )}
+          </>
+        )}
+  
+        {activity.activitySessionTypeName === 'Game' && (
+          <WarmupSetting activity={activity} onSaved={setActivity} />
+        )}
 
-          <FieldTimeline timeline={timeline} />
-
-          <div className="game-stat-row">
-            {activity.pointsPlayed != null && (
-              <div className="stat-card">
-                <span className="stat-label">Points played</span>
-                <span className="stat-value">
-                  {activity.pointsPlayed}
-                  {totalGamePoints != null && <span className="stat-denominator"> / {totalGamePoints}</span>}
-                </span>
-              </div>
-            )}
-            {activity.restPeriods != null && (
-              <div className="stat-card">
-                <span className="stat-label">Rest periods</span>
-                <span className="stat-value">{activity.restPeriods}</span>
-              </div>
-            )}
-            {livePerPoint != null && (
-              <div className="stat-card">
-                <span className="stat-label">Live min / point</span>
-                <span className="stat-value">{livePerPoint}</span>
-              </div>
-            )}
-            {activity.distanceKm != null && (
-              <div className="stat-card">
-                <span className="stat-label">Distance covered</span>
-                <span className="stat-value">{Number(activity.distanceKm).toFixed(2)} km</span>
-              </div>
-            )}
-            {activity.livePlayDistanceKm != null && (
-              <div className="stat-card">
-                <span className="stat-label">Distance in play</span>
-                <span className="stat-value">{Number(activity.livePlayDistanceKm).toFixed(2)} km</span>
-              </div>
-            )}
-          </div>
-
-          {pointsOverFinalScore && (
-            <p className="game-method-note game-warning">
-              Detected {activity.pointsPlayed} points but the final score only totals {totalGamePoints} — the point counter has over-counted this game.
-            </p>
+          {switchedOff && (
+            <button type="button" className="secondary-btn game-row-link" onClick={() => setAnalysisOn(switchedOff, true)}>
+              <span>Show point-by-point analysis</span>
+            </button>
           )}
+          {analysisError && <p className="error">{analysisError}</p>}
 
-          {activity.lapClassifierMethod && (
-            <p className="game-method-note">
-              Computed {METHOD_LABELS[activity.lapClassifierMethod] ?? activity.lapClassifierMethod}
-              {activity.trackSampleCount > 0 && ` · ${activity.trackSampleCount} GPS samples`}
-              {activity.alternationViolations > 0 && ` · ${activity.alternationViolations} alternation violation${activity.alternationViolations === 1 ? '' : 's'}`}
-            </p>
-          )}
+          {activity.type === 'Ultimate' && <Reflections activity={activity} onSaved={setActivity} />}
         </>
       )}
-
-      {activity.activitySessionTypeName === 'Game' && (
-        <WarmupSetting activity={activity} onSaved={setActivity} />
-      )}
-
-      {activity.type === 'Ultimate' && <Reflections activity={activity} onSaved={setActivity} />}
     </main>
   )
 }
