@@ -83,6 +83,7 @@ public static class GarminActivityNamer
     {
         var primary = a.ActivitySessionType;
         if (primary is null) return null;
+        if (primary.Name == GameTypeName) return GameName(a.Tournament?.Name, a.Opponent);
         var city = LocationName(a.RawJson);
         var head = Render(primary, club, city);
         if (head is null) return null;
@@ -97,6 +98,28 @@ public static class GarminActivityNamer
             if (part is not null && !parts.Any(p => p.Contains(part))) parts.Add(part);
         }
         return string.Join(" + ", parts);
+    }
+
+    public const string GameTypeName = "Game";
+
+    // "Melb Tourney 26 vs Mudlarks": the tournament's own name, so the year and
+    // edition show when scrolling Garmin. Null until both are known; a game
+    // outside a tournament has nothing Callahan could add to the name.
+    public static string? GameName(string? tournament, string? opponent)
+    {
+        if (string.IsNullOrWhiteSpace(tournament) || string.IsNullOrWhiteSpace(opponent)) return null;
+        return $"{tournament.Trim()} vs {opponent.Trim()}";
+    }
+
+    // The opponent out of a hand-typed name like "MT26 vs Jugger": whatever
+    // follows the first " vs ". Null when the name has no such part.
+    public static string? OpponentFromName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        var at = name.IndexOf(" vs ", StringComparison.OrdinalIgnoreCase);
+        if (at < 0) return null;
+        var rest = name[(at + 4)..].Trim();
+        return rest.Length == 0 ? null : rest;
     }
 
     public static Task<string?> ClubForAsync(AppDbContext db, DateOnly date) =>
@@ -117,6 +140,8 @@ public static class GarminActivityNamer
 
         a.GarminNamePending = null;
         if (a.GarminActivityId is null || !IsRenameable(a)) return null;
+        if (a.Tournament is null && a.TournamentId is not null)
+            await db.Entry(a).Reference(x => x.Tournament).LoadAsync();
 
         var desired = DesiredName(a, await ClubForAsync(db, a.Date));
         if (desired is null || desired == a.Notes) return null;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { getActivity, getActivityFieldTimeline, getClubSessionStream, getTournaments, setGameplayAnalysis, updateActivityReflection, updateActivityScore, updateActivityTournament, updateWarmupRecorded } from '../api/client'
 import { activityLabel } from '../utils/activityLabel'
 import { formatClock } from '../utils/format'
@@ -8,6 +8,8 @@ import FieldTimeline from '../components/FieldTimeline'
 import FieldSplitBar from '../components/FieldSplitBar'
 import GarminNameEditor from '../components/GarminNameEditor'
 import GameplayBody from '../components/GameplayBody'
+import OpponentLine from '../components/OpponentLine'
+import { gameHeading } from '../utils/gameFigures'
 
 // How each LapFieldClassifier.Method value should read to someone who isn't
 // the one who built it — the honesty line under the stats, since
@@ -35,6 +37,7 @@ function gameTitle(activity) {
 
 export default function UltimateGameDetailPage() {
   const { activityId } = useParams()
+  const [searchParams] = useSearchParams()
   const [activity, setActivity] = useState(null)
   const [timeline, setTimeline] = useState(null)
   // The watch app's blocks for this recording (and any point analysis of them), or null.
@@ -147,9 +150,12 @@ export default function UltimateGameDetailPage() {
           ...title.meta,
         ].filter(Boolean).join(' · ')}
       </p>
-      <h1 className="game-title">{title.heading}</h1>
+      <h1 className="game-title">{gameHeading(activity) ?? title.heading}</h1>
       {activity.source === 'Garmin' && (
-        <GarminNameEditor key={activity.id} activityId={activity.id} name={activity.notes} pending={activity.garminNamePending} />
+        <GarminNameEditor key={`${activity.id}-${activity.notes}-${activity.garminNamePending}`} activityId={activity.id} name={activity.notes} pending={activity.garminNamePending} />
+      )}
+      {activity.type === 'Ultimate' && activity.activitySessionTypeName === 'Game' && (
+        <OpponentLine key={activity.id} activity={activity} onSaved={setActivity} />
       )}
 
       {activity.type === 'Ultimate' && (
@@ -192,6 +198,7 @@ export default function UltimateGameDetailPage() {
           analysis={analysed.analysis}
           activityId={activity.id}
           blockStart={analysed.blockStartSeconds}
+          initialTab={searchParams.get('tab') === 'detail' ? 'detail' : 'game'}
           when={when}
           offset={trackOffset}
           scoreTotal={totalGamePoints}

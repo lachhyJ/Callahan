@@ -562,6 +562,15 @@ export function updateActivityTournament(id, tournamentId) {
   })
 }
 
+// Who a game was against. The server queues the game's Garmin name from it
+// and the tournament, and returns the updated activity.
+export function setActivityOpponent(id, opponent) {
+  return apiFetch(`/api/activities/${id}/opponent`, {
+    method: 'PUT',
+    body: JSON.stringify({ opponent }),
+  })
+}
+
 export function getTournaments() {
   return apiFetch('/api/tournaments')
 }

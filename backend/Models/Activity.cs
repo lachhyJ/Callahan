@@ -46,6 +46,9 @@ public class Activity
     // live-name check, and once pushed it counts as a hand name (GarminNameSet
     // stays null), so a later re-tag never overwrites it.
     public bool GarminNameManual { get; set; }
+    // Who a game was against, entered in Callahan. With the tournament it
+    // makes the game's Garmin name ("Melb Tourney 26 vs Mudlarks").
+    public string? Opponent { get; set; }
     // The session types were chosen (or cleared) in Callahan, so a watch
     // upload arriving afterwards leaves them alone.
     public bool SessionTypesSetByHand { get; set; }

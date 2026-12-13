@@ -310,8 +310,9 @@ function DetailTab({ analysis, checks, gps, scoreTotal, offset, when, activityId
 // foot of Detail. onChange(next): the host stores the updated analysis.
 export default function GameplayBody({
   analysis, activityId, blockStart, when, gps = null, scoreTotal = null, offset = 0, gameTab = null, settings = null, onChange,
+  initialTab = 'game',
 }) {
-  const [tab, setTab] = useState('game')
+  const [tab, setTab] = useState(initialTab)
   const checks = findChecks({ analysis, gpsPoints: gps?.pointsPlayed ?? null, scoreTotal })
   const openCount = checks.filter((c) => !(analysis.checkedFlags ?? []).includes(c.key)).length
 

@@ -63,7 +63,12 @@ public record ActivityDto(
     string? GarminNamePending = null,
     // Whether watch app data is stored for this activity. Only the sync's POST
     // answers this (null elsewhere): it re-reads a recent recording while false.
-    bool? HasWatchData = null);
+    bool? HasWatchData = null,
+    // Who a game was against (see Activity.Opponent).
+    string? Opponent = null);
+
+// PUT /api/activities/{id}/opponent body. Blank clears it.
+public record UpdateActivityOpponentRequest(string? Opponent);
 
 // PUT /api/activities/{id}/reflection body. Blank or null clears it.
 public record UpdateActivityReflectionRequest(string? Reflection);

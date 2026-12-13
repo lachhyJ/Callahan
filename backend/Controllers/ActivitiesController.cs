@@ -651,7 +651,50 @@ public class ActivitiesController : ControllerBase
             activity.Tournament = null;
         }
 
+        // A game's Garmin name carries the tournament, so moving it re-derives
+        // the name (only ever over a default or a name Callahan set itself).
+        var queuedName = await GarminActivityNamer.QueueAsync(_db, activity);
         await _db.SaveChangesAsync();
+        if (queuedName is not null && _garmin is not null) await _garmin.KickNamePushAsync();
+
+        return Ok(await ToDtoAsync(activity));
+    }
+
+    public const int MaxOpponentLength = 60;
+
+    // Who a game was against. Typing it is an explicit request for the Garmin
+    // name, like the Rename control: it goes through even over a name typed in
+    // Garmin, then counts as a hand name. Blank clears the opponent and leaves
+    // the Garmin name as it is.
+    [HttpPut("{id}/opponent")]
+    public async Task<ActionResult<ActivityDto>> UpdateOpponent(int id, UpdateActivityOpponentRequest request)
+    {
+        var activity = await _db.Activities
+            .Include(a => a.ActivitySessionType)
+            .Include(a => a.SessionTags).ThenInclude(t => t.SessionType)
+            .Include(a => a.Laps).Include(a => a.Tournament)
+            .FirstOrDefaultAsync(a => a.Id == id);
+        if (activity is null) return NotFound();
+        if (activity.Type != ActivityType.Ultimate)
+            return BadRequest(new { error = "An opponent is only stored for Ultimate games." });
+
+        var text = string.IsNullOrWhiteSpace(request.Opponent) ? null : request.Opponent.Trim();
+        if (text is { Length: > MaxOpponentLength })
+            return BadRequest(new { error = $"Keep it under {MaxOpponentLength} characters." });
+
+        activity.Opponent = text;
+
+        string? wanted = null;
+        if (activity.GarminActivityId is not null && activity.ActivitySessionType?.Name == GarminActivityNamer.GameTypeName)
+            wanted = GarminActivityNamer.GameName(activity.Tournament?.Name, text);
+        if (wanted is not null && wanted != activity.Notes)
+        {
+            activity.GarminNamePending = wanted;
+            activity.GarminNameManual = true;
+        }
+
+        await _db.SaveChangesAsync();
+        if (wanted is not null && activity.GarminNamePending == wanted && _garmin is not null) await _garmin.KickNamePushAsync();
 
         return Ok(await ToDtoAsync(activity));
     }
@@ -762,7 +805,7 @@ public class ActivitiesController : ControllerBase
         a.Track == null ? 0 : a.Track.SampleCount,
         a.TournamentId, a.Tournament == null ? null : a.Tournament.Name,
         a.FinalScoreFor, a.FinalScoreAgainst,
-        null, a.WarmupRecorded, a.StartTimeLocal);
+        null, a.WarmupRecorded, a.StartTimeLocal, null, null, null, a.Opponent);
 
     // The DTO's track sample count, without loading the track: the blob is
     // 65-100 KB and only SampleCount (a real column) is needed here. Uses the
@@ -789,7 +832,7 @@ public class ActivitiesController : ControllerBase
         trackSampleCount,
         a.TournamentId, a.Tournament?.Name,
         a.FinalScoreFor, a.FinalScoreAgainst,
-        BuildSessionTypeList(a), a.WarmupRecorded, a.StartTimeLocal, a.Reflection, a.GarminNamePending);
+        BuildSessionTypeList(a), a.WarmupRecorded, a.StartTimeLocal, a.Reflection, a.GarminNamePending, Opponent: a.Opponent);
 
     // Primary first, then by SortOrder. Uses the loaded SessionTags when the
     // caller included them; otherwise falls back to the primary nav alone, so

@@ -99,6 +99,45 @@ public class GarminNamesController(AppDbContext db, GarminSyncClient? garmin = n
     // needs it, and a cap keeps a stray paste out of Garmin and Strava.
     private const int MaxNameLength = 80;
 
+    // One-off sweep that gives every tournament game its full Garmin name
+    // ("<tournament> vs <opponent>"), taking the opponent from the name typed
+    // so far. Overrides hand names on purpose: they are the ones missing the
+    // year. dryRun lists the changes without saving.
+    [HttpPost("backfill-games")]
+    public async Task<ActionResult<List<GarminNameBackfillDto>>> BackfillGames(bool dryRun = true)
+    {
+        var games = await db.Activities
+            .Include(a => a.Tournament)
+            .Include(a => a.ActivitySessionType)
+            .Where(a => a.GarminActivityId != null && a.TournamentId != null
+                && a.ActivitySessionType != null && a.ActivitySessionType.Name == GarminActivityNamer.GameTypeName)
+            .OrderBy(a => a.Date).ThenBy(a => a.StartTimeLocal)
+            .ToListAsync();
+
+        var changes = new List<GarminNameBackfillDto>();
+        foreach (var a in games)
+        {
+            var opponent = !string.IsNullOrWhiteSpace(a.Opponent) ? a.Opponent : GarminActivityNamer.OpponentFromName(a.Notes);
+            var name = GarminActivityNamer.GameName(a.Tournament!.Name, opponent);
+            if (name is null) continue;
+            if (name != a.Notes || a.Opponent != opponent) changes.Add(new GarminNameBackfillDto(a.Id, a.Date, a.Notes, name, opponent));
+            if (dryRun) continue;
+            a.Opponent = opponent;
+            if (name != a.Notes)
+            {
+                a.GarminNamePending = name;
+                a.GarminNameManual = true;
+            }
+        }
+
+        if (!dryRun)
+        {
+            await db.SaveChangesAsync();
+            if (changes.Count > 0 && garmin is not null) await garmin.KickNamePushAsync();
+        }
+        return Ok(changes);
+    }
+
     // One-off sweep for activities tagged before renaming existed. dryRun
     // lists what would be queued without saving; otherwise queues them and
     // kicks a push.
