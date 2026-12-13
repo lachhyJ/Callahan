@@ -112,14 +112,26 @@ class FieldView extends WatchUi.View {
     }
 }
 
-class FieldDelegate extends WatchUi.BehaviorDelegate {
+class FieldDelegate extends WatchUi.InputDelegate {
     private var _engine as BlockEngine;
     private var _field as FieldEngine;
 
     function initialize(engine as BlockEngine, field as FieldEngine) {
-        BehaviorDelegate.initialize();
+        InputDelegate.initialize();
         _engine = engine;
         _field = field;
+    }
+
+    // Physical keys only. A BehaviorDelegate would turn a tap into SELECT and
+    // a swipe into a page change before any touch handler ran, so a wet
+    // sleeve could open the menu; an InputDelegate has no touch handlers.
+
+    function onKey(event as WatchUi.KeyEvent) as Boolean {
+        var key = event.getKey();
+        if (key == WatchUi.KEY_ENTER) { return onSelect(); }
+        if (key == WatchUi.KEY_ESC) { return onBack(); }
+        if (key == WatchUi.KEY_MENU) { return onMenu(); }
+        return false;
     }
 
     function onBack() as Boolean {
@@ -143,12 +155,13 @@ class FieldDelegate extends WatchUi.BehaviorDelegate {
     function onSelect() as Boolean {
         var paused = _engine.isPaused();
         var menu = new WatchUi.Menu2({:title => paused ? "Paused" : "Menu"});
-        menu.addItem(new WatchUi.MenuItem(paused ? "Resume" : "Continue", null, :resume, {}));
-        if (_field.canUndo()) { menu.addItem(new WatchUi.MenuItem("Undo lap", null, :undo, {})); }
+        // BACK closes the menu, so Resume is only listed when paused.
+        if (paused) { menu.addItem(new WatchUi.MenuItem("Resume", null, :resume, {})); }
         if (_field.mode != Field.DONE) { menu.addItem(new WatchUi.MenuItem("Skip step", null, :skipStep, {})); }
-        if (!paused) { menu.addItem(new WatchUi.MenuItem("Pause", null, :pause, {})); }
-        menu.addItem(new WatchUi.MenuItem("Save", null, :save, {}));
         menu.addItem(new WatchUi.MenuItem("Discard", null, :discard, {}));
+        if (_field.canUndo()) { menu.addItem(new WatchUi.MenuItem("Undo lap", null, :undo, {})); }
+        menu.addItem(new WatchUi.MenuItem("Save", null, :save, {}));
+        if (!paused) { menu.addItem(new WatchUi.MenuItem("Pause", null, :pause, {})); }
         WatchUi.pushView(menu, new FieldMenuDelegate(_engine, _field), WatchUi.SLIDE_UP);
         return true;
     }

@@ -143,16 +143,30 @@ class RecordView extends WatchUi.View {
     }
 }
 
-class RecordDelegate extends WatchUi.BehaviorDelegate {
+class RecordDelegate extends WatchUi.InputDelegate {
     private var _engine as BlockEngine;
     private var _gps as GpsStatus;
     private var _view as RecordView;
 
     function initialize(engine as BlockEngine, gps as GpsStatus, view as RecordView) {
-        BehaviorDelegate.initialize();
+        InputDelegate.initialize();
         _engine = engine;
         _gps = gps;
         _view = view;
+    }
+
+    // Physical keys only. A BehaviorDelegate would turn a tap into SELECT and
+    // a swipe into a page change before any touch handler ran, so a wet
+    // sleeve could open the menu; an InputDelegate has no touch handlers.
+
+    function onKey(event as WatchUi.KeyEvent) as Boolean {
+        var key = event.getKey();
+        if (key == WatchUi.KEY_ENTER) { return onSelect(); }
+        if (key == WatchUi.KEY_ESC) { return onBack(); }
+        if (key == WatchUi.KEY_DOWN) { return turn(1); }
+        if (key == WatchUi.KEY_UP) { return turn(-1); }
+        if (key == WatchUi.KEY_MENU) { return onMenu(); }
+        return false;
     }
 
     // BACK is the LAP button while recording, as in a native activity.
@@ -162,9 +176,6 @@ class RecordDelegate extends WatchUi.BehaviorDelegate {
         WatchUi.requestUpdate();
         return true;
     }
-
-    function onNextPage() as Boolean { return turn(1); }
-    function onPreviousPage() as Boolean { return turn(-1); }
 
     private function turn(by as Number) as Boolean {
         var view = _view;
@@ -184,13 +195,13 @@ class RecordDelegate extends WatchUi.BehaviorDelegate {
     }
 
     // START opens the menu and leaves the timer alone; Pause is an item in it.
-    // The first item goes back to the session, so START twice changes nothing
-    // while running and resumes while paused.
+    // BACK goes back to the session; while paused the first item resumes.
     function onSelect() as Boolean {
         var menu = new WatchUi.Menu2({:title => _engine.isPaused() ? "Paused" : "Menu"});
-        menu.addItem(new WatchUi.MenuItem(_engine.isPaused() ? "Resume" : "Continue", null, :resume, {}));
-        if (_engine.canUndo()) {
-            menu.addItem(new WatchUi.MenuItem("Undo lap", null, :undo, {}));
+        // BACK closes the menu, so Resume is only there when paused, where
+        // it is the way back to recording.
+        if (_engine.isPaused()) {
+            menu.addItem(new WatchUi.MenuItem("Resume", null, :resume, {}));
         }
         if (_engine.isGameplay() && !_engine.isHalfTime()) {
             menu.addItem(new WatchUi.MenuItem("Half time", null, :halfTime, {}));
@@ -198,9 +209,12 @@ class RecordDelegate extends WatchUi.BehaviorDelegate {
         for (var i = 0; i < BlockKinds.count(); i++) {
             menu.addItem(new WatchUi.MenuItem("New " + BlockKinds.label(i), null, i, {}));
         }
-        if (!_engine.isPaused()) { menu.addItem(new WatchUi.MenuItem("Pause", null, :pause, {})); }
-        menu.addItem(new WatchUi.MenuItem("Save", null, :save, {}));
         menu.addItem(new WatchUi.MenuItem("Discard", null, :discard, {}));
+        if (_engine.canUndo()) {
+            menu.addItem(new WatchUi.MenuItem("Undo lap", null, :undo, {}));
+        }
+        menu.addItem(new WatchUi.MenuItem("Save", null, :save, {}));
+        if (!_engine.isPaused()) { menu.addItem(new WatchUi.MenuItem("Pause", null, :pause, {})); }
         WatchUi.pushView(menu, new SessionMenuDelegate(_engine, _gps), WatchUi.SLIDE_UP);
         return true;
     }
@@ -288,10 +302,11 @@ class DoneView extends WatchUi.View {
     }
 }
 
-class DoneDelegate extends WatchUi.BehaviorDelegate {
-    function initialize() { BehaviorDelegate.initialize(); }
+class DoneDelegate extends WatchUi.InputDelegate {
+    function initialize() { InputDelegate.initialize(); }
 
-    function onBack() as Boolean {
-        System.exit();
+    function onKey(event as WatchUi.KeyEvent) as Boolean {
+        if (event.getKey() == WatchUi.KEY_ESC) { System.exit(); }
+        return false;
     }
 }

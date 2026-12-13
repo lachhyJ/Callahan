@@ -283,13 +283,13 @@ class GymView extends WatchUi.View {
 // Buttons are read as keys so a swipe on the touchscreen can't skip or move a
 // rest by accident. BACK skips a rest, otherwise marks the set done; it never
 // leaves the app.
-class GymDelegate extends WatchUi.BehaviorDelegate {
+class GymDelegate extends WatchUi.InputDelegate {
     private var _engine as GymEngine;
     private var _rest as GymRest;
     private var _tick as GymTick;
 
     function initialize(engine as GymEngine, rest as GymRest, tick as GymTick) {
-        BehaviorDelegate.initialize();
+        InputDelegate.initialize();
         _engine = engine;
         _rest = rest;
         _tick = tick;
@@ -304,6 +304,8 @@ class GymDelegate extends WatchUi.BehaviorDelegate {
             adjust(15);
         } else if (key == WatchUi.KEY_DOWN) {
             adjust(-15);
+        } else if (key == WatchUi.KEY_ENTER) {
+            return onSelect();
         } else if (key == WatchUi.KEY_ESC) {
             if (_engine.isPaused()) { return onSelect(); }
             if (_rest.state == GymRest.REST) {
@@ -325,7 +327,9 @@ class GymDelegate extends WatchUi.BehaviorDelegate {
         _tick.restChanged();
     }
 
-    function onSwipe(event as WatchUi.SwipeEvent) as Boolean { return true; }
+    // Physical keys only. A BehaviorDelegate would turn a tap into SELECT and
+    // a swipe into a page change before any touch handler ran, so a wet
+    // sleeve could open the menu; an InputDelegate has no touch handlers.
 
     // As in the other modes, opening the menu does not pause.
     function onSelect() as Boolean {
@@ -336,10 +340,11 @@ class GymDelegate extends WatchUi.BehaviorDelegate {
         }
         var paused = _engine.isPaused();
         var menu = new WatchUi.Menu2({:title => paused ? "Paused" : "Menu"});
-        menu.addItem(new WatchUi.MenuItem(paused ? "Resume" : "Continue", null, :resume, {}));
-        if (!paused) { menu.addItem(new WatchUi.MenuItem("Pause", null, :pause, {})); }
-        menu.addItem(new WatchUi.MenuItem("Save", null, :save, {}));
+        // BACK closes the menu, so Resume is only listed when paused.
+        if (paused) { menu.addItem(new WatchUi.MenuItem("Resume", null, :resume, {})); }
         menu.addItem(new WatchUi.MenuItem("Discard", null, :discard, {}));
+        menu.addItem(new WatchUi.MenuItem("Save", null, :save, {}));
+        if (!paused) { menu.addItem(new WatchUi.MenuItem("Pause", null, :pause, {})); }
         WatchUi.pushView(menu, new GymMenuDelegate(_engine), WatchUi.SLIDE_UP);
         return true;
     }
