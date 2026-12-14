@@ -1370,6 +1370,20 @@ state change may alter a card's height, which would move rows under the thumb.
 **How to apply:** for rapid repeated touch targets, remove the source of duplicate events
 rather than de-duplicating them afterwards.
 
+### Press corrections are made on a speed timeline, and suggestions are ghosts
+**2026-12-14.** Fixing a game's lap presses used to be a script run from a chat thread. I put
+the fix in the app as a timeline of speed bars in five-minute rows with the laps behind them,
+because movement and standing still are what tell you where a press belongs; a list of laps
+with buttons mocked up worse. Placement is touch down, slide, lift, so a finger that lands
+off can be slid onto the right second before anything changes. Presses the app thinks are
+missing, late or doubled are drawn as dashed ghosts and change nothing until accepted. I
+tuned the rules on two games I had corrected by hand and they found all 13 of my edits, which
+is a fit to those games and not a hit rate; on games I hadn't reviewed they produced a few
+suggestions each, and none on the one I judged clean.
+
+**How to apply:** a heuristic that proposes edits should only draw them, and the numbers
+quoted for it should say what it was tuned on.
+
 ---
 
 ## The native iOS wrap
