@@ -15,6 +15,12 @@ describe('bursts', () => {
     const bins = track(400, [[100, 110, 4], [200, 210, 6], [230, 240, 6], [350, 360, 6]])
     expect(bursts(bins, 2, 0)).toEqual([{ on: 200, off: 240 }, { on: 350, off: 360 }])
   })
+
+  it('treats running up to a minute apart as one point, and more than that as two', () => {
+    // 60 s between the first two runs (a long point with a walk in it), 100 s to the third.
+    const bins = track(600, [[100, 110, 6], [170, 180, 6], [280, 290, 6]])
+    expect(bursts(bins, 2, 0)).toEqual([{ on: 100, off: 180 }, { on: 280, off: 290 }])
+  })
 })
 
 describe('suggestPresses', () => {
@@ -60,6 +66,17 @@ describe('suggestPresses', () => {
 
   it('does not guess about running soon after a rest began', () => {
     expect(suggest(clean, track(1000, [[204, 214, 6], [504, 514, 6], [310, 320, 6]]))).toEqual([])
+  })
+
+  it('does guess once the running starts a little over 20 s into the rest', () => {
+    // Seen in a game where the press ending the rest was missing: running began 24 s after the last press.
+    expect(suggest(clean, track(1000, [[204, 214, 6], [504, 514, 6], [324, 334, 6]])).map((g) => g.key)).toEqual(['add:314'])
+  })
+
+  it('does not add a press inside one point because the player walked and then ran again', () => {
+    // Running at 310 and again at 376 (56 s on) is the one point that opens just after 300,
+    // not a second point with a press missing before it.
+    expect(suggest(clean, track(1000, [[204, 214, 6], [310, 320, 6], [376, 386, 6], [504, 514, 6]]))).toEqual([])
   })
 })
 

@@ -9,7 +9,8 @@
 //            past the press that ends it: that press is moved earlier.
 //   missing  a burst of hard running in the middle of a rest: a press is added
 //            just before it, and one after it if the next press is far off.
-// Tuned on two games corrected by hand (see pressSuggestions.test.js).
+// Tuned on two games corrected by hand (see pressSuggestions.test.js), then
+// checked against five more (games 89-92 and 94) that were not used to fit it.
 import { lapsFor, SAME_PRESS_SEC } from './pressEditing'
 
 // Running faster than this counts as hard running (ClubSessionMetrics.HighSpeedMps).
@@ -20,8 +21,10 @@ export const DOUBLED_SEC = 20
 const RUN_MPS = 3.5
 // A stride or two slower than RUN_MPS does not end a run.
 const RUN_GAP_SEC = 6
-// Runs this close together are one burst.
-const BURST_GAP_SEC = 45
+// Runs this close together are one burst. In the hand-corrected games the gaps
+// between runs inside one point reached 74 s, and the gaps across a rest never
+// fell under 76 s, so this sits just under that.
+const BURST_GAP_SEC = 65
 // A press that starts a point is made about this long before the first hard run.
 const LEAD_SEC = 10
 // A burst starting this close before the press that ends its rest, and still
@@ -31,7 +34,7 @@ const LATE_SEC = 40
 const MIN_MOVE_SEC = 8
 // A burst this soon after a rest began is the start of a point whose press
 // has the wrong kind, which is a different problem (the parity of the laps).
-const MIN_INTO_REST_SEC = 30
+const MIN_INTO_REST_SEC = 20
 // After a burst ends, the point is over once the next press is this far off.
 const END_GAP_SEC = 240
 const END_LAG_SEC = 4
