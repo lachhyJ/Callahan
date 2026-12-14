@@ -4,6 +4,7 @@ import { formatElapsed } from '../utils/sessionHeartRate'
 import { metresPerMin, standouts, summary } from '../utils/gameplayPoints'
 import { describeCheck, findChecks } from '../utils/gameplayChecks'
 import PressesVsGps from './PressesVsGps'
+import PressEditor from './PressEditor'
 
 const METRICS = [
   { key: 'fast', label: 'Fast m', unit: 'fast m', pick: (p) => Math.round(p.highSpeedM) },
@@ -167,7 +168,7 @@ function Notes({ saved, onSave }) {
   )
 }
 
-function DetailTab({ analysis, checks, gps, scoreTotal, offset, when, activityId, blockStart, onChange, settings }) {
+function DetailTab({ analysis, checks, gps, scoreTotal, offset, when, activityId, blockStart, onChange, onReload, track, settings }) {
   const { points, laps } = analysis
   const [focus, setFocus] = useState(null)
   const [showAll, setShowAll] = useState(false)
@@ -259,6 +260,14 @@ function DetailTab({ analysis, checks, gps, scoreTotal, offset, when, activityId
         {err && <p className="error">{err}</p>}
       </section>
 
+      {track && analysis.recordedPresses && (
+        <PressEditor
+          key={`editor${blockStart}`}
+          analysis={analysis} track={track} trackOffset={offset} activityId={activityId}
+          blockStart={blockStart} when={when} onSaved={onReload}
+        />
+      )}
+
       <section>
         <h2 className="trend-chart-title">Every lap</h2>
         <ul className="game-list">
@@ -308,9 +317,11 @@ function DetailTab({ analysis, checks, gps, scoreTotal, offset, when, activityId
 // seconds the GPS track's clock runs behind the activity's. gameTab: extra
 // sections under the Game tab (reflections). settings: host buttons at the
 // foot of Detail. onChange(next): the host stores the updated analysis.
+// track: { t, spd } from the stream, for the press editor; onReload(): the
+// host fetches the analysis again after press edits are saved.
 export default function GameplayBody({
   analysis, activityId, blockStart, when, gps = null, scoreTotal = null, offset = 0, gameTab = null, settings = null, onChange,
-  initialTab = 'game',
+  track = null, onReload = null, initialTab = 'game',
 }) {
   const [tab, setTab] = useState(initialTab)
   const checks = findChecks({ analysis, gpsPoints: gps?.pointsPlayed ?? null, scoreTotal })
@@ -330,7 +341,7 @@ export default function GameplayBody({
         ) : (
           <DetailTab
             analysis={analysis} checks={checks} gps={gps} scoreTotal={scoreTotal} offset={offset} when={when}
-            activityId={activityId} blockStart={blockStart} onChange={onChange} settings={settings}
+            activityId={activityId} blockStart={blockStart} onChange={onChange} onReload={onReload} track={track} settings={settings}
           />
         )}
       </div>

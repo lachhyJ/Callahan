@@ -28,6 +28,26 @@ public static class GameplayPoints
         catch (JsonException) { return (0, 0); }
     }
 
+    // The stored corrections as two lists, for the editor to start from.
+    public static (List<int> Add, List<int> Remove) ParseEdits(string? editsJson)
+    {
+        if (string.IsNullOrWhiteSpace(editsJson)) return ([], []);
+        try
+        {
+            var edits = JsonSerializer.Deserialize<Edits>(editsJson, Json);
+            return (edits?.Add?.ToList() ?? [], edits?.Remove?.ToList() ?? []);
+        }
+        catch (JsonException) { return ([], []); }
+    }
+
+    // What gets stored: null when there is nothing to correct.
+    public static string? SerializeEdits(IEnumerable<int> add, IEnumerable<int> remove)
+    {
+        var a = add.Distinct().Order().ToList();
+        var r = remove.Distinct().Order().ToList();
+        return a.Count == 0 && r.Count == 0 ? null : JsonSerializer.Serialize(new Edits(a, r), Json);
+    }
+
     public static List<int> ApplyEdits(IEnumerable<int> presses, string? editsJson)
     {
         Edits? edits = null;

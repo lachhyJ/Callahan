@@ -6715,3 +6715,99 @@ td {
 .tg-row-when { color: var(--text); font-size: var(--text-xs); white-space: nowrap; }
 .tg-row-figures { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; font-size: var(--text-sm); color: var(--text); }
 .tg-row-figures b { color: var(--text-h); font-weight: 500; }
+
+/* Press editor: speed against time in 5 minute rows, laps as bands behind. */
+.pe { display: flex; flex-direction: column; gap: var(--space-xs); }
+.pe .trend-chart-title { margin-bottom: 0; }
+/* Bar, modes and readout stay on screen while the rows scroll under them. */
+.pe-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-2xs) 0;
+  background: var(--bg);
+}
+.pe-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  font-size: var(--text-sm);
+  color: var(--text-h);
+}
+.pe-sub { color: var(--text-tertiary); }
+.pe-actions { display: flex; gap: var(--space-2xs); }
+.pe-actions .game-text-btn { min-height: 44px; min-width: 44px; touch-action: manipulation; user-select: none; }
+.pe-actions .game-text-btn:disabled { opacity: 0.4; }
+.pe-modes { display: flex; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.pe-modes button {
+  flex: 1;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  font-size: var(--text-sm);
+  color: var(--text);
+  touch-action: manipulation;
+  user-select: none;
+}
+.pe-modes button.pe-on { background: var(--surface-raised); color: var(--text-h); font-weight: var(--font-semibold); }
+.pe-read { margin: 0; min-height: 1.25rem; padding: 0 var(--space-2xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); color: var(--text); font-variant-numeric: tabular-nums; }
+.pe-legend { display: flex; flex-wrap: wrap; gap: var(--space-sm); font-size: var(--text-xs); color: var(--text-tertiary); }
+.pe-sw { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; }
+.pe-strip { margin-top: var(--space-2xs); }
+.pe-plot {
+  position: relative;
+  height: 110px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  cursor: crosshair;
+  /* Sideways drags are ours (placing a press); up and down still scroll. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overflow: hidden;
+}
+.pe-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pe-k-point { fill: var(--accent); opacity: 0.7; }
+.pe-k-rest { fill: var(--border); opacity: 0.9; }
+.pe-k-half { fill: var(--warning-text); opacity: 0.5; }
+.pe-k-short { fill: var(--danger-text, #e24b4a); opacity: 0.6; }
+.pe-sw.pe-k-point { background: var(--accent); opacity: 0.7; }
+.pe-sw.pe-k-half { background: var(--warning-text); opacity: 0.5; }
+.pe-sw.pe-k-short { background: var(--danger-text, #e24b4a); opacity: 0.6; }
+.pe-bar-slow { fill: var(--chart-series-1); }
+.pe-fast { fill: var(--warning-text); }
+.pe-sw.pe-fast { background: var(--warning-text); }
+.pe-guide { stroke: var(--text-tertiary); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; opacity: 0.6; }
+.pe-press { stroke: var(--text-h); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.pe-press-add { stroke: var(--green-500); stroke-width: 3; }
+.pe-press-drop { stroke: var(--red-500); stroke-width: 3; stroke-dasharray: 4 3; }
+.pe-lap-label, .pe-press-label {
+  position: absolute;
+  padding-left: 3px;
+  font-size: var(--text-2xs);
+  line-height: 1;
+  color: var(--text-h);
+  white-space: nowrap;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.pe-lap-label { top: 3px; }
+.pe-press-label { color: var(--text); }
+.pe-press-aim { stroke: var(--warning-text); stroke-width: 4; }
+.pe-cursor { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text-h); box-shadow: 0 0 0 1px var(--bg); pointer-events: none; }
+.pe-label-add { color: var(--green-500); }
+.pe-label-drop { color: var(--red-500); }
+.pe-axis { position: relative; height: 16px; font-size: var(--text-2xs); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.pe-axis span { position: absolute; top: 2px; }
+.pe-h3 { margin: var(--space-sm) 0 0; font-size: var(--text-sm); color: var(--text-h); }
+.pe-edits { margin: 0; padding: 0; list-style: none; }
+.pe-edits li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); border-bottom: 1px solid var(--border); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.pe-edits .game-text-btn { min-height: 44px; min-width: 44px; touch-action: manipulation; }

@@ -782,3 +782,12 @@ export function setGameplayChecked(activityId, blockStartSeconds, flags) {
     body: JSON.stringify({ blockStartSeconds, flags }),
   })
 }
+
+// Replaces the hand corrections to the lap presses on one gameplay block:
+// presses to add and recorded presses to drop, in seconds from the start.
+export function setGameplayEdits(activityId, blockStartSeconds, add, remove) {
+  return apiFetch(`/api/club-sessions/${activityId}/analysis/edits`, {
+    method: 'PUT',
+    body: JSON.stringify({ blockStartSeconds, add, remove }),
+  })
+}

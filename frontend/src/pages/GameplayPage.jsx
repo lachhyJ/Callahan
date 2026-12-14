@@ -22,7 +22,7 @@ export default function GameplayPage() {
       .then(([session, stream]) => {
         if (stale) return
         const block = stream?.blocks?.find((b) => String(b.blockStartSeconds) === blockStart)
-        setData({ session, analysis: block?.analysis ?? null })
+        setData({ session, analysis: block?.analysis ?? null, track: stream?.t ? { t: stream.t, spd: stream.spd } : null })
       })
       .catch((err) => { if (!stale) setError(err.message) })
     return () => { stale = true }
@@ -30,7 +30,7 @@ export default function GameplayPage() {
 
   if (!data) return <main className="page">{error ? <p className="error">{error}</p> : <p>Loading…</p>}</main>
 
-  const { session, analysis } = data
+  const { session, analysis, track } = data
   const title = (
     <>
       <p className="session-date">{formatDateLong(session.date)} · {session.title?.trim() || 'Club Training'}</p>
@@ -65,7 +65,12 @@ export default function GameplayPage() {
         activityId={sessionId}
         blockStart={Number(blockStart)}
         when={when}
-        onChange={(next) => setData({ session, analysis: next })}
+        onChange={(next) => setData({ session, analysis: next, track })}
+        track={track}
+        onReload={() => getClubSessionStream(sessionId).then((stream) => {
+          const block = stream?.blocks?.find((b) => String(b.blockStartSeconds) === blockStart)
+          if (block?.analysis) setData({ session, analysis: block.analysis, track })
+        })}
         settings={
           <>
             {error && <p className="error">{error}</p>}

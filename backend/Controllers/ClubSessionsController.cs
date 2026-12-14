@@ -22,6 +22,8 @@ public class ClubSessionsController : ControllerBase
     private const string GameName = "Game";
     private const int MaxNotesLength = 4000;
     private const int MaxCheckedFlags = 200;
+    private const int MaxPressEdits = 200;
+    private const int MaxPressSecond = 172800;
     private const int MaxFlagKeyLength = 40;
 
     // Club sessions only count from this date (set 2026-11-23: from the Wednesday
@@ -151,6 +153,22 @@ public class ClubSessionsController : ControllerBase
         return NoContent();
     }
 
+    // Replaces the player's hand corrections to the lap presses: seconds from the
+    // activity's start, presses to add and recorded presses to drop. Sending
+    // two empty lists goes back to the laps as recorded.
+    [HttpPut("{id}/analysis/edits")]
+    public async Task<IActionResult> PutAnalysisEdits(int id, GameplayEditsRequest request)
+    {
+        if (request.Add.Count > MaxPressEdits || request.Remove.Count > MaxPressEdits
+            || request.Add.Concat(request.Remove).Any(s => s < 0 || s > MaxPressSecond))
+            return BadRequest(new { error = "Invalid press edits." });
+        var row = await RowFor(id, request.BlockStartSeconds);
+        if (row is null) return NotFound();
+        row.PressEditsJson = GameplayPoints.SerializeEdits(request.Add, request.Remove);
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
     // Replaces the set of flags marked checked. Keys are made by the screen.
     [HttpPut("{id}/analysis/checked")]
     public async Task<IActionResult> PutAnalysisChecked(int id, GameplayCheckedRequest request)
@@ -214,11 +232,19 @@ public class ClubSessionsController : ControllerBase
             if (b.Kind != "gameplay" || !(row?.Enabled ?? isGame) || laps.Count == 0 || track.Count != s.T.Count) return null;
             var presses = laps
                 .Select(l => (int)Math.Round(SinceEpoch(l) - offset))
-                .Where(p => p >= b.StartSeconds - 2 && p < b.EndSeconds - 2);
+                .Where(p => p >= b.StartSeconds - 2 && p < b.EndSeconds - 2)
+                .ToList();
             var (added, removed) = GameplayPoints.CountEdits(row?.PressEditsJson);
+            var (addList, removeList) = GameplayPoints.ParseEdits(row?.PressEditsJson);
             return GameplayPoints.Build(
                 GameplayPoints.ApplyEdits(presses, row?.PressEditsJson), b.EndSeconds, offset, track, hr, b.HalfTimeStarts)
-                with { EditsAdded = added, EditsRemoved = removed, Notes = row?.Notes, CheckedFlags = ParseChecked(row?.CheckedFlagsJson) };
+                with
+                {
+                    EditsAdded = added, EditsRemoved = removed,
+                    RecordedPresses = presses, AddedPresses = addList, RemovedPresses = removeList,
+                    BlockEndSec = b.EndSeconds, HalfTimeStarts = b.HalfTimeStarts,
+                    Notes = row?.Notes, CheckedFlags = ParseChecked(row?.CheckedFlagsJson),
+                };
         }
 
         var result = new List<ClubSessionBlockDto>();

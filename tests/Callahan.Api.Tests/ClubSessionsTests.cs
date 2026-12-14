@@ -179,6 +179,24 @@ public class ClubSessionsTests
         Assert.IsType<BadRequestObjectResult>(await c.PutAnalysisNotes(id, new(0, new string('x', 4001))));
         Assert.IsType<BadRequestObjectResult>(await c.PutAnalysisChecked(id, new(0, [new string('k', 41)])));
 
+        // Press corrections: the recorded presses stay visible beside them, so the
+        // editor can draw both, and sending nothing goes back to the laps as recorded.
+        Assert.Equal(new[] { 0, 60 }, saved.RecordedPresses);
+        Assert.Equal(300, saved.BlockEndSec);
+        Assert.IsType<NoContentResult>(await c.PutAnalysisEdits(id, new(0, [180, 180], [])));
+        var edited = (await Block()).Analysis!;
+        Assert.Equal(new[] { 180 }, edited.AddedPresses);
+        Assert.Equal(new[] { 0, 60 }, edited.RecordedPresses);
+        Assert.Equal(new[] { "rest", "point", "rest" }, edited.Laps.Select(l => l.Kind));
+        Assert.IsType<NoContentResult>(await c.PutAnalysisEdits(id, new(0, [], [60])));
+        var dropped = (await Block()).Analysis!;
+        Assert.Equal(new[] { 60 }, dropped.RemovedPresses);
+        Assert.Empty(dropped.Points);
+        await c.PutAnalysisEdits(id, new(0, [], []));
+        Assert.Equal((0, 0), ((await Block()).Analysis!.EditsAdded, (await Block()).Analysis!.EditsRemoved));
+        Assert.IsType<BadRequestObjectResult>(await c.PutAnalysisEdits(id, new(0, [-1], [])));
+        Assert.IsType<NotFoundResult>(await c.PutAnalysisEdits(id, new(99, [], [])));
+
         // Switching it off keeps the notes row and hides the analysis.
         await c.PutAnalysis(id, new(0, false));
         Assert.Null((await Block()).Analysis);

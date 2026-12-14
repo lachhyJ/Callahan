@@ -293,6 +293,14 @@ public record GameplayAnalysisDto(
     // Hand corrections made to the lap presses (see GameplayAnalysis.PressEditsJson).
     public int EditsAdded { get; init; }
     public int EditsRemoved { get; init; }
+    // What the editor needs to redraw the laps itself: the presses as the
+    // watch recorded them in this block, the corrections on top of them, where
+    // the block ends, and the half-time presses. All seconds from the start.
+    public IReadOnlyList<int> RecordedPresses { get; init; } = [];
+    public IReadOnlyList<int> AddedPresses { get; init; } = [];
+    public IReadOnlyList<int> RemovedPresses { get; init; } = [];
+    public int BlockEndSec { get; init; }
+    public IReadOnlyList<int> HalfTimeStarts { get; init; } = [];
     public string? Notes { get; init; }
     // Keys of the flags the player has marked checked.
     public IReadOnlyList<string> CheckedFlags { get; init; } = [];
@@ -301,5 +309,7 @@ public record GameplayAnalysisDto(
 public record GameplayAnalysisRequest(int BlockStartSeconds, bool Enabled);
 
 public record GameplayNotesRequest(int BlockStartSeconds, string? Notes);
+
+public record GameplayEditsRequest(int BlockStartSeconds, List<int> Add, List<int> Remove);
 
 public record GameplayCheckedRequest(int BlockStartSeconds, List<string> Flags);

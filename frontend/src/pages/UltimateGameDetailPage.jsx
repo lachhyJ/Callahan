@@ -201,6 +201,8 @@ export default function UltimateGameDetailPage() {
           initialTab={searchParams.get('tab') === 'detail' ? 'detail' : 'game'}
           when={when}
           offset={trackOffset}
+          track={stream?.t ? { t: stream.t, spd: stream.spd } : null}
+          onReload={loadStream}
           scoreTotal={totalGamePoints}
           gps={hasFieldData ? {
             pointsPlayed: activity.pointsPlayed,
