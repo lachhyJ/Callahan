@@ -179,6 +179,20 @@ function DetailTab({ analysis, checks, gps, scoreTotal, offset, when, activityId
   const numberOf = new Map(points.map((p, i) => [p.startSec, i + 1]))
   const totals = summary(points)
 
+  async function resolve(keys) {
+    const next = [...new Set([...checkedKeys, ...keys])]
+    if (next.length === checkedKeys.length) return
+    try {
+      await setGameplayChecked(activityId, blockStart, next)
+      // Reload rather than patch: an edit saved a moment ago may have changed
+      // the laps, and a patch built from this render's analysis would undo it.
+      if (onReload) await onReload()
+      else onChange({ ...analysis, checkedFlags: next })
+    } catch (e) {
+      setErr(e.message)
+    }
+  }
+
   async function toggle(key) {
     setBusy(true)
     setErr(null)
@@ -254,7 +268,7 @@ function DetailTab({ analysis, checks, gps, scoreTotal, offset, when, activityId
           key={`editor${blockStart}`}
           analysis={analysis} track={track} trackOffset={offset} activityId={activityId}
           blockStart={blockStart} when={when} onSaved={onReload}
-          segments={gps?.timeline?.segments ?? null} checks={open} focus={focus} suggest={suggest}
+          segments={gps?.timeline?.segments ?? null} checks={open} focus={focus} suggest={suggest} onResolve={resolve}
         />
       )}
 

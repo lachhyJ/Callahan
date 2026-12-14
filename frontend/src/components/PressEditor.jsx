@@ -15,9 +15,9 @@ const HIGH_SPEED_MPS = 5.5
 const SPEED_TOP_MPS = 8
 const BAND_PCT = 18
 // The GPS on-field row sits just under the laps, and the speed bars under that.
-const GPS_Y = BAND_PCT + 1
-const GPS_H = 5
-const BARS_H = 100 - BAND_PCT - 12
+const GPS_Y = BAND_PCT + 1.5
+const GPS_H = 9
+const BARS_H = 100 - GPS_Y - GPS_H - 6
 // A finger is about this wide, so a drag aims at a press within this many
 // pixels, whatever the screen width.
 const REACH_PX = 28
@@ -47,6 +47,9 @@ function applySuggestion(edits, recorded, s) {
   return withAdded(dropped, recorded, s.sec)
 }
 
+// A check this close to a suggestion is about the same press.
+const CHECK_REACH_SEC = 30
+
 const SUGGESTION_TEXT = {
   doubled: 'Two presses a few seconds apart, so one of them was probably made twice.',
   late: 'Hard running starts before this press, so it was probably made late.',
@@ -75,9 +78,11 @@ const HINTS = {
 // trackOffset: seconds the track's clock runs behind the activity's.
 // segments: the GPS on-field spans (on the track's clock), drawn under the laps.
 // checks: the open "check these" flags, drawn as markers; focus is { sec, n },
-// a new n scrolls to sec. suggest: offer suggested presses.
+// a new n scrolls to sec. suggest: offer suggested presses. onResolve(keys):
+// marks checks as checked, which accepting or dismissing a suggestion does to
+// the checks near it.
 // onSaved(): the host reloads the analysis after a save.
-export default function PressEditor({ analysis, track, trackOffset = 0, activityId, blockStart, when, onSaved, segments = null, checks = [], focus = null, suggest = false }) {
+export default function PressEditor({ analysis, track, trackOffset = 0, activityId, blockStart, when, onSaved, segments = null, checks = [], focus = null, suggest = false, onResolve = null }) {
   const recorded = analysis.recordedPresses
   const blockEnd = analysis.blockEndSec
   const half = analysis.halfTimeStarts
@@ -154,18 +159,29 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
     save(prev)
   }
 
+  // The open checks within a lap's reach of a suggestion are dealt with once
+  // it is accepted or dismissed, so they leave the list and the timeline.
+  function resolveNear(list) {
+    const secs = list.flatMap((g) => [g.sec, g.from]).filter((x) => x != null)
+    const keys = checks.filter((c) => c.atSec != null && secs.some((x) => Math.abs(c.atSec - x) <= CHECK_REACH_SEC)).map((c) => c.key)
+    if (keys.length) onResolve?.(keys)
+  }
+
   function accept(g) {
     change(applySuggestion(edits, recorded, g), `Accepted: ${describeSuggestion(g)}`)
+    resolveNear([g])
     setLit(null)
   }
 
   function acceptAll() {
     if (suggestions.length === 0) return
     change(suggestions.reduce((e, g) => applySuggestion(e, recorded, g), edits), `Accepted ${suggestions.length} suggested ${suggestions.length === 1 ? 'press' : 'presses'}`)
+    resolveNear(suggestions)
     setLit(null)
   }
 
   function dismiss(g) {
+    resolveNear([g])
     setDismissed((d) => [...d, g.key])
     setLit(null)
   }
@@ -321,6 +337,7 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
                 {inStrip.map((l) => (
                   <rect key={`band${l.start}`} className={`pe-k-${l.kind}`} x={x(Math.max(l.start, a))} y="0" width={x(Math.min(l.end, b)) - x(Math.max(l.start, a))} height={BAND_PCT} />
                 ))}
+                {gpsSpans && <rect className="pe-gps-track" x="0" y={GPS_Y} width="100" height={GPS_H} />}
                 {gpsSpans?.filter((g) => g.b > a && g.a < b).map((g) => (
                   <rect key={`gps${g.a}`} className="pe-gps" x={x(Math.max(g.a, a))} y={GPS_Y} width={x(Math.min(g.b, b)) - x(Math.max(g.a, a))} height={GPS_H} />
                 ))}
@@ -344,6 +361,7 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
                   </g>
                 ))}
               </svg>
+              {gpsSpans && <span className="pe-gps-label" aria-hidden="true">GPS</span>}
               {flags.filter((c) => c.atSec >= a && c.atSec < b).map((c) => (
                 <span key={`flag${c.key}`} className="pe-flag" style={{ left: `${x(c.atSec)}%` }} aria-hidden="true" />
               ))}
@@ -354,7 +372,7 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
                 <span key={`lap${l.start}`} className="pe-lap-label" style={{ left: `${x(l.start)}%` }}>{formatElapsed(l.end - l.start)}</span>
               ))}
               {shown.sort((a1, b1) => a1 - b1).map((p, i, all) => (
-                <span key={`press${p}`} className={`pe-press-label${edits.add.includes(p) ? ' pe-label-add' : edits.remove.includes(p) ? ' pe-label-drop' : ''}`} style={{ left: `${x(p)}%`, top: 22 + 11 * labelRow(all, i) }}>
+                <span key={`press${p}`} className={`pe-press-label${edits.add.includes(p) ? ' pe-label-add' : edits.remove.includes(p) ? ' pe-label-drop' : ''}`} style={{ left: `${x(p)}%`, top: 38 + 11 * labelRow(all, i) }}>
                   {edits.add.includes(p) ? '+' : edits.remove.includes(p) ? '−' : ''}{game(p)}
                 </span>
               ))}

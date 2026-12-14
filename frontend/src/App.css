@@ -6762,8 +6762,10 @@ td {
 .pe-label-add { color: var(--green-500); }
 .pe-label-drop { color: var(--red-500); }
 /* GPS on-field row, to-check markers and suggested presses. */
-.pe-gps { fill: var(--text-tertiary); opacity: 0.8; }
-.pe-sw.pe-gps { background: var(--text-tertiary); opacity: 0.8; }
+.pe-gps { fill: var(--teal-400); opacity: 0.9; }
+.pe-gps-track { fill: var(--teal-400); opacity: 0.12; }
+.pe-sw.pe-gps { background: var(--teal-400); opacity: 0.9; }
+.pe-gps-label { position: absolute; left: 3px; top: 25px; font-size: var(--text-2xs); line-height: 1; color: var(--teal-400); pointer-events: none; }
 .pe-sug { stroke: var(--warning-text); stroke-width: 2.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 .pe-sug-lit { stroke-width: 4; }
 .pe-sug-arrow { stroke: var(--warning-text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
