@@ -6645,50 +6645,6 @@ td {
 .gp-save { min-width: 44px; }
 .gp-lap-flagged .game-list-row { color: var(--warning-text); }
 
-/* Presses against GPS: two rows on one clock, zoomable. */
-.pvg { }
-.pvg-controls { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2xs); }
-.pvg-controls h2 { margin: 0; }
-.pvg-zoom { display: inline-flex; align-items: center; gap: var(--space-xs); font-size: var(--text-sm); color: var(--text); }
-.pvg-zoom button {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0;
-  font-size: var(--text-lg);
-  touch-action: manipulation;
-  user-select: none;
-}
-.pvg-frame { display: grid; grid-template-columns: 3.75rem 1fr; gap: var(--space-2xs); }
-.pvg-gutter {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: var(--text-xs);
-  color: var(--text-tertiary);
-}
-.pvg-gutter span { height: 32px; line-height: 32px; }
-.pvg-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
-.pvg-inner { position: relative; cursor: pointer; padding-bottom: 20px; }
-.pvg-row { position: relative; height: 32px; margin-bottom: 6px; border-radius: var(--radius-sm); background: var(--surface-sunken); overflow: hidden; }
-.pvg-lap, .pvg-gps { position: absolute; top: 0; bottom: 0; border-right: 1px solid var(--bg); }
-.pvg-lap-point, .pvg-swatch.pvg-lap-point { background: var(--accent); opacity: 0.6; }
-.pvg-lap-rest { background: transparent; }
-.pvg-lap-short { background: var(--warning-text); opacity: 0.5; }
-.pvg-lap-half, .pvg-swatch.pvg-lap-half { background: var(--warning-text); opacity: 0.35; }
-.pvg-lap-picked { outline: 1.5px solid var(--text-h); outline-offset: -1.5px; }
-.pvg-gps-on, .pvg-swatch.pvg-gps-on { background: var(--text-tertiary); opacity: 0.55; }
-.pvg-gps-off { background: transparent; }
-.pvg-flag { position: absolute; top: 0; height: 70px; width: 2px; background: var(--warning-text); pointer-events: none; }
-.pvg-cursor { position: absolute; top: 0; height: 70px; width: 1px; background: var(--text-h); pointer-events: none; }
-.pvg-ticks { position: absolute; left: 0; right: 0; bottom: 0; height: 16px; }
-.pvg-tick { position: absolute; transform: translateX(-50%); font-size: var(--text-2xs); color: var(--text-tertiary); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pvg-detail { min-height: 2.6em; margin: var(--space-xs) 0; font-size: var(--text-sm); color: var(--text); }
-.pvg-detail strong { color: var(--text-h); }
-.pvg-legend { display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-md); font-size: var(--text-xs); color: var(--text); }
-.pvg-legend span { display: inline-flex; align-items: center; gap: var(--space-2xs); }
-.pvg-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
-.pvg-swatch-flag { background: var(--warning-text); }
-
 /* Tournament page, press-based figures */
 .stat-qualifier-quiet { color: var(--text); }
 .stat-card-wide { grid-column: 1 / -1; }
@@ -6763,7 +6719,7 @@ td {
 .pe-strip { margin-top: var(--space-2xs); }
 .pe-plot {
   position: relative;
-  height: 110px;
+  height: 120px;
   border-radius: var(--radius-sm);
   background: var(--surface-sunken);
   cursor: crosshair;
@@ -6805,6 +6761,80 @@ td {
 .pe-cursor { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text-h); box-shadow: 0 0 0 1px var(--bg); pointer-events: none; }
 .pe-label-add { color: var(--green-500); }
 .pe-label-drop { color: var(--red-500); }
+/* GPS on-field row, to-check markers and suggested presses. */
+.pe-gps { fill: var(--text-tertiary); opacity: 0.8; }
+.pe-sw.pe-gps { background: var(--text-tertiary); opacity: 0.8; }
+.pe-sug { stroke: var(--warning-text); stroke-width: 2.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+.pe-sug-lit { stroke-width: 4; }
+.pe-sug-arrow { stroke: var(--warning-text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.pe-sw.pe-sug-sw { border: 1.5px dashed var(--warning-text); width: 2px; height: 10px; border-radius: 0; }
+.pe-sw.pe-flag-sw { width: 0; height: 0; border-radius: 0; border: 5px solid transparent; border-top: 8px solid var(--warning-text); border-bottom: 0; vertical-align: 0; }
+.pe-flag {
+  position: absolute;
+  top: 0;
+  width: 0;
+  height: 0;
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-top: 9px solid var(--warning-text);
+  border-bottom: 0;
+  pointer-events: none;
+}
+.pe-sug-tag {
+  position: absolute;
+  bottom: 3px;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+  border: 1.5px solid var(--warning-text);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--warning-text);
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
+  line-height: 15px;
+  text-align: center;
+  pointer-events: none;
+}
+.pe-sug-tag-lit { background: var(--warning-text); color: var(--bg); }
+.pe-sug-bar { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
+.pe-sug-bar .game-text-btn, .pe-card .game-text-btn { min-height: 44px; min-width: 44px; touch-action: manipulation; user-select: none; }
+.pe-chip {
+  min-height: 44px;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--warning-text);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--warning-text);
+  font-weight: var(--font-semibold);
+  font-size: var(--text-sm);
+  touch-action: manipulation;
+  user-select: none;
+}
+.pe-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--warning-text);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  font-size: var(--text-sm);
+}
+.pe-card span { color: var(--text-tertiary); }
+.pe-card-actions { display: flex; align-items: center; gap: var(--space-xs); }
+.pe-accept {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--space-md);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--green-500);
+  color: var(--bg);
+  font-weight: var(--font-semibold);
+  touch-action: manipulation;
+  user-select: none;
+}
 .pe-axis { position: relative; height: 16px; font-size: var(--text-2xs); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .pe-axis span { position: absolute; top: 2px; }
 .pe-h3 { margin: var(--space-sm) 0 0; font-size: var(--text-sm); color: var(--text-h); }

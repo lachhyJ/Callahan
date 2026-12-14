@@ -203,6 +203,7 @@ export default function UltimateGameDetailPage() {
           offset={trackOffset}
           track={stream?.t ? { t: stream.t, spd: stream.spd } : null}
           onReload={loadStream}
+          suggest
           scoreTotal={totalGamePoints}
           gps={hasFieldData ? {
             pointsPlayed: activity.pointsPlayed,

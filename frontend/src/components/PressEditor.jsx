@@ -1,6 +1,8 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { setGameplayEdits } from '../api/client'
 import { formatElapsed } from '../utils/sessionHeartRate'
+import { describeCheck } from '../utils/gameplayChecks'
+import { suggestPresses } from '../utils/pressSuggestions'
 import {
   currentPresses, editRows, isEmpty, lapsFor, nearestPress, pointCount, speedBins, withAdded, withoutEdit, withRemoved,
 } from '../utils/pressEditing'
@@ -12,6 +14,10 @@ const BIN_SEC = 2
 const HIGH_SPEED_MPS = 5.5
 const SPEED_TOP_MPS = 8
 const BAND_PCT = 18
+// The GPS on-field row sits just under the laps, and the speed bars under that.
+const GPS_Y = BAND_PCT + 1
+const GPS_H = 5
+const BARS_H = 100 - BAND_PCT - 12
 // A finger is about this wide, so a drag aims at a press within this many
 // pixels, whatever the screen width.
 const REACH_PX = 28
@@ -33,13 +39,29 @@ function labelRow(all, i) {
   return row
 }
 
+// Apply one suggestion to the edits: a move is a drop and an add.
+function applySuggestion(edits, recorded, s) {
+  if (s.type === 'add') return withAdded(edits, recorded, s.sec)
+  if (s.type === 'drop') return withRemoved(edits, recorded, s.sec, 0) ?? edits
+  const dropped = withRemoved(edits, recorded, s.from, 0) ?? edits
+  return withAdded(dropped, recorded, s.sec)
+}
+
+const SUGGESTION_TEXT = {
+  doubled: 'Two presses a few seconds apart, so one of them was probably made twice.',
+  late: 'Hard running starts before this press, so it was probably made late.',
+  missing: 'Hard running starts here, in the middle of a rest with no press near it.',
+  end: 'The running stops here and the next press is a long way off.',
+}
+const SUGGESTION_TAG = { add: '+', drop: '\u2212', move: '\u2194' }
+
 const MODES = [
   { key: 'look', label: 'Read' },
   { key: 'add', label: 'Add press' },
   { key: 'remove', label: 'Remove press' },
 ]
 const HINTS = {
-  look: 'Touch the chart and slide to read the time and speed.',
+  look: 'Touch the chart and slide to read the time and speed. Touch a dashed amber line to see why a press is suggested.',
   add: 'Touch where a press was missed, slide to line it up, lift to place it.',
   remove: 'Touch near a press, slide until it is the one lit, lift to drop it.',
 }
@@ -51,8 +73,11 @@ const HINTS = {
 //
 // analysis: the block's GameplayAnalysisDto. track: { t, spd } from the stream.
 // trackOffset: seconds the track's clock runs behind the activity's.
+// segments: the GPS on-field spans (on the track's clock), drawn under the laps.
+// checks: the open "check these" flags, drawn as markers; focus is { sec, n },
+// a new n scrolls to sec. suggest: offer suggested presses.
 // onSaved(): the host reloads the analysis after a save.
-export default function PressEditor({ analysis, track, trackOffset = 0, activityId, blockStart, when, onSaved }) {
+export default function PressEditor({ analysis, track, trackOffset = 0, activityId, blockStart, when, onSaved, segments = null, checks = [], focus = null, suggest = false }) {
   const recorded = analysis.recordedPresses
   const blockEnd = analysis.blockEndSec
   const half = analysis.halfTimeStarts
@@ -66,7 +91,10 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
   const [readout, setReadout] = useState(null)
   const [drag, setDrag] = useState(null)
   const [err, setErr] = useState(null)
+  const [dismissed, setDismissed] = useState([])
+  const [lit, setLit] = useState(null)
   const chain = useRef(Promise.resolve())
+  const stripRefs = useRef({})
 
   const start = recorded.length ? Math.max(0, Math.min(recorded[0], ...edits.add) - 10) : 0
   const bins = useMemo(
@@ -77,6 +105,28 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
   const presses = currentPresses(recorded, edits)
   const laps = lapsFor(presses, blockEnd, half)
   const rows = editRows(edits)
+  const suggestions = useMemo(
+    () => (suggest ? suggestPresses({ presses, half, blockEnd, bins, binSec: BIN_SEC, start }).filter((g) => !dismissed.includes(g.key)) : []),
+    // presses follows from recorded and edits
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [suggest, recorded, edits, half, blockEnd, bins, start, dismissed],
+  )
+  const litSuggestion = suggestions.find((g) => g.key === lit) ?? null
+  const flags = checks.filter((c) => c.atSec != null && c.atSec >= start && c.atSec < blockEnd)
+  const gpsSpans = segments?.filter((g) => g.onField).map((g) => ({ a: g.startSec - trackOffset, b: g.endSec - trackOffset })) ?? null
+  const onField = (sec) => (gpsSpans ? gpsSpans.some((g) => sec >= g.a && sec < g.b) : null)
+
+  // "Show on timeline" from a check: scroll to its row and read it out.
+  useEffect(() => {
+    if (!focus) return
+    const c = checks.find((x) => x.atSec === focus.sec)
+    const a = start + Math.floor((focus.sec - start) / STRIP_SEC) * STRIP_SEC
+    stripRefs.current[a]?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+    setLit(null)
+    if (c) setReadout(describeCheck(c, when).title)
+    // focus.n is the trigger
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.n])
 
   // Saves go one after another, each carrying the latest edits.
   function save(next) {
@@ -104,12 +154,52 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
     save(prev)
   }
 
+  function accept(g) {
+    change(applySuggestion(edits, recorded, g), `Accepted: ${describeSuggestion(g)}`)
+    setLit(null)
+  }
+
+  function acceptAll() {
+    if (suggestions.length === 0) return
+    change(suggestions.reduce((e, g) => applySuggestion(e, recorded, g), edits), `Accepted ${suggestions.length} suggested ${suggestions.length === 1 ? 'press' : 'presses'}`)
+    setLit(null)
+  }
+
+  function dismiss(g) {
+    setDismissed((d) => [...d, g.key])
+    setLit(null)
+  }
+
+  // Jump to the next suggestion after the one showing (or the first).
+  function nextSuggestion() {
+    if (suggestions.length === 0) return
+    const after = litSuggestion ? suggestions.findIndex((g) => g.key === litSuggestion.key) + 1 : 0
+    const g = suggestions[after % suggestions.length]
+    setMode('look')
+    setLit(g.key)
+    setReadout(null)
+    const a = start + Math.floor((g.sec - start) / STRIP_SEC) * STRIP_SEC
+    stripRefs.current[a]?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+  }
+
+  const describeSuggestion = (g) => {
+    if (g.type === 'add') return `add a press at ${stamp(g.sec)}`
+    if (g.type === 'drop') return `drop the press at ${stamp(g.sec)}`
+    return `move the press at ${game(g.from)} to ${game(g.sec)}`
+  }
+
   // What a touch at sec would do, for the live readout and on lifting.
   function aim(sec, reach) {
     const at = Math.round(sec)
     if (mode === 'look') {
       const v = bins[Math.floor((at - start) / BIN_SEC)] ?? 0
-      return { at, text: `${stamp(at)} · ${v.toFixed(1)} m/s` }
+      const nearest = (list, get) => list.filter((x) => Math.abs(get(x) - at) <= reach).sort((x, y) => Math.abs(get(x) - at) - Math.abs(get(y) - at))[0]
+      const sug = nearest(suggestions, (g) => g.sec)
+      if (sug) return { at, sug, text: `Suggested: ${describeSuggestion(sug)}` }
+      const check = nearest(flags, (c) => c.atSec)
+      if (check) return { at, text: `${describeCheck(check, when).title}. ${describeCheck(check, when).detail}` }
+      const gps = onField(at)
+      return { at, text: `${stamp(at)} · ${v.toFixed(1)} m/s${gps == null ? '' : gps ? ' · GPS on field' : ' · GPS off field'}` }
     }
     if (mode === 'add') {
       const clash = withAdded(edits, recorded, at) === edits
@@ -123,7 +213,11 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
     const { at, target } = aim(d.sec, d.reach)
     if (mode === 'add') change(withAdded(edits, recorded, at), `Added a press at ${stamp(at)}`)
     else if (mode === 'remove' && target != null) change(withRemoved(edits, recorded, target, 0), `Dropped the press at ${stamp(target)}`)
-    else if (mode === 'look') setReadout(aim(d.sec, d.reach).text)
+    else if (mode === 'look') {
+      const { sug, text } = aim(d.sec, d.reach)
+      setLit(sug?.key ?? null)
+      setReadout(text)
+    }
   }
 
   // Touch down, slide, lift: the readout up top follows the finger, so a
@@ -174,7 +268,28 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
           </button>
         ))}
       </div>
-      <p className="pe-read" aria-live="polite">{aimed?.text ?? readout ?? HINTS[mode]}</p>
+      {litSuggestion && mode === 'look' && !drag ? (
+        <div className="pe-card" role="group" aria-label="Suggested press">
+          <strong>{describeSuggestion(litSuggestion)[0].toUpperCase() + describeSuggestion(litSuggestion).slice(1)}</strong>
+          <span>{SUGGESTION_TEXT[litSuggestion.why]}</span>
+          <div className="pe-card-actions">
+            <button type="button" className="pe-accept" onClick={() => accept(litSuggestion)}>Accept</button>
+            <button type="button" className="game-text-btn" onClick={() => dismiss(litSuggestion)}>Dismiss</button>
+            {suggestions.length > 1 && <button type="button" className="game-text-btn" onClick={nextSuggestion}>Next</button>}
+            {suggestions.length > 1 && <button type="button" className="game-text-btn" onClick={acceptAll}>Accept all</button>}
+          </div>
+        </div>
+      ) : (
+        <>
+          <p className="pe-read" aria-live="polite">{aimed?.text ?? readout ?? HINTS[mode]}</p>
+          {suggest && suggestions.length > 0 && (
+            <div className="pe-sug-bar">
+              <button type="button" className="pe-chip" onClick={nextSuggestion}>{suggestions.length} suggested {'\u25B6'}</button>
+              <button type="button" className="game-text-btn" onClick={acceptAll}>Accept all</button>
+            </div>
+          )}
+        </>
+      )}
       </div>
       {err && <p className="error">{err}</p>}
 
@@ -183,6 +298,9 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
         <span><i className="pe-sw pe-k-half" />half time</span>
         <span><i className="pe-sw pe-k-short" />short press</span>
         <span><i className="pe-sw pe-fast" />over {HIGH_SPEED_MPS} m/s</span>
+        {gpsSpans && <span><i className="pe-sw pe-gps" />GPS on field</span>}
+        {flags.length > 0 && <span><i className="pe-sw pe-flag-sw" />to check</span>}
+        {suggest && <span><i className="pe-sw pe-sug-sw" />suggested</span>}
       </div>
 
       {strips.map((a) => {
@@ -191,7 +309,7 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
         const inStrip = laps.filter((l) => l.end > a && l.start < b)
         const shown = [...new Set([...recorded, ...edits.add])].filter((p) => p >= a && p < b)
         return (
-          <div key={a} className="pe-strip">
+          <div key={a} className="pe-strip" ref={(el) => { stripRefs.current[a] = el }}>
             <div
               className="pe-plot"
               onPointerDown={(e) => down(e, a, b)}
@@ -203,20 +321,35 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
                 {inStrip.map((l) => (
                   <rect key={`band${l.start}`} className={`pe-k-${l.kind}`} x={x(Math.max(l.start, a))} y="0" width={x(Math.min(l.end, b)) - x(Math.max(l.start, a))} height={BAND_PCT} />
                 ))}
+                {gpsSpans?.filter((g) => g.b > a && g.a < b).map((g) => (
+                  <rect key={`gps${g.a}`} className="pe-gps" x={x(Math.max(g.a, a))} y={GPS_Y} width={x(Math.min(g.b, b)) - x(Math.max(g.a, a))} height={GPS_H} />
+                ))}
                 {bins.map((v, i) => {
                   const sec = start + i * BIN_SEC
                   if (sec < a || sec >= b || v <= 0.2) return null
-                  const h = Math.min(v / SPEED_TOP_MPS, 1) * (100 - BAND_PCT - 6)
+                  const h = Math.min(v / SPEED_TOP_MPS, 1) * BARS_H
                   return <rect key={`bar${i}`} className={v >= HIGH_SPEED_MPS ? 'pe-fast' : 'pe-bar-slow'} x={x(sec)} y={100 - h} width={(BIN_SEC / (b - a)) * 100 + 0.15} height={h} />
                 })}
-                <line className="pe-guide" x1="0" x2="100" y1={100 - (HIGH_SPEED_MPS / SPEED_TOP_MPS) * (100 - BAND_PCT - 6)} y2={100 - (HIGH_SPEED_MPS / SPEED_TOP_MPS) * (100 - BAND_PCT - 6)} />
+                <line className="pe-guide" x1="0" x2="100" y1={100 - (HIGH_SPEED_MPS / SPEED_TOP_MPS) * BARS_H} y2={100 - (HIGH_SPEED_MPS / SPEED_TOP_MPS) * BARS_H} />
                 {shown.map((p) => {
                   const added = edits.add.includes(p)
                   const dropped = edits.remove.includes(p)
                   const aimedAt = aimed?.target === p
                   return <line key={`line${p}`} className={`${added ? 'pe-press pe-press-add' : dropped ? 'pe-press pe-press-drop' : 'pe-press'}${aimedAt ? ' pe-press-aim' : ''}`} x1={x(p)} x2={x(p)} y1="0" y2="100" />
                 })}
+                {suggestions.filter((g) => (g.sec >= a && g.sec < b) || (g.from >= a && g.from < b)).map((g) => (
+                  <g key={`sug${g.key}`}>
+                    <line className={`pe-sug${lit === g.key ? ' pe-sug-lit' : ''}`} x1={x(g.sec)} x2={x(g.sec)} y1="0" y2="100" />
+                    {g.from != null && g.from >= a && g.from < b && g.sec >= a && g.sec < b && <line className="pe-sug-arrow" x1={x(g.from)} x2={x(g.sec)} y1={BAND_PCT + 2} y2={BAND_PCT + 2} />}
+                  </g>
+                ))}
               </svg>
+              {flags.filter((c) => c.atSec >= a && c.atSec < b).map((c) => (
+                <span key={`flag${c.key}`} className="pe-flag" style={{ left: `${x(c.atSec)}%` }} aria-hidden="true" />
+              ))}
+              {suggestions.filter((g) => g.sec >= a && g.sec < b).map((g) => (
+                <span key={`tag${g.key}`} className={`pe-sug-tag${lit === g.key ? ' pe-sug-tag-lit' : ''}`} style={{ left: `${x(g.sec)}%` }} aria-hidden="true">{SUGGESTION_TAG[g.type]}</span>
+              ))}
               {inStrip.filter((l) => l.kind === 'point' && l.end - l.start >= 40 && l.end <= b + 1 && l.start >= a - 1).map((l) => (
                 <span key={`lap${l.start}`} className="pe-lap-label" style={{ left: `${x(l.start)}%` }}>{formatElapsed(l.end - l.start)}</span>
               ))}

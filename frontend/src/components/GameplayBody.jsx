@@ -3,7 +3,6 @@ import { setGameplayChecked, setGameplayNotes } from '../api/client'
 import { formatElapsed } from '../utils/sessionHeartRate'
 import { metresPerMin, standouts, summary } from '../utils/gameplayPoints'
 import { describeCheck, findChecks } from '../utils/gameplayChecks'
-import PressesVsGps from './PressesVsGps'
 import PressEditor from './PressEditor'
 
 const METRICS = [
@@ -168,7 +167,7 @@ function Notes({ saved, onSave }) {
   )
 }
 
-function DetailTab({ analysis, checks, gps, scoreTotal, offset, when, activityId, blockStart, onChange, onReload, track, settings }) {
+function DetailTab({ analysis, checks, gps, scoreTotal, offset, when, activityId, blockStart, onChange, onReload, track, settings, suggest }) {
   const { points, laps } = analysis
   const [focus, setFocus] = useState(null)
   const [showAll, setShowAll] = useState(false)
@@ -212,16 +211,6 @@ function DetailTab({ analysis, checks, gps, scoreTotal, offset, when, activityId
 
   return (
     <>
-      <PressesVsGps
-        laps={laps}
-        segments={gps?.timeline?.segments ?? null}
-        totalSeconds={gps?.timeline?.totalSeconds ?? null}
-        offset={offset}
-        checks={open}
-        focus={focus}
-        when={when}
-      />
-
       <section>
         <h2 className="trend-chart-title">Do the counts agree?</h2>
         <table className="gp-counts">
@@ -265,6 +254,7 @@ function DetailTab({ analysis, checks, gps, scoreTotal, offset, when, activityId
           key={`editor${blockStart}`}
           analysis={analysis} track={track} trackOffset={offset} activityId={activityId}
           blockStart={blockStart} when={when} onSaved={onReload}
+          segments={gps?.timeline?.segments ?? null} checks={open} focus={focus} suggest={suggest}
         />
       )}
 
@@ -318,10 +308,11 @@ function DetailTab({ analysis, checks, gps, scoreTotal, offset, when, activityId
 // sections under the Game tab (reflections). settings: host buttons at the
 // foot of Detail. onChange(next): the host stores the updated analysis.
 // track: { t, spd } from the stream, for the press editor; onReload(): the
-// host fetches the analysis again after press edits are saved.
+// host fetches the analysis again after press edits are saved. suggest: offer
+// suggested presses (for games, not training blocks).
 export default function GameplayBody({
   analysis, activityId, blockStart, when, gps = null, scoreTotal = null, offset = 0, gameTab = null, settings = null, onChange,
-  track = null, onReload = null, initialTab = 'game',
+  track = null, onReload = null, initialTab = 'game', suggest = false,
 }) {
   const [tab, setTab] = useState(initialTab)
   const checks = findChecks({ analysis, gpsPoints: gps?.pointsPlayed ?? null, scoreTotal })
@@ -341,7 +332,7 @@ export default function GameplayBody({
         ) : (
           <DetailTab
             analysis={analysis} checks={checks} gps={gps} scoreTotal={scoreTotal} offset={offset} when={when}
-            activityId={activityId} blockStart={blockStart} onChange={onChange} onReload={onReload} track={track} settings={settings}
+            activityId={activityId} blockStart={blockStart} onChange={onChange} onReload={onReload} track={track} settings={settings} suggest={suggest}
           />
         )}
       </div>
