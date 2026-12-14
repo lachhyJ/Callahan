@@ -20,6 +20,13 @@ const MIN_REACH_SEC = 12
 // so each takes the next line down from the one before it.
 const LABEL_CLASH_SEC = 40
 
+// Whole minutes since the game started that fall in [a, b), for the axis.
+function minuteMarks(a, b, origin) {
+  const marks = []
+  for (let t = origin + Math.ceil((a - origin) / 60) * 60; t < b; t += 60) marks.push(t)
+  return marks
+}
+
 function labelRow(all, i) {
   let row = 0
   for (let k = 1; k <= i && all[i - k + 1] - all[i - k] < LABEL_CLASH_SEC; k++) row = (row + 1) % 3
@@ -49,6 +56,10 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
   const recorded = analysis.recordedPresses
   const blockEnd = analysis.blockEndSec
   const half = analysis.halfTimeStarts
+  // Time since the game started (the block's first press) leads; the time of
+  // day goes beside it wherever there is room for both.
+  const game = (sec) => formatElapsed(Math.max(0, sec - blockStart))
+  const stamp = (sec) => `${game(sec)} in · ${when(sec)}`
   const [edits, setEdits] = useState({ add: analysis.addedPresses ?? [], remove: analysis.removedPresses ?? [] })
   const [past, setPast] = useState([])
   const [mode, setMode] = useState('look')
@@ -98,20 +109,20 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
     const at = Math.round(sec)
     if (mode === 'look') {
       const v = bins[Math.floor((at - start) / BIN_SEC)] ?? 0
-      return { at, text: `${when(at)} · ${v.toFixed(1)} m/s` }
+      return { at, text: `${stamp(at)} · ${v.toFixed(1)} m/s` }
     }
     if (mode === 'add') {
       const clash = withAdded(edits, recorded, at) === edits
-      return { at, text: clash ? `A press is already at ${when(at)}` : `Add a press at ${when(at)}` }
+      return { at, text: clash ? `A press is already at ${stamp(at)}` : `Add a press at ${stamp(at)}` }
     }
     const target = nearestPress(edits, recorded, at, reach)
-    return { at, target, text: target == null ? 'No press near your finger, slide closer' : `Drop the press at ${when(target)}` }
+    return { at, target, text: target == null ? 'No press near your finger, slide closer' : `Drop the press at ${stamp(target)}` }
   }
 
   function commit(d) {
     const { at, target } = aim(d.sec, d.reach)
-    if (mode === 'add') change(withAdded(edits, recorded, at), `Added a press at ${when(at)}`)
-    else if (mode === 'remove' && target != null) change(withRemoved(edits, recorded, target, 0), `Dropped the press at ${when(target)}`)
+    if (mode === 'add') change(withAdded(edits, recorded, at), `Added a press at ${stamp(at)}`)
+    else if (mode === 'remove' && target != null) change(withRemoved(edits, recorded, target, 0), `Dropped the press at ${stamp(target)}`)
     else if (mode === 'look') setReadout(aim(d.sec, d.reach).text)
   }
 
@@ -211,13 +222,13 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
               ))}
               {shown.sort((a1, b1) => a1 - b1).map((p, i, all) => (
                 <span key={`press${p}`} className={`pe-press-label${edits.add.includes(p) ? ' pe-label-add' : edits.remove.includes(p) ? ' pe-label-drop' : ''}`} style={{ left: `${x(p)}%`, top: 22 + 11 * labelRow(all, i) }}>
-                  {edits.add.includes(p) ? '+' : edits.remove.includes(p) ? '−' : ''}{when(p)}
+                  {edits.add.includes(p) ? '+' : edits.remove.includes(p) ? '−' : ''}{game(p)}
                 </span>
               ))}
               {drag?.a === a && <span className="pe-cursor" style={{ left: `${x(drag.sec)}%` }} />}
             </div>
             <div className="pe-axis" aria-hidden="true">
-              {[0, 120, 240].filter((m) => a + m < b).map((m) => <span key={m} style={{ left: `${x(a + m)}%` }}>{when(a + m)}</span>)}
+              {minuteMarks(a, b, blockStart).map((t) => <span key={t} style={{ left: `${x(t)}%` }}>{game(t)}</span>)}
             </div>
           </div>
         )
@@ -231,7 +242,7 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
           {rows.map((r) => (
             <li key={`${r.type}${r.sec}`}>
               <span className={r.type === 'add' ? 'pe-label-add' : 'pe-label-drop'}>
-                {r.type === 'add' ? '+ Added a press at' : '− Dropped the press at'} {when(r.sec)} <span className="pe-sub">({formatElapsed(r.sec)} in)</span>
+                {r.type === 'add' ? '+ Added a press at' : '− Dropped the press at'} {game(r.sec)} <span className="pe-sub">in · {when(r.sec)}</span>
               </span>
               <button type="button" className="game-text-btn" onClick={() => change(withoutEdit(edits, r), 'Undid that edit')}>Undo</button>
             </li>
