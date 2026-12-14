@@ -1378,8 +1378,8 @@ with buttons mocked up worse. Placement is touch down, slide, lift, so a finger 
 off can be slid onto the right second before anything changes. Presses the app thinks are
 missing, late or doubled are drawn as dashed ghosts and change nothing until accepted. I
 tuned the rules on two games I had corrected by hand and they found all 13 of my edits, which
-is a fit to those games and not a hit rate; on games I hadn't reviewed they produced a few
-suggestions each, and none on the one I judged clean.
+is a fit to those games and not a hit rate. Scored later against my edits on five other games
+they found 10 of 15; the closest I have to an honest accuracy, and from thin data.
 
 **How to apply:** a heuristic that proposes edits should only draw them, and the numbers
 quoted for it should say what it was tuned on.
