@@ -433,6 +433,24 @@ opponent or the camp. The check runs against the live name in Garmin, not the ap
 **How to apply:** when writing back to a system a person also edits, replace only values you
 can prove no person chose.
 
+### A game's Garmin name is built from stored fields, not parsed from what I typed
+**2026-12-14.** Scrolling through activities on the watch or in Garmin Connect, I want the
+tournament in a game's name; in the app a game already sits under its tournament, so there
+the opponent alone is the title. The first decision above said hand names carried facts the
+app had no field for, and the opponent was the main one. So I gave games an opponent field and
+build the name as `{tournament} vs {opponent}` (the app shows just the opponent inside a
+tournament page and the full name in mixed lists). I weighed typing the full name by hand
+every time, which costs nothing but depends on me never slipping, and parsing existing names
+back into fields, which fails because my own abbreviations (`MT26`, `AUC D2`) don't match the
+tournament names. Setting the opponent now overrides a name I typed, since the one-off
+backfill existed to fix exactly those. Moving a game to another tournament renames it only
+when the app set the current name. Thirty existing games were renamed in one pass, after a
+dry run I checked line by line and a backup of the database.
+
+**How to apply:** store the parts a derived name needs and build the name from them. When a
+bulk write-back must override hand-set values, make the override an explicit, previewable
+step with its own backup rather than a side effect of saving a field.
+
 ### A group's setting is its own field, not borrowed from a member
 **2026-09-16.** A superset's rest between rounds is stored on the group's first slot as
 `SupersetRestSeconds`. I first tried deriving it from one exercise's own rest, twice. "The
