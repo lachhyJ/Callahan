@@ -6688,3 +6688,30 @@ td {
 .pvg-legend span { display: inline-flex; align-items: center; gap: var(--space-2xs); }
 .pvg-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
 .pvg-swatch-flag { background: var(--warning-text); }
+
+/* Tournament page, press-based figures */
+.stat-qualifier-quiet { color: var(--text); }
+.stat-card-wide { grid-column: 1 / -1; }
+.tg-check {
+  margin: var(--space-sm) 0 0;
+  padding: var(--space-sm) var(--space-md);
+  font-size: var(--text-sm);
+  color: var(--text-h);
+  border: 1px solid color-mix(in srgb, var(--warning-text) 35%, transparent);
+  background: color-mix(in srgb, var(--warning-text) 10%, transparent);
+  border-radius: var(--radius-lg);
+}
+.tg-check span { color: var(--warning-text); }
+.tg-flag {
+  color: var(--warning-text);
+  font-size: var(--text-xs);
+  border: 1px solid color-mix(in srgb, var(--warning-text) 40%, transparent);
+  border-radius: 9px;
+  padding: 0 7px;
+}
+.tg-row { display: flex; flex-direction: column; gap: 2px; }
+.tg-row-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-sm); }
+.tg-row-title { color: var(--text-h); font-size: var(--text-base); overflow-wrap: anywhere; }
+.tg-row-when { color: var(--text); font-size: var(--text-xs); white-space: nowrap; }
+.tg-row-figures { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; font-size: var(--text-sm); color: var(--text); }
+.tg-row-figures b { color: var(--text-h); font-weight: 500; }

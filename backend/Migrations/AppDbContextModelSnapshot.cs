@@ -107,6 +107,9 @@ namespace Callahan.Api.Migrations
                     b.Property<int?>("OnFieldSeconds")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Opponent")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("PointsPlayed")
                         .HasColumnType("INTEGER");
 

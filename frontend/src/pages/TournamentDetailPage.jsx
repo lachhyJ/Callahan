@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { getActivities, getTournaments } from '../api/client'
+import { getActivities, getClubSessionStream, getTournaments } from '../api/client'
 import { formatDateRange, formatDateMedium } from '../dateUtils'
+import { formatHoursMinutes } from '../utils/format'
+import { pressFigures, sumFigures } from '../utils/gameFigures'
 import { summariseGames, groupByDay, unclassifiedTournamentActivities, compareByPlayOrder } from '../utils/tournamentStats'
 import GameSummaryStats from '../components/GameSummaryStats'
 import TournamentGameChart from '../components/TournamentGameChart'
-import GameRow from '../components/GameRow'
+import TournamentGameRow from '../components/TournamentGameRow'
 import PendingGameRow from '../components/PendingGameRow'
 import UndoToast from '../components/UndoToast'
 import useMarkAsGame from '../hooks/useMarkAsGame'
@@ -19,6 +21,8 @@ export default function TournamentDetailPage() {
   const [games, setGames] = useState(null)
   const [unclassified, setUnclassified] = useState([])
   const [tournament, setTournament] = useState(null)
+  // Press-based figures per game id; null for a game with no analysed presses.
+  const [figures, setFigures] = useState(null)
   const [error, setError] = useState(null)
 
   const load = useCallback(() => {
@@ -35,13 +39,17 @@ export default function TournamentDetailPage() {
         }
         setTournament(t)
         setUnclassified(unclassifiedTournamentActivities(allUltimate, allGames).filter((a) => a.tournamentId === id))
-        setGames(
-          allGames
-            .filter((g) => g.tournamentId === id)
-            // Oldest first: the game-by-game chart reads left to right. The
-            // day and game lists below render reversed, newest on top.
-            .sort(compareByPlayOrder),
-        )
+        const mine = allGames
+          .filter((g) => g.tournamentId === id)
+          // Oldest first: the game-by-game chart reads left to right. The
+          // day and game lists below render reversed, newest on top.
+          .sort(compareByPlayOrder)
+        setGames(mine)
+        // Each game's watch analysis, fetched alongside; a game that has none
+        // (or whose fetch fails) just keeps its GPS-detector figures.
+        Promise.all(mine.map((g) =>
+          getClubSessionStream(g.id).then((s) => [g.id, pressFigures(g, s)]).catch(() => [g.id, null]),
+        )).then((pairs) => setFigures(Object.fromEntries(pairs)))
       })
       .catch((err) => setError(err.message))
   }, [id])
@@ -50,6 +58,7 @@ export default function TournamentDetailPage() {
     setGames(null)
     setUnclassified([])
     setTournament(null)
+    setFigures(null)
     setError(null)
     load()
   }, [load])
@@ -74,6 +83,9 @@ export default function TournamentDetailPage() {
 
   const summary = summariseGames(games)
   const days = groupByDay(games)
+  const totals = figures ? sumFigures(games, figures) : null
+  const usePresses = totals != null && totals.pressGames > 0
+  const dayTotals = (d) => (usePresses ? sumFigures(d.games, figures) : null)
 
   // Distance per game, not live play: live minutes ranked games by how well
   // the point detector did, not by how they went (AMUC DII review).
@@ -86,7 +98,53 @@ export default function TournamentDetailPage() {
       <p className="session-date">{formatDateRange(tournament.startDate, tournament.endDate)}</p>
       <h1 className="game-title">{tournament.name}</h1>
 
-      <GameSummaryStats summary={summary} noun="tournament" />
+      {usePresses ? (
+        <>
+          <div className="stat-grid">
+            <div className="stat-card">
+              <span className="stat-label">Games</span>
+              <span className="stat-value">{totals.gameCount}</span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-label">Points played</span>
+              <span className="stat-value">{totals.points}</span>
+              <span className="stat-qualifier stat-qualifier-quiet">
+                {totals.pressGames === totals.gameCount
+                  ? 'your lap presses'
+                  : `presses for ${totals.pressGames} of ${totals.gameCount} games, GPS for the rest`}
+                {summary.gamesWithMetrics > 0 && totals.pressGames === totals.gameCount ? ` · GPS detector said ~${summary.totalPoints}` : ''}
+              </span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-label">Time on points</span>
+              <span className="stat-value">{formatHoursMinutes(totals.liveSec)}</span>
+              <span className="stat-qualifier stat-qualifier-quiet">
+                press-timed{totals.pressGames < totals.gameCount ? `, ${totals.pressGames} of ${totals.gameCount} games` : ''}
+              </span>
+            </div>
+            {summary.totalDistanceKm > 0 && (
+              <div className="stat-card">
+                <span className="stat-label">Distance covered</span>
+                <span className="stat-value">{summary.totalDistanceKm.toFixed(1)} km</span>
+                <span className="stat-qualifier stat-qualifier-quiet">Garmin's figure, whole games</span>
+              </div>
+            )}
+            {totals.distanceM > 0 && (
+              <div className="stat-card stat-card-wide">
+                <span className="stat-label">Distance on points</span>
+                <span className="stat-value">{(totals.distanceM / 1000).toFixed(1)} km</span>
+              </div>
+            )}
+          </div>
+          {totals.openFlags > 0 && (
+            <p className="tg-check">
+              <span aria-hidden="true">⚑</span> {totals.openFlags} lap{totals.openFlags === 1 ? '' : 's'} to check across {totals.flaggedGames} of {totals.gameCount} games. Counts may shift if a press was missed.
+            </p>
+          )}
+        </>
+      ) : (
+        <GameSummaryStats summary={summary} noun="tournament" />
+      )}
 
       {days.length > 1 && (
         <section className="section-gap">
@@ -101,7 +159,14 @@ export default function TournamentDetailPage() {
                   </span>
                 </div>
                 <div className="tournament-day-stats">
-                  {d.summary.gamesWithMetrics > 0 ? (
+                  {dayTotals(d) ? (
+                    <>
+                      <span>{dayTotals(d).points} pts</span>
+                      {dayTotals(d).liveSec > 0 && <span>{formatHoursMinutes(dayTotals(d).liveSec)}</span>}
+                      {d.summary.totalDistanceKm > 0 && <span>{d.summary.totalDistanceKm.toFixed(1)} km</span>}
+                      {dayTotals(d).openFlags > 0 && <span className="tg-flag">⚑ {dayTotals(d).openFlags}</span>}
+                    </>
+                  ) : d.summary.gamesWithMetrics > 0 ? (
                     <>
                       <span>~{d.summary.totalPoints} pts</span>
                       {d.summary.totalDistanceKm > 0 && (
@@ -146,7 +211,7 @@ export default function TournamentDetailPage() {
         <div className="history-week-list section-gap">
           <div className="history-week">
             {[...games].reverse().map((g) => (
-              <GameRow key={g.id} game={g} />
+              <TournamentGameRow key={g.id} game={g} figures={figures?.[g.id] ?? null} />
             ))}
           </div>
         </div>

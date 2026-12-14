@@ -1,6 +1,7 @@
 using Callahan.Api.Controllers;
 using Callahan.Api.DTOs;
 using Callahan.Api.Models;
+using Callahan.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -150,5 +151,111 @@ public class GarminNamesControllerTests
         var pending = Assert.IsType<List<PendingGarminNameDto>>(
             Assert.IsType<OkObjectResult>((await new GarminNamesController(db).GetPending()).Result).Value);
         Assert.Equal(dryRun ? 0 : 1, pending.Count);
+    }
+
+    private const int GameType = 8;
+
+    private static async Task<Activity> AddGame(Callahan.Api.Data.AppDbContext db, string notes, string tournament, string? opponent = null, string? set = null)
+    {
+        var t = new Tournament { Name = tournament, StartDate = new DateOnly(2026, 12, 12), EndDate = new DateOnly(2026, 12, 13) };
+        var a = new Activity
+        {
+            Date = new DateOnly(2026, 12, 12),
+            Type = ActivityType.Ultimate,
+            Source = ActivitySource.Garmin,
+            DurationSeconds = 3600,
+            Notes = notes,
+            GarminActivityId = Guid.NewGuid().ToString(),
+            ActivitySessionTypeId = GameType,
+            Tournament = t,
+            Opponent = opponent,
+            GarminNameSet = set,
+        };
+        a.SessionTags.Add(new ActivitySessionTag { ActivitySessionTypeId = GameType });
+        db.Activities.Add(a);
+        await db.SaveChangesAsync();
+        return a;
+    }
+
+    [Theory]
+    [InlineData("MT26 vs Jugger", "Jugger")]
+    [InlineData("AUC D2 vs Hot Mess", "Hot Mess")]
+    [InlineData("VUC vs Tom's Tim Tams", "Tom's Tim Tams")]
+    [InlineData("Melbourne Ultimate Disc", null)]
+    [InlineData("MT26 vs ", null)]
+    [InlineData(null, null)]
+    public void OpponentIsWhatFollowsVs(string? name, string? expected) =>
+        Assert.Equal(expected, GarminActivityNamer.OpponentFromName(name));
+
+    [Fact]
+    public async Task BackfillGamesIsADryRunUnlessAsked_AndOverridesHandNames()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var hand = await AddGame(db, "MT26 vs Jugger", "Melb Tourney 26");
+        var noVs = await AddGame(db, "Game two", "Melb Tourney 26");
+        var done = await AddGame(db, "Melb Tourney 26 vs Mudlarks", "Melb Tourney 26", opponent: "Mudlarks");
+
+        var dry = Assert.IsType<List<GarminNameBackfillDto>>(
+            Assert.IsType<OkObjectResult>((await new GarminNamesController(db).BackfillGames(true)).Result).Value);
+        var only = Assert.Single(dry);
+        Assert.Equal("Melb Tourney 26 vs Jugger", only.Name);
+        Assert.Equal("Jugger", only.Opponent);
+        await db.Entry(hand).ReloadAsync();
+        Assert.Null(hand.GarminNamePending);
+        Assert.Null(hand.Opponent);
+
+        await new GarminNamesController(db).BackfillGames(false);
+        await db.Entry(hand).ReloadAsync();
+        Assert.Equal("Melb Tourney 26 vs Jugger", hand.GarminNamePending);
+        Assert.True(hand.GarminNameManual);
+        Assert.Equal("Jugger", hand.Opponent);
+        // No " vs " in the name and no opponent: nothing to build. Already right: left alone.
+        await db.Entry(noVs).ReloadAsync();
+        Assert.Null(noVs.GarminNamePending);
+        await db.Entry(done).ReloadAsync();
+        Assert.Null(done.GarminNamePending);
+    }
+
+    [Fact]
+    public async Task SettingTheOpponentQueuesTheFullNameOverAHandName()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var a = await AddGame(db, "MT26 vs Jugger", "Melb Tourney 26");
+
+        var res = await new ActivitiesController(db).UpdateOpponent(a.Id, new UpdateActivityOpponentRequest("  Jugger Jrs "));
+
+        Assert.IsType<OkObjectResult>(res.Result);
+        await db.Entry(a).ReloadAsync();
+        Assert.Equal("Jugger Jrs", a.Opponent);
+        Assert.Equal("Melb Tourney 26 vs Jugger Jrs", a.GarminNamePending);
+        Assert.True(a.GarminNameManual);
+
+        // Clearing the opponent keeps the name Garmin already has.
+        await new ActivitiesController(db).UpdateOpponent(a.Id, new UpdateActivityOpponentRequest(" "));
+        await db.Entry(a).ReloadAsync();
+        Assert.Null(a.Opponent);
+        Assert.Equal("Melb Tourney 26 vs Jugger Jrs", a.GarminNamePending);
+    }
+
+    [Fact]
+    public async Task MovingAGameToAnotherTournamentRenamesOnlyANameCallahanSet()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var ours = await AddGame(db, "VUC 26 vs Pels", "VUC 26", opponent: "Pels", set: "VUC 26 vs Pels");
+        var hand = await AddGame(db, "VUC vs Pels", "VUC 26", opponent: "Pels");
+        var next = new Tournament { Name = "VUC 27", StartDate = new DateOnly(2027, 2, 20), EndDate = new DateOnly(2027, 2, 21) };
+        db.Tournaments.Add(next);
+        await db.SaveChangesAsync();
+
+        await new ActivitiesController(db).UpdateTournament(ours.Id, new UpdateActivityTournamentRequest(next.Id));
+        await new ActivitiesController(db).UpdateTournament(hand.Id, new UpdateActivityTournamentRequest(next.Id));
+
+        await db.Entry(ours).ReloadAsync();
+        await db.Entry(hand).ReloadAsync();
+        Assert.Equal("VUC 27 vs Pels", ours.GarminNamePending);
+        Assert.Null(hand.GarminNamePending);
     }
 }

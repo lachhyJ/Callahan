@@ -10,4 +10,4 @@ public record GarminNameStatusDto(string? Name, string? Pending);
 
 public record GarminNameResultRequest(string Outcome, string Name, string? LiveName);
 
-public record GarminNameBackfillDto(int Id, DateOnly Date, string? CurrentName, string Name);
+public record GarminNameBackfillDto(int Id, DateOnly Date, string? CurrentName, string Name, string? Opponent = null);
