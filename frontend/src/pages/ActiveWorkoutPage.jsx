@@ -567,17 +567,17 @@ export default function ActiveWorkoutPage() {
               ...ex,
               sets: ex.sets.map((s, j) =>
                 j !== setIdx
-                  // Hold seconds follow the first working set the way weight does:
-                  // later sets that are still on the suggestion (not typed into,
+                  // Hold seconds and reps follow the first working set the way weight
+                  // does: later sets that are still on the suggestion (not typed into,
                   // not ticked) track it per keystroke. They stay non-user-entered
                   // so the next keystroke can keep updating them.
-                  ? field === 'durationSeconds' &&
+                  ? (field === 'durationSeconds' || field === 'reps') &&
                     setIdx === ex.sets.findIndex((x) => x.type !== 'Warmup') &&
                     s.type !== 'Warmup' &&
                     j > setIdx &&
                     !s.completed &&
-                    !s.durationIsUserEntered
-                    ? { ...s, durationSeconds: value }
+                    !(field === 'reps' ? s.repsIsUserEntered : s.durationIsUserEntered)
+                    ? { ...s, [field]: value }
                     : s
                   // Typing into weightKg directly (or via the lb-toggle/sign-toggle
                   // paths, which both route through here) is as "user entered" as
