@@ -364,7 +364,7 @@ struct TrainingStatusWidget: Widget {
         }
         .configurationDisplayName("Training Status")
         .description("Your Garmin Training Status from Callahan.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall])
     }
 }
 
@@ -376,12 +376,4 @@ struct TrainingStatusWidget: Widget {
     TrainingStatusEntry(date: .now, state: .ok(
         .init(date: "2026-09-28", code: 4, acwrRatio: 0.9, acuteLoad: 200, chronicLoad: 230), fetchFailed: false))
     TrainingStatusEntry(date: .now, state: .notConfigured)
-}
-
-#Preview("Medium", as: .systemMedium) {
-    TrainingStatusWidget()
-} timeline: {
-    TrainingStatusEntry(date: .now, state: .ok(
-        .init(date: "2026-10-03", code: 3, acwrRatio: 1.7, acuteLoad: 431, chronicLoad: 245), fetchFailed: false))
-    TrainingStatusEntry(date: .now, state: .error("Key rejected"))
 }

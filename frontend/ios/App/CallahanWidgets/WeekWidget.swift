@@ -418,7 +418,7 @@ struct WeekWidget: Widget {
         }
         .configurationDisplayName("This week")
         .description("How much of the week's training is done, and what's left.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall])
     }
 }
 
@@ -427,11 +427,4 @@ struct WeekWidget: Widget {
 } timeline: {
     WeekEntry(date: .now, state: .ok(WeekPayload.sample, fetchFailed: false))
     WeekEntry(date: .now, state: .notConfigured)
-}
-
-#Preview("Medium", as: .systemMedium) {
-    WeekWidget()
-} timeline: {
-    WeekEntry(date: .now, state: .ok(WeekPayload.sample, fetchFailed: false))
-    WeekEntry(date: .now, state: .error("Key rejected"))
 }
