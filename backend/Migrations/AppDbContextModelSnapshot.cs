@@ -1053,6 +1053,9 @@ namespace Callahan.Api.Migrations
                     b.Property<string>("PressEditsJson")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SuggestionVerdictsJson")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ActivityId", "BlockStartSeconds")

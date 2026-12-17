@@ -304,7 +304,14 @@ public record GameplayAnalysisDto(
     public string? Notes { get; init; }
     // Keys of the flags the player has marked checked.
     public IReadOnlyList<string> CheckedFlags { get; init; } = [];
+    // What was done with each suggested press, so dismissals outlast a visit.
+    public IReadOnlyList<SuggestionVerdictDto> SuggestionVerdicts { get; init; } = [];
 }
+
+// One suggested press and what the player did with it. Type is add, drop or
+// move (a move drops From and adds Sec); Why is the signal that raised it;
+// Verdict is accepted or dismissed. Seconds count from the activity's start.
+public record SuggestionVerdictDto(string Key, string Type, int Sec, int? From, string Why, string Verdict, DateTime At);
 
 public record GameplayAnalysisRequest(int BlockStartSeconds, bool Enabled);
 
@@ -313,3 +320,5 @@ public record GameplayNotesRequest(int BlockStartSeconds, string? Notes);
 public record GameplayEditsRequest(int BlockStartSeconds, List<int> Add, List<int> Remove);
 
 public record GameplayCheckedRequest(int BlockStartSeconds, List<string> Flags);
+
+public record GameplaySuggestionsRequest(int BlockStartSeconds, List<SuggestionVerdictDto> Verdicts);

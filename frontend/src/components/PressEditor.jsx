@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { setGameplayEdits } from '../api/client'
+import { setGameplayEdits, setGameplaySuggestions } from '../api/client'
 import { formatElapsed } from '../utils/sessionHeartRate'
 import { describeCheck } from '../utils/gameplayChecks'
 import { suggestPresses } from '../utils/pressSuggestions'
@@ -56,6 +56,13 @@ const SUGGESTION_TEXT = {
   missing: 'Hard running starts here, in the middle of a rest with no press near it.',
   end: 'The running stops here and the next press is a long way off.',
 }
+// A verdict keeps the suggestion's own fields, so it still reads on its own
+// once the presses around it have been edited.
+function verdictFor(g, verdict) {
+  return { key: g.key, type: g.type, sec: g.sec, from: g.from ?? null, why: g.why, verdict, at: new Date().toISOString() }
+}
+const withVerdicts = (list, gs, verdict) => [...list.filter((v) => !gs.some((g) => g.key === v.key)), ...gs.map((g) => verdictFor(g, verdict))]
+
 const SUGGESTION_TAG = { add: '+', drop: '\u2212', move: '\u2194' }
 
 const MODES = [
@@ -96,7 +103,7 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
   const [readout, setReadout] = useState(null)
   const [drag, setDrag] = useState(null)
   const [err, setErr] = useState(null)
-  const [dismissed, setDismissed] = useState([])
+  const [verdicts, setVerdicts] = useState(analysis.suggestionVerdicts ?? [])
   const [lit, setLit] = useState(null)
   const chain = useRef(Promise.resolve())
   const stripRefs = useRef({})
@@ -110,12 +117,17 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
   const presses = currentPresses(recorded, edits)
   const laps = lapsFor(presses, blockEnd, half)
   const rows = editRows(edits)
-  const suggestions = useMemo(
-    () => (suggest ? suggestPresses({ presses, half, blockEnd, bins, binSec: BIN_SEC, start }).filter((g) => !dismissed.includes(g.key)) : []),
+  const dismissed = useMemo(() => verdicts.filter((v) => v.verdict === 'dismissed').map((v) => v.key), [verdicts])
+  const found = useMemo(
+    () => (suggest ? suggestPresses({ presses, half, blockEnd, bins, binSec: BIN_SEC, start }) : []),
     // presses follows from recorded and edits
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [suggest, recorded, edits, half, blockEnd, bins, start, dismissed],
+    [suggest, recorded, edits, half, blockEnd, bins, start],
   )
+  const suggestions = useMemo(() => found.filter((g) => !dismissed.includes(g.key)), [found, dismissed])
+  // The dismissed ones that would be showing now; a dismissal whose press has
+  // since moved is kept as data but is not counted.
+  const hidden = found.length - suggestions.length
   const litSuggestion = suggestions.find((g) => g.key === lit) ?? null
   const flags = checks.filter((c) => c.atSec != null && c.atSec >= start && c.atSec < blockEnd)
   const gpsSpans = segments?.filter((g) => g.onField).map((g) => ({ a: g.startSec - trackOffset, b: g.endSec - trackOffset })) ?? null
@@ -142,21 +154,35 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
       .catch((e) => setErr(e.message))
   }
 
-  function change(next, said) {
+  // What was done with the suggestions is saved the same way, and only when it
+  // changed. The host reloads the analysis after edits, not after verdicts.
+  function saveVerdicts(next) {
+    setVerdicts(next)
+    setErr(null)
+    chain.current = chain.current
+      .then(() => setGameplaySuggestions(activityId, blockStart, next))
+      .catch((e) => setErr(e.message))
+  }
+
+  // nextVerdicts is given when the edit accepts suggestions; Undo takes the
+  // accepted verdicts back along with the edit, and Reset drops them all.
+  function change(next, said, nextVerdicts = verdicts) {
     if (!next || next === edits) return
-    setPast((p) => [...p, edits])
+    setPast((p) => [...p, { edits, verdicts }])
     setEdits(next)
     setReadout(said)
     save(next)
+    if (nextVerdicts !== verdicts) saveVerdicts(nextVerdicts)
   }
 
   function undo() {
     const prev = past[past.length - 1]
     if (!prev) return
     setPast(past.slice(0, -1))
-    setEdits(prev)
+    setEdits(prev.edits)
     setReadout('Undid the last edit')
-    save(prev)
+    save(prev.edits)
+    if (prev.verdicts !== verdicts) saveVerdicts(prev.verdicts)
   }
 
   // The open checks within a lap's reach of a suggestion are dealt with once
@@ -168,22 +194,29 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
   }
 
   function accept(g) {
-    change(applySuggestion(edits, recorded, g), `Accepted: ${describeSuggestion(g)}`)
+    change(applySuggestion(edits, recorded, g), `Accepted: ${describeSuggestion(g)}`, withVerdicts(verdicts, [g], 'accepted'))
     resolveNear([g])
     setLit(null)
   }
 
   function acceptAll() {
     if (suggestions.length === 0) return
-    change(suggestions.reduce((e, g) => applySuggestion(e, recorded, g), edits), `Accepted ${suggestions.length} suggested ${suggestions.length === 1 ? 'press' : 'presses'}`)
+    change(suggestions.reduce((e, g) => applySuggestion(e, recorded, g), edits), `Accepted ${suggestions.length} suggested ${suggestions.length === 1 ? 'press' : 'presses'}`, withVerdicts(verdicts, suggestions, 'accepted'))
     resolveNear(suggestions)
     setLit(null)
   }
 
   function dismiss(g) {
     resolveNear([g])
-    setDismissed((d) => [...d, g.key])
+    saveVerdicts(withVerdicts(verdicts, [g], 'dismissed'))
     setLit(null)
+  }
+
+  // Dismissed suggestions stay hidden on later visits; this brings them back
+  // (and forgets the dismissal, so it is not counted against the suggester).
+  function showDismissed() {
+    const showing = found.filter((g) => dismissed.includes(g.key)).map((g) => g.key)
+    saveVerdicts(verdicts.filter((v) => !(v.verdict === 'dismissed' && showing.includes(v.key))))
   }
 
   // Jump to the next suggestion after the one showing (or the first).
@@ -274,7 +307,7 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
         </div>
         <div className="pe-actions">
           <button type="button" className="game-text-btn" disabled={past.length === 0} onClick={undo}>Undo</button>
-          <button type="button" className="game-text-btn" disabled={isEmpty(edits)} onClick={() => change({ add: [], remove: [] }, 'Back to the laps as recorded')}>Reset</button>
+          <button type="button" className="game-text-btn" disabled={isEmpty(edits)} onClick={() => change({ add: [], remove: [] }, 'Back to the laps as recorded', verdicts.filter((v) => v.verdict !== 'accepted'))}>Reset</button>
         </div>
       </div>
       <div className="pe-modes" role="group" aria-label="Tap to">
@@ -298,10 +331,11 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
       ) : (
         <>
           <p className="pe-read" aria-live="polite">{aimed?.text ?? readout ?? HINTS[mode]}</p>
-          {suggest && suggestions.length > 0 && (
+          {suggest && (suggestions.length > 0 || hidden > 0) && (
             <div className="pe-sug-bar">
-              <button type="button" className="pe-chip" onClick={nextSuggestion}>{suggestions.length} suggested {'\u25B6'}</button>
-              <button type="button" className="game-text-btn" onClick={acceptAll}>Accept all</button>
+              {suggestions.length > 0 && <button type="button" className="pe-chip" onClick={nextSuggestion}>{suggestions.length} suggested {'\u25B6'}</button>}
+              {suggestions.length > 0 && <button type="button" className="game-text-btn" onClick={acceptAll}>Accept all</button>}
+              {hidden > 0 && <button type="button" className="game-text-btn" onClick={showDismissed}>Show {hidden} dismissed</button>}
             </div>
           )}
         </>

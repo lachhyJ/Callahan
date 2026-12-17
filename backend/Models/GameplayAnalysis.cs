@@ -17,4 +17,9 @@ public class GameplayAnalysis
     // Hand corrections to the lap presses, as seconds from the activity's
     // start: {"add":[7025],"remove":[7071]}. Null = the laps as recorded.
     public string? PressEditsJson { get; set; }
+    // What the player did with each suggested press, kept as labelled data for
+    // judging the suggester: a JSON array of {key, type, sec, from, why,
+    // verdict, at}, verdict "accepted" or "dismissed". Dismissed ones stay
+    // hidden on later visits. Null = none yet.
+    public string? SuggestionVerdictsJson { get; set; }
 }

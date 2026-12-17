@@ -25,6 +25,10 @@ public class ClubSessionsController : ControllerBase
     private const int MaxPressEdits = 200;
     private const int MaxPressSecond = 172800;
     private const int MaxFlagKeyLength = 40;
+    private const int MaxVerdicts = 200;
+    private static readonly string[] VerdictTypes = ["add", "drop", "move"];
+    private static readonly string[] VerdictWhys = ["doubled", "late", "missing", "end"];
+    private static readonly string[] VerdictValues = ["accepted", "dismissed"];
 
     // Club sessions only count from this date (set 2026-11-23: from the Wednesday
     // session just gone). Earlier Club Training activities keep their tag but are
@@ -183,6 +187,24 @@ public class ClubSessionsController : ControllerBase
         return NoContent();
     }
 
+    // Replaces what the player did with the suggested presses (accepted or
+    // dismissed). One verdict per suggestion key; the last one sent wins.
+    [HttpPut("{id}/analysis/suggestions")]
+    public async Task<IActionResult> PutAnalysisSuggestions(int id, GameplaySuggestionsRequest request)
+    {
+        var verdicts = request.Verdicts.GroupBy(v => v.Key).Select(g => g.Last()).ToList();
+        if (verdicts.Count > MaxVerdicts || verdicts.Any(v =>
+                string.IsNullOrWhiteSpace(v.Key) || v.Key.Length > MaxFlagKeyLength
+                || !VerdictTypes.Contains(v.Type) || !VerdictWhys.Contains(v.Why) || !VerdictValues.Contains(v.Verdict)
+                || v.Sec < 0 || v.Sec > MaxPressSecond || v.From is < 0 or > MaxPressSecond))
+            return BadRequest(new { error = "Invalid suggestion verdicts." });
+        var row = await RowFor(id, request.BlockStartSeconds);
+        if (row is null) return NotFound();
+        row.SuggestionVerdictsJson = verdicts.Count == 0 ? null : JsonSerializer.Serialize(verdicts, JsonSerializerOptions.Web);
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
     // The analysis row for one gameplay block, added (tracked) when it has none
     // yet; null when the activity can't be analysed or has no such block.
     private async Task<GameplayAnalysis?> RowFor(int id, int blockStartSeconds)
@@ -211,6 +233,13 @@ public class ClubSessionsController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(json)) return [];
         try { return JsonSerializer.Deserialize<List<string>>(json) ?? []; }
+        catch (JsonException) { return []; }
+    }
+
+    private static IReadOnlyList<SuggestionVerdictDto> ParseVerdicts(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try { return JsonSerializer.Deserialize<List<SuggestionVerdictDto>>(json, JsonSerializerOptions.Web) ?? []; }
         catch (JsonException) { return []; }
     }
 
@@ -244,6 +273,7 @@ public class ClubSessionsController : ControllerBase
                     RecordedPresses = presses, AddedPresses = addList, RemovedPresses = removeList,
                     BlockEndSec = b.EndSeconds, HalfTimeStarts = b.HalfTimeStarts,
                     Notes = row?.Notes, CheckedFlags = ParseChecked(row?.CheckedFlagsJson),
+                    SuggestionVerdicts = ParseVerdicts(row?.SuggestionVerdictsJson),
                 };
         }
 

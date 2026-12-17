@@ -783,6 +783,15 @@ export function setGameplayChecked(activityId, blockStartSeconds, flags) {
   })
 }
 
+// Replaces what was done with each suggested press on one gameplay block:
+// verdicts are { key, type, sec, from, why, verdict: 'accepted' | 'dismissed', at }.
+export function setGameplaySuggestions(activityId, blockStartSeconds, verdicts) {
+  return apiFetch(`/api/club-sessions/${activityId}/analysis/suggestions`, {
+    method: 'PUT',
+    body: JSON.stringify({ blockStartSeconds, verdicts }),
+  })
+}
+
 // Replaces the hand corrections to the lap presses on one gameplay block:
 // presses to add and recorded presses to drop, in seconds from the start.
 export function setGameplayEdits(activityId, blockStartSeconds, add, remove) {

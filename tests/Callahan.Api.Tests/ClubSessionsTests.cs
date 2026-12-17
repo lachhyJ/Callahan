@@ -197,6 +197,25 @@ public class ClubSessionsTests
         Assert.IsType<BadRequestObjectResult>(await c.PutAnalysisEdits(id, new(0, [-1], [])));
         Assert.IsType<NotFoundResult>(await c.PutAnalysisEdits(id, new(99, [], [])));
 
+        // What was done with each suggested press is kept, one verdict per key
+        // (the last sent wins), and sending nothing clears it.
+        var at = new DateTime(2026, 12, 17, 3, 0, 0, DateTimeKind.Utc);
+        Callahan.Api.DTOs.SuggestionVerdictDto V(string key, string verdict) => new(key, "add", 180, null, "missing", verdict, at);
+        Assert.Empty((await Block()).Analysis!.SuggestionVerdicts);
+        Assert.IsType<NoContentResult>(await c.PutAnalysisSuggestions(id, new(0, [V("add:180", "dismissed"), V("add:180", "accepted"), new("move:60", "move", 20, 60, "late", "dismissed", at)])));
+        var verdicts = (await Block()).Analysis!.SuggestionVerdicts;
+        Assert.Equal(new[] { "add:180", "move:60" }, verdicts.Select(v => v.Key));
+        Assert.Equal("accepted", verdicts[0].Verdict);
+        Assert.Equal(60, verdicts[1].From);
+        Assert.Equal(at, verdicts[0].At);
+        Assert.IsType<BadRequestObjectResult>(await c.PutAnalysisSuggestions(id, new(0, [V("add:180", "maybe")])));
+        Assert.IsType<BadRequestObjectResult>(await c.PutAnalysisSuggestions(id, new(0, [new("add:-5", "add", -5, null, "missing", "accepted", at)])));
+        Assert.IsType<BadRequestObjectResult>(await c.PutAnalysisSuggestions(id, new(0, [new("x", "swap", 5, null, "missing", "accepted", at)])));
+        Assert.IsType<NotFoundResult>(await c.PutAnalysisSuggestions(id, new(99, [])));
+        Assert.Equal(2, (await Block()).Analysis!.SuggestionVerdicts.Count);
+        await c.PutAnalysisSuggestions(id, new(0, []));
+        Assert.Empty((await Block()).Analysis!.SuggestionVerdicts);
+
         // Switching it off keeps the notes row and hides the analysis.
         await c.PutAnalysis(id, new(0, false));
         Assert.Null((await Block()).Analysis);
