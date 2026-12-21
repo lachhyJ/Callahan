@@ -1,0 +1,25 @@
+diff --git a/frontend/ios/App/App/WatchLink.swift b/frontend/ios/App/App/WatchLink.swift
+index a355bd8..29bca65 100644
+--- a/frontend/ios/App/App/WatchLink.swift
++++ b/frontend/ios/App/App/WatchLink.swift
+@@ -49,6 +49,20 @@ final class WatchLink: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate {
+     }
+ 
+     func handle(url: URL) {
++        // SIM TEST HOOK (scripts/sim-env), never committed: callahan://debug-breather?ex=&set=&of=
++        // runs the handler a watch "breather" message reaches, without Bluetooth.
++        if url.host == "debug-breather" {
++            let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
++            func v(_ k: String) -> String { q.first { $0.name == k }?.value ?? "" }
++            Task { @MainActor in
++                let tick = await RestTimerStore.shared.breatherFromWatch(exercise: v("ex"), set: Int(v("set")) ?? 1, of: Int(v("of")) ?? 3)
++                diary("DEBUG breather: \(tick == nil ? "refused" : "started")")
++                guard let tick else { return }
++                await RestTimerStore.shared.publish(tick)
++                NotificationCenter.default.post(name: .callahanWatchChangedRest, object: nil, userInfo: ["tellJS": true])
++            }
++            return
++        }
+         // Widget links share the scheme. Anything can open a callahan:// URL, so
+         // a watch is only taken as the answer to a recent "Connect watch".
+         let asked = UserDefaults.standard.double(forKey: askedKey)

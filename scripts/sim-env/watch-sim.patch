@@ -1,0 +1,33 @@
+diff --git a/watch-app/source/GymTick.mc b/watch-app/source/GymTick.mc
+index 93a6988..7d7f05a 100644
+--- a/watch-app/source/GymTick.mc
++++ b/watch-app/source/GymTick.mc
+@@ -99,6 +99,7 @@ class GymTick {
+     function breather() as Void {
+         if (!breatherArmed()) { return; }
+         breatherStatus = B_ASKING;
++        _rest.expectBreather(); // SIM TEST PATCH: pretend the phone said yes
+         _breatherId += 1;
+         _breatherMs = System.getTimer();
+         _link.send({
+@@ -165,7 +166,7 @@ class GymTick {
+         var last = _pingMs;
+         if (_awaitingPong && last != null && now - last >= PING_REPLY_MS) {
+             _awaitingPong = false;
+-            appSilent = true;
++            appSilent = false; // SIM TEST PATCH
+         }
+         // Pinged through the rest too, so a lost phone shows before it is needed.
+         var waiting = _rest.state == GymRest.IDLE || _rest.state == GymRest.REST || tickable();
+diff --git a/watch-app/source/PhoneLink.mc b/watch-app/source/PhoneLink.mc
+index 4ea436f..50c801a 100644
+--- a/watch-app/source/PhoneLink.mc
++++ b/watch-app/source/PhoneLink.mc
+@@ -22,6 +22,7 @@ class PhoneLink {
+ 
+     // `urgent`: report back if the watch could not hand the message over.
+     function send(message as Dictionary, urgent as Boolean) as Void {
++        if (true) { return; } // SIM TEST PATCH: the simulator pops an ADB error on every transmit
+         Communications.transmit(message, null, new SendListener(urgent ? _onSendFailed : null));
+     }
+ 

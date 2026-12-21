@@ -56,3 +56,6 @@ backend/bin\\*/
 *.db
 *.db-wal
 *.db-shm
+
+# Local simulator test environment (scripts/sim-env): throwaway secrets, pids, build output
+.sim-env/

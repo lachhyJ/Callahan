@@ -127,6 +127,13 @@ Do **not** write Callahan project memory into this Claude Code session's own mem
 files — the vault is the durable, cross-session home for it. (Recurring lesson in Aug
 2026; see the vault's `decisions.md`.)
 
+## Testing phone + watch changes in the simulators
+`scripts/sim-env/` brings up a local backend, the iOS simulator app and the Garmin
+watch simulator wired together (`up.sh`, `ios.sh`, `watch.sh run`, `down.sh`), with
+the stubs needed because the CIQ simulator can't reach a phone. Read its README
+first: it lists what is real versus stubbed and the dialogs that freeze the watch
+simulator. Worktrees only; the primary checkout builds the real phone app.
+
 ## Running locally
 See README's "Running locally with Docker". `.claude/launch.json` has the dev-server
 entry for the browser-preview tools.
