@@ -92,7 +92,11 @@ the exact times an agenda needs were not available, and it was first
 misreported as "your main calendar isn't read". Whenever an item says reuse
 X, read X's output type and list which fields the new feature needs that X
 drops. A component being reachable is not the same as it exposing the data
-the new use needs.
+the new use needs. The same goes for a reused path's *limits*: when a feature
+moves an action off the main device so the app is opened less often (a watch
+completing sets with the phone locked), list the reused path's bounded queues,
+look-ahead lists, caches and expiry times and test each against the new longest
+unattended stretch. A cap sized for frequent reopening is part of the contract.
 
 **Name-based role inference.** An approved plan said to extend
 `scripts/ultimate-stream-explore/explore.py` as "the existing offline
@@ -504,6 +508,34 @@ specific risk it would have retired, find the lowest layer that still
 exercises it, and state plainly what stays unverified. Don't downgrade to
 "it compiles" and don't quietly widen what "verified" covers.
 
+**A prediction of what users will see is a data claim.** A comparison was split
+into subgroups keeping its minimum sample size and described as "some tiles may
+go blank"; on real data every tile went blank, and it shipped. When a change
+narrows the population behind a thresholded figure, count the real rows per new
+group before describing the effect or shipping. Likewise "this push is docs
+only, no deploy": state what a push triggers only after listing the files in the
+unpushed range against the pipeline's path filters, and restate it if the range
+changes (a later "commit the working tree" added a non-doc file).
+
+**Present-tense docs from a dated log.** A decision log is true as of its date.
+When writing "now", "only" or a count into durable docs from historical entries,
+check each against the current code first (an entry said one test of a kind; the
+codebase had six).
+
+**Tuning against ground truth: score at the finest grain, split by label
+provenance, fix the bar first.**
+- Aggregates cancel. Per-session count error still hid misses cancelled by false
+  positives; when ground truth has timing, match detections to it and report
+  missed / double / spurious next to count error.
+- A label is not independent of the instrument used to correct it. Presses
+  placed by eye on a speed-against-time chart agree with a speed-onset detector
+  by construction (6 s median start error against 19 s on live-recorded
+  presses). Report the score separately on the uncorrected labels, say which
+  subset the headline number comes from; the stored edit lists often carry the
+  provenance.
+- Write the pass criterion (numbers) before the sweep and compare unrounded
+  values to it. A setting landing 0.001 under the bar is a near miss, not a pass.
+
 **A retraction is a claim.** A safe-area layout bug was reported from a
 screenshot, then withdrawn after comparing viewport meta tags — which
 examined a different element than the broken one. The bug was real; the
@@ -576,7 +608,11 @@ Re-read this file and confirm:
     reading printed rows; any claim about a time series' coverage looked at
     the gap distribution; any "reuse X" backlog claim listed the fields X
     drops that the new feature needs.
-14. A shipped change's out-of-repo inputs were read on prod, and any
+14. A tuning score was matched at event grain, split by label provenance, and
+    judged against a bar written before the sweep; any "users will see" or "this
+    push won't deploy" claim was counted against real rows or the real file
+    range; present-tense doc claims copied from a dated log were rechecked.
+15. A shipped change's out-of-repo inputs were read on prod, and any
     non-code plan step is a backlog item, not a sentence in the plan.
 
 If one is unmet, fix it before delivering, and say what was missed.
