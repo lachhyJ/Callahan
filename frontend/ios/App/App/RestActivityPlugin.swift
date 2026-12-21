@@ -23,7 +23,8 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "ackCompletions", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "setServerTimer", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "setServerTimer", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setBreatherSeconds", returnType: CAPPluginReturnPromise)
     ]
 
     private var currentActivity: Any?
@@ -258,6 +259,16 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// The length of the watch's breather, as chosen on the phone (JS keeps it in
+    /// localStorage, which this side cannot read).
+    @objc func setBreatherSeconds(_ call: CAPPluginCall) {
+        let seconds = call.getInt("seconds") ?? 0
+        Task {
+            await RestTimerStore.shared.setBreatherSeconds(seconds)
+            call.resolve()
+        }
+    }
+
     @objc func ackCompletions(_ call: CAPPluginCall) {
         let count = call.getInt("count") ?? 0
         Task {
@@ -283,7 +294,8 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             restSeconds: o["restSeconds"] as? Int ?? 0,
             isLastInSuperset: o["isLastInSuperset"] as? Bool ?? true,
             warmupSets: o["warmupSets"] as? Int,
-            watchName: o["watchName"] as? String
+            watchName: o["watchName"] as? String,
+            breather: o["breather"] as? Bool
         )
     }
 
@@ -330,7 +342,8 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             warmupSets: call.getInt("warmupSets"),
             doneLabel: call.getString("doneLabel") ?? "",
             following: (call.getObject("following")).flatMap(Self.parseFollowing),
-            watchName: call.getString("watchName")
+            watchName: call.getString("watchName"),
+            breather: call.getBool("breather")
         )
         let upcoming = (call.getArray("upcoming") ?? []).compactMap { ($0 as? JSObject).flatMap(Self.parseFollowing) }
         self.currentEndAt = endAt

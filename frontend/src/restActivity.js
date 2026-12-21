@@ -112,3 +112,12 @@ export function noteServerTimer(timerId) {
   if (!available) return
   RestActivity.setServerTimer({ timerId: timerId ?? null }).catch(() => {})
 }
+
+// How long the watch's breather runs. The length is chosen on the phone and lives
+// in this webview's localStorage, which native cannot read, and the watch's
+// request is answered natively with the webview possibly asleep. So it is handed
+// down whenever it is chosen, as the server's address and token are.
+export function noteBreatherSeconds(seconds) {
+  if (!available) return
+  RestActivity.setBreatherSeconds({ seconds }).catch(() => {})
+}

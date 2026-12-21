@@ -1110,6 +1110,42 @@ describe('warm-ups inside a superset', () => {
   })
 })
 
+// The watch offers its breather button only where the set it is showing says so,
+// so every way of describing "the set the watch will see next" has to carry the
+// flag: the ambient slot, the rest after a tick, a superset partner, what the
+// card steps to, and the card's queue.
+describe('canBreather on descriptors', () => {
+  const split = () => exercise('Bulgarian Split Squat', 90, '8/leg', [set(20, 8, true), set(20, 8, false)])
+  const press = () => exercise('Incline DB Press', 90, '8', [set(30, 8, false), set(30, 8, false)])
+
+  it('is set from the exercise the descriptor points at', () => {
+    expect(nextSetDescriptor([split()]).canBreather).toBe(true)
+    expect(nextSetDescriptor([press()]).canBreather).toBe(false)
+  })
+
+  it('follows the exercise the rest rolls over to', () => {
+    const ex = [exercise('Pull-up', 90, '5', [set(0, 5, true)]), split()]
+    expect(restDescriptorAfterSet(ex, 0, 0).canBreather).toBe(true)
+  })
+
+  it('stays on the same exercise\'s flag for its next set', () => {
+    expect(restDescriptorAfterSet([split()], 0, 0).canBreather).toBe(true)
+    expect(restDescriptorAfterSet([press()], 0, 0).canBreather).toBe(false)
+  })
+
+  it('follows the partner in a superset', () => {
+    const a = { ...press(), supersetWithNext: true }
+    const b = { ...split(), sets: [set(20, 8, false), set(20, 8, false)] }
+    expect(restDescriptorAfterSet([a, b], 0, 0).canBreather).toBe(true)
+  })
+
+  it('is carried by what the card steps to', () => {
+    const ex = [exercise('Pull-up', 90, '5', [set(0, 5, false)]), split()]
+    expect(nextSetDescriptor(ex).following.canBreather).toBe(true)
+    expect(upcomingDescriptors(ex)[0].canBreather).toBe(true)
+  })
+})
+
 describe('showsBreather', () => {
   const ex = (exerciseName, targetReps, extra = {}) => ({ exerciseName, targetReps, ...extra })
   it('is on for per-side work', () => {

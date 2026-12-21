@@ -64,6 +64,13 @@ struct RestActivityAttributes: ActivityAttributes, Equatable {
         /// name whoever schedules the rest. Optional for older cards.
         var watchName: String? = nil
 
+        /// Whether the set this card is pointed at takes a breather between sides
+        /// (per-side work), so the watch offers its breather button on it. Sent to
+        /// the server with each rest and progress post, since the card is what
+        /// native has to describe the set from when the webview is asleep. Nil on
+        /// a card synced by an older build, which reads as no.
+        var breather: Bool? = nil
+
         struct Following: Codable, Hashable {
             var exerciseName: String
             var targetReps: String
@@ -80,6 +87,7 @@ struct RestActivityAttributes: ActivityAttributes, Equatable {
             var doneLabel: String = ""
             var warmupSets: Int? = nil
             var watchName: String? = nil
+            var breather: Bool? = nil
         }
 
         var nameOnWatch: String { watchName ?? exerciseName }

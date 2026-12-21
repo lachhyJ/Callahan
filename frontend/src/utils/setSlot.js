@@ -16,6 +16,10 @@ export function setSlotFields(detail) {
     nextSetNumber: detail.nextSetNumber ?? 1,
     totalSets: detail.totalSets ?? 1,
     warmupSets: detail.warmupSets ?? 0,
+    // Whether the set takes a breather between sides, so the watch offers its
+    // breather button on it. Always a boolean, so an older native build or
+    // server that ignores it sees plain false.
+    breather: detail.canBreather === true,
   }
 }
 

@@ -268,7 +268,8 @@ public class RestTimerController : ControllerBase
         request.TargetWeight ?? "",
         request.EnteredReps ?? "",
         request.DoneLabel ?? "",
-        request.WarmupSets);
+        request.WarmupSets,
+        request.Breather);
 
     private RestProgressResponse? CurrentProgress()
     {
@@ -287,7 +288,7 @@ public class RestTimerController : ControllerBase
         var r = slot.Request;
         return new RestProgressResponse(
             slot.Id, r.ExerciseName, r.TargetReps, r.NextSetNumber, r.TotalSets, now,
-            r.TargetWeight ?? "", r.EnteredReps ?? "", r.DoneLabel ?? "", r.WarmupSets);
+            r.TargetWeight ?? "", r.EnteredReps ?? "", r.DoneLabel ?? "", r.WarmupSets, r.Breather);
     }
 
     private async Task FireAfterDelay(string timerId, double durationSeconds, string exerciseName, string targetReps, int nextSetNumber, int totalSets, int warmupSets, bool suppressPush, CancellationToken token)

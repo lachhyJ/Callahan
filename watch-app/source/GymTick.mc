@@ -7,7 +7,8 @@ import Toybox.Time;
 // next rest then arrives through GymRest's polling like any other.
 //
 // Messages out: {"cmd" => "done", "id", "ex", "set", "of", "at"},
-// {"cmd" => "rest", "ex", "set", "of", "left"} and {"cmd" => "ping"}. In: {"cmd" => "done", "id", "ok"} and {"cmd" => "pong"}.
+// {"cmd" => "rest", "ex", "set", "of", "left"}, {"cmd" => "breather", "id", "ex", "set", "of"} and
+// {"cmd" => "ping"}. In: {"cmd" => "done", "id", "ok"}, {"cmd" => "breather", "id", "ok"} and {"cmd" => "pong"}.
 // "ex", "set" and "of" name the slot, so the phone can refuse a press for a set
 // it has already moved past.
 class GymTick {
@@ -15,6 +16,14 @@ class GymTick {
     static const SENDING = 1;
     static const TICKED = 2;
     static const FAILED = 3;
+
+    // A breather asked for with UP. Kept apart from `status`: a refused breather
+    // is a line of text for a moment, not the red "NOT TICKED" screen.
+    static const B_NONE = 0;
+    static const B_ASKING = 1;
+    static const B_REFUSED = 2;
+    static const B_SILENT = 3;
+    private const B_SHOWN_MS = 2000;
 
     private const REPLY_MS = 8000;
     // A late press of "skip" must not tick the next set.
@@ -28,6 +37,7 @@ class GymTick {
     var reason as String = "";
     // The last ping went unanswered.
     var appSilent as Boolean = false;
+    var breatherStatus as Number = B_NONE;
 
     private var _link as PhoneLink;
     private var _rest as GymRest;
@@ -38,6 +48,8 @@ class GymTick {
     private var _pingMs as Number? = null;
     private var _awaitingPong as Boolean = false;
     private var _justFailed as Boolean = false;
+    private var _breatherId as Number = 0;
+    private var _breatherMs as Number = 0;
 
     function initialize(link as PhoneLink, rest as GymRest) {
         _link = link;
@@ -76,6 +88,33 @@ class GymTick {
         }, true);
     }
 
+    // UP will ask for a breather if pressed now: the set on screen can be ticked
+    // from here and the phone has said it is per-side work.
+    function breatherArmed() as Boolean {
+        return _rest.breather && breatherStatus == B_NONE && armed();
+    }
+
+    // UP with a set on screen. The phone starts the breather, so the watch hears
+    // of it as it hears of any rest, through GymRest's polling.
+    function breather() as Void {
+        if (!breatherArmed()) { return; }
+        breatherStatus = B_ASKING;
+        _breatherId += 1;
+        _breatherMs = System.getTimer();
+        _link.send({
+            "cmd" => "breather",
+            "id" => _breatherId,
+            "ex" => _rest.phoneExercise,
+            "set" => _rest.setNumber,
+            "of" => _rest.totalSets,
+        }, true);
+    }
+
+    private function breatherEnded(result as Number) as Void {
+        breatherStatus = result;
+        _breatherMs = System.getTimer();
+    }
+
     private function setKey() as String {
         return _rest.phoneExercise + " " + _rest.setNumber + "/" + _rest.totalSets;
     }
@@ -112,6 +151,17 @@ class GymTick {
         }
         if (status == SENDING && now - _sentMs >= REPLY_MS) { fail("No reply from phone"); }
 
+        if (breatherStatus == B_ASKING) {
+            // Agreed: the rest arrives next poll, and the label goes with it.
+            if (_rest.state == GymRest.REST) {
+                breatherStatus = B_NONE;
+            } else if (now - _breatherMs >= REPLY_MS) {
+                breatherEnded(B_SILENT);
+            }
+        } else if (breatherStatus != B_NONE && now - _breatherMs >= B_SHOWN_MS) {
+            breatherStatus = B_NONE;
+        }
+
         var last = _pingMs;
         if (_awaitingPong && last != null && now - last >= PING_REPLY_MS) {
             _awaitingPong = false;
@@ -138,6 +188,16 @@ class GymTick {
         appSilent = false;
         _awaitingPong = false;
         var id = data["id"];
+        if ("breather".equals(data["cmd"])) {
+            if (breatherStatus == B_ASKING && id instanceof Number && id == _breatherId) {
+                if (data["ok"] == true) {
+                    _rest.expectBreather();
+                } else {
+                    breatherEnded(B_REFUSED);
+                }
+            }
+            return;
+        }
         if (status != SENDING || !(id instanceof Number) || id != _id) { return; }
         if (data["ok"] == true) {
             status = TICKED;
@@ -149,6 +209,7 @@ class GymTick {
 
     function onSendFailed() as Void {
         if (status == SENDING) { fail("Could not send"); }
+        if (breatherStatus == B_ASKING) { breatherEnded(B_SILENT); }
     }
 
     private function fail(why as String) as Void {

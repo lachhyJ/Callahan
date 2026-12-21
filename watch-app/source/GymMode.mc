@@ -230,7 +230,11 @@ class GymView extends WatchUi.View {
         var reps = _rest.reps;
         var weight = _rest.weight;
         text(dc, cx, resting ? 80 : 88, nameFont(dc, _rest.exercise), Graphics.COLOR_GREEN, _rest.exercise);
-        text(dc, cx, resting ? 118 : 128, Graphics.FONT_XTINY, Graphics.COLOR_LT_GRAY, _rest.position);
+        if (resting && _rest.breatherRest) {
+            text(dc, cx, 118, Graphics.FONT_XTINY, Graphics.COLOR_ORANGE, "Breather · " + _rest.position);
+        } else {
+            text(dc, cx, resting ? 118 : 128, Graphics.FONT_XTINY, Graphics.COLOR_LT_GRAY, _rest.position);
+        }
 
         if (resting) {
             // Round up, so 0:00 only shows when the rest is over.
@@ -263,6 +267,16 @@ class GymView extends WatchUi.View {
                 text(dc, 392, 282, Graphics.FONT_XTINY, Graphics.COLOR_GREEN, "ticked");
             } else if (_tick.armed() && !_tick.appSilent) {
                 text(dc, 396, 282, Graphics.FONT_XTINY, Graphics.COLOR_GREEN, "done");
+            }
+            // Beside UP, which asks for a breather while a per-side set is on screen.
+            if (_tick.breatherStatus == GymTick.B_ASKING) {
+                text(dc, 76, 227, Graphics.FONT_XTINY, Graphics.COLOR_LT_GRAY, "starting...");
+            } else if (_tick.breatherStatus == GymTick.B_REFUSED) {
+                text(dc, 70, 227, Graphics.FONT_XTINY, Graphics.COLOR_ORANGE, "not here");
+            } else if (_tick.breatherStatus == GymTick.B_SILENT) {
+                text(dc, 70, 227, Graphics.FONT_XTINY, Graphics.COLOR_ORANGE, "no reply");
+            } else if (_tick.breatherArmed() && !_tick.appSilent) {
+                text(dc, 70, 227, Graphics.FONT_XTINY, Graphics.COLOR_LT_GRAY, "breather");
             }
         }
 
@@ -301,7 +315,12 @@ class GymDelegate extends WatchUi.InputDelegate {
         if (_tick.status == GymTick.FAILED) {
             _tick.dismiss();
         } else if (key == WatchUi.KEY_UP) {
-            adjust(15);
+            // +15 during a rest; with a set on screen, a breather.
+            if (_rest.state == GymRest.REST) {
+                adjust(15);
+            } else if (!_engine.isPaused()) {
+                _tick.breather();
+            }
         } else if (key == WatchUi.KEY_DOWN) {
             adjust(-15);
         } else if (key == WatchUi.KEY_ENTER) {

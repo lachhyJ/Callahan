@@ -6,7 +6,7 @@ import { createExercise, createWorkoutSession, getExerciseHistory, getFinishers,
 import { advanceHold, holdBeepTimes, clearActiveWorkout, earliestStartedAt, isSupersetGroupConfigOwner, isSupersetGroupRestActive, isSupersetRestOwner, isTimeSet, loadActiveWorkout, nextIncompleteInGroup, restDescriptorAfterSet, restoreStartedAt, saveActiveWorkout, supersetGroupBounds, supersetGroupLabel, showsBreather, suppressesRest, unusedPreviousSet, noteTapHandledByPointer, consumeClickAfterPointerTap, canMoveSetRow, moveSetRow, insertIndexForPrevious, rememberRemovedWarmup, takeRemovedWarmup, warmupInsertIndex } from '../activeWorkout'
 import { shouldOfferCreate } from '../utils/exerciseCreate'
 import { useRestTimer } from '../useRestTimer'
-import { endWorkoutActivity } from '../restActivity'
+import { endWorkoutActivity, noteBreatherSeconds } from '../restActivity'
 import { cancelHoldBeeps, isNativeAudio, logDiary, playBeepNow, restAudioDiagnostics, scheduleHoldBeeps, unlockAudio } from '../audio'
 import { pressHeld, tapSetComplete } from '../haptics'
 import PushPrompt from '../components/PushPrompt'
@@ -386,6 +386,8 @@ export default function ActiveWorkoutPage() {
       // Preference only; losing it just resets to 20s.
     }
   }
+  // Native answers the watch's breather request on its own, so it keeps its own copy.
+  useEffect(() => { noteBreatherSeconds(breatherSeconds) }, [breatherSeconds])
   const [lbInputs, setLbInputs] = useState({})
   // When each set was last ticked done (`${exIdx}-${setIdx}`), so a repeat tap
   // moments later can be told apart from a deliberate un-tick (QUICK_UNDO_MS).

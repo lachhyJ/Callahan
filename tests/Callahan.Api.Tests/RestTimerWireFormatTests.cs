@@ -17,7 +17,7 @@ public class RestTimerWireFormatTests
             "abc123", new DateTimeOffset(2026, 9, 24, 13, 5, 32, 420, TimeSpan.Zero),
             "Back Squat", "5", 2, 4,
             new DateTimeOffset(2026, 9, 24, 13, 4, 2, TimeSpan.Zero),
-            "100 kg", "5", "", 1);
+            "100 kg", "5", "", 1, true);
         return JsonSerializer.SerializeToElement(dto, new JsonSerializerOptions(JsonSerializerDefaults.Web));
     }
 
@@ -26,7 +26,7 @@ public class RestTimerWireFormatTests
     {
         var keys = Serialise().EnumerateObject().Select(p => p.Name).Order().ToList();
         Assert.Equal(
-            new[] { "doneLabel", "endsAtUtc", "enteredReps", "exerciseName", "nextSetNumber", "serverNowUtc",
+            new[] { "breather", "doneLabel", "endsAtUtc", "enteredReps", "exerciseName", "nextSetNumber", "serverNowUtc",
                     "targetReps", "targetWeight", "timerId", "totalSets", "warmupSets" }.Order(),
             keys);
     }
@@ -50,17 +50,25 @@ public class RestTimerWireFormatTests
     {
         var dto = new RestProgressResponse(
             "p1", "Calf Raise", "12", 1, 3, new DateTimeOffset(2026, 10, 27, 1, 2, 3, TimeSpan.Zero),
-            "40 kg", "12", "", 0);
+            "40 kg", "12", "", 0, true);
         var json = JsonSerializer.SerializeToElement(dto, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
         var keys = json.EnumerateObject().Select(p => p.Name).Order().ToList();
         Assert.Equal(
-            new[] { "doneLabel", "enteredReps", "exerciseName", "nextSetNumber", "progressId", "serverNowUtc",
+            new[] { "breather", "doneLabel", "enteredReps", "exerciseName", "nextSetNumber", "progressId", "serverNowUtc",
                     "targetReps", "targetWeight", "totalSets", "warmupSets" }.Order(),
             keys);
         Assert.StartsWith("2026-10-27T01:02:03", json.GetProperty("serverNowUtc").GetString());
         foreach (var key in new[] { "progressId", "targetWeight", "enteredReps", "doneLabel", "exerciseName", "targetReps" })
             Assert.Equal(JsonValueKind.String, json.GetProperty(key).ValueKind);
+    }
+
+    // The watch reads `breather == true` to decide whether UP offers a breather;
+    // a string or a number there would read as "no" without any error.
+    [Fact]
+    public void BreatherIsAJsonBoolean()
+    {
+        Assert.Equal(JsonValueKind.True, Serialise().GetProperty("breather").ValueKind);
     }
 
     [Fact]

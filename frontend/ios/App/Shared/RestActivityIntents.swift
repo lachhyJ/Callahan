@@ -143,6 +143,9 @@ actor RestTimerStore {
     /// returns the previous value just after an update made from a Bluetooth
     /// wake (measured 2026-12-08), so this copy is what gets read.
     private let cardKey = "callahan.rest.card"
+    /// How long the watch's breather runs, handed down by JS when it is chosen.
+    private let breatherSecondsKey = "callahan.rest.breatherSeconds"
+    private static let defaultBreatherSeconds = 20
 
     var card: RestActivityAttributes.ContentState? {
         if let data = UserDefaults.standard.data(forKey: cardKey),
@@ -212,6 +215,15 @@ actor RestTimerStore {
         UserDefaults.standard.set(token, forKey: authTokenKey)
     }
 
+    func setBreatherSeconds(_ seconds: Int) {
+        if seconds > 0 { UserDefaults.standard.set(seconds, forKey: breatherSecondsKey) }
+    }
+
+    var breatherSeconds: Int {
+        let saved = UserDefaults.standard.integer(forKey: breatherSecondsKey)
+        return saved > 0 ? saved : Self.defaultBreatherSeconds
+    }
+
     func setServerTimerId(_ id: String?) {
         if let id { UserDefaults.standard.set(id, forKey: serverTimerIdKey) }
         else { UserDefaults.standard.removeObject(forKey: serverTimerIdKey) }
@@ -242,6 +254,7 @@ actor RestTimerStore {
                 "nextSetNumber": state.nextSetNumber,
                 "totalSets": state.totalSets,
                 "warmupSets": state.warmupSets ?? 0,
+                "breather": state.breather ?? false,
                 // Native audio sounds the alert on the device clock; a server
                 // push as well would double it (see scheduleRestTimer's caller).
                 "suppressPush": true,
@@ -323,6 +336,7 @@ actor RestTimerStore {
             "nextSetNumber": state.nextSetNumber,
             "totalSets": state.totalSets,
             "warmupSets": state.warmupSets ?? 0,
+            "breather": state.breather ?? false,
             "doneLabel": state.doneLabel
         ]
         _ = await Self.post(base: base, token: token, path: "/api/resttimer/progress", body: body)
@@ -464,6 +478,29 @@ actor RestTimerStore {
         return true
     }
 
+    /// The watch's "breather": a short countdown on the set the card is pointed at,
+    /// started between the two sides of per-side work. It is an ordinary rest on
+    /// the same set, so the set stays on the watch's screen and the card, the
+    /// beep and the server's timer all follow with no new state to keep. Nil when
+    /// refused: the card has moved on, the set takes no breather, or a rest is
+    /// already running. The caller publishes, after answering the watch.
+    func breatherFromWatch(exercise: String, set: Int, of total: Int) -> Tick? {
+        guard var state = card,
+              state.isSlot(exercise: exercise, set: set, of: total),
+              !state.isWorkoutDone, set <= total,
+              state.breather == true,
+              !(endAt.map { $0 > Date() } ?? false)
+        else { return nil }
+        let seconds = breatherSeconds
+        let end = Date().addingTimeInterval(Double(seconds))
+        state.endAt = end
+        state.totalSeconds = seconds
+        saveCard(state)
+        self.set(endAt: end, totalSeconds: seconds)
+        announce(endAt: end, reason: "watch breather")
+        return Tick(endAt: end, progress: false)
+    }
+
     /// Bank the completion, move the card to the next set and start its rest.
     /// Deliberately not async: nothing can interleave between reading the card
     /// and saving the new one. JS reconciles the real set rows on its next run.
@@ -507,6 +544,9 @@ actor RestTimerStore {
         } else {
             state.nextSetNumber = advanced
         }
+        // Past the end of the exercise, or the workout done: no set to take a
+        // breather on, and the server should not be told there is.
+        if state.nextSetNumber > state.totalSets || state.isWorkoutDone { state.breather = nil }
         // A non-last superset member runs straight into the next exercise with
         // no rest — only the group's last member's rest stands for the round
         // (see `isLastInSuperset`'s doc comment / suppressesRest in
@@ -551,6 +591,7 @@ actor RestTimerStore {
         state.restSeconds = next.restSeconds
         state.isLastInSuperset = next.isLastInSuperset
         state.watchName = next.watchName
+        state.breather = next.breather
         state.following = nil
     }
 

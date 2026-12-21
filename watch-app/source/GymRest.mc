@@ -33,6 +33,11 @@ class GymRest {
     var weight as String = "";
     var position as String = "";
     var doneLabel as String = "";
+    // The set on screen takes a breather between sides (per-side work), as the
+    // phone says. Only then does GymTick offer one.
+    var breather as Boolean = false;
+    // The rest on screen is a breather the watch asked for, so it can say so.
+    var breatherRest as Boolean = false;
     // The set on screen as the phone names it, for GymTick.
     var phoneExercise as String = "";
     var setNumber as Number = 0;
@@ -56,6 +61,9 @@ class GymRest {
     private var _actingId as String? = null;
     private var _queuedDelta as Number = 0;
     private var _queuedSkip as Boolean = false;
+    // A breather the phone has agreed to: the next rest to appear is it.
+    private const EXPECT_BREATHER_MS = 15000;
+    private var _expectBreatherUntil as Number? = null;
 
     function leftMs() as Number {
         var left = _endMs - System.getTimer();
@@ -101,6 +109,13 @@ class GymRest {
     // Ask on the next tick rather than at the usual interval.
     function pollNow() as Void {
         _lastPollMs = null;
+    }
+
+    // The phone has started a breather for this set. Its rest reaches us through
+    // the usual poll as an ordinary rest on the same set; this lets it be labelled.
+    function expectBreather() as Void {
+        _expectBreatherUntil = System.getTimer() + EXPECT_BREATHER_MS;
+        pollNow();
     }
 
     private function finish() as Void {
@@ -236,6 +251,9 @@ class GymRest {
         _timerId = id;
         _endMs = System.getTimer() + left * 1000;
         describe(data);
+        var until = _expectBreatherUntil;
+        breatherRest = until != null && System.getTimer() < until;
+        _expectBreatherUntil = null;
         state = REST;
     }
 
@@ -249,6 +267,7 @@ class GymRest {
         reps = entered.length() > 0 ? entered : GymText.str(data["targetReps"]);
         weight = GymText.str(data["targetWeight"]);
         doneLabel = GymText.str(data["doneLabel"]);
+        breather = data["breather"] == true;
         position = GymText.position(setNumber, totalSets, GymText.num(data["warmupSets"]));
     }
 }

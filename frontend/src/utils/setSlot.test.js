@@ -4,7 +4,14 @@ import { setPosition, setSlotFields } from './setSlot'
 describe('setSlotFields', () => {
   it('formats a loaded set', () => {
     expect(setSlotFields({ exerciseName: 'Back Squat', targetReps: '5', targetWeightKg: 100, enteredReps: 5, nextSetNumber: 2, totalSets: 4 }))
-      .toEqual({ exerciseName: 'Back Squat', targetReps: '5', targetWeight: '100 kg', enteredReps: '5', nextSetNumber: 2, totalSets: 4, warmupSets: 0 })
+      .toEqual({ exerciseName: 'Back Squat', targetReps: '5', targetWeight: '100 kg', enteredReps: '5', nextSetNumber: 2, totalSets: 4, warmupSets: 0, breather: false })
+  })
+
+  it('carries the breather flag as a plain boolean', () => {
+    expect(setSlotFields({ exerciseName: 'Split Squat', canBreather: true }).breather).toBe(true)
+    expect(setSlotFields({ exerciseName: 'Split Squat', canBreather: false }).breather).toBe(false)
+    expect(setSlotFields({ exerciseName: 'Split Squat' }).breather).toBe(false)
+    expect(setSlotFields({ exerciseName: 'Split Squat', canBreather: 'yes' }).breather).toBe(false)
   })
 
   it('blanks the weight for bodyweight', () => {

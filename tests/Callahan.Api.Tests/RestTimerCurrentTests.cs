@@ -242,6 +242,47 @@ public class RestTimerCurrentTests
         Assert.Equal("", body.DoneLabel);
     }
 
+    [Fact]
+    public void BreatherFlagRidesTheRestAndDefaultsOff()
+    {
+        // The flag says the set the rest leads to is per-side work. A phone build
+        // from before it sends nothing, which must read as "no breather here".
+        var (controller, _) = NewController();
+
+        controller.Schedule(Request(90));
+        var plain = Assert.IsType<RestTimerCurrentResponse>(Assert.IsType<OkObjectResult>(controller.Current().Result).Value);
+        controller.Schedule(new RestTimerScheduleRequest(90, "Split Squat", "8/leg", 2, 3, Breather: true));
+        var flagged = Assert.IsType<RestTimerCurrentResponse>(Assert.IsType<OkObjectResult>(controller.Current().Result).Value);
+
+        Assert.False(plain.Breather);
+        Assert.True(flagged.Breather);
+    }
+
+    [Fact]
+    public void BreatherFlagSurvivesAnAdjust()
+    {
+        var (controller, _) = NewController();
+
+        var id = ((RestTimerScheduleResponse)((OkObjectResult)controller.Schedule(
+            new RestTimerScheduleRequest(90, "Split Squat", "8/leg", 2, 3, Breather: true)).Result!).Value!).TimerId;
+
+        Assert.True(Adjusted(controller, id, 15).Breather);
+    }
+
+    [Fact]
+    public void BreatherFlagRidesTheProgressSlot()
+    {
+        var (controller, _) = NewController();
+
+        controller.SetProgress(new RestProgressRequest("Split Squat", "8/leg", 2, 3, Breather: true));
+        var flagged = Assert.IsType<RestProgressResponse>(Assert.IsType<OkObjectResult>(controller.Current().Result).Value);
+        controller.SetProgress(Progress());
+        var plain = Assert.IsType<RestProgressResponse>(Assert.IsType<OkObjectResult>(controller.Current().Result).Value);
+
+        Assert.True(flagged.Breather);
+        Assert.False(plain.Breather);
+    }
+
     private static RestProgressRequest Progress(string exercise = "Calf Raise") =>
         new(exercise, "12", 1, 3, "40 kg", "12");
 

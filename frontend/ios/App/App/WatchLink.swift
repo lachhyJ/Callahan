@@ -6,9 +6,10 @@ import UIKit
 /// when the watch sends a message, even locked or after being killed (state
 /// restoration), so it must never depend on the webview.
 ///
-/// In: {"cmd": "ping"}, {"cmd": "done", "id", "ex", "set", "of", "at"} and
+/// In: {"cmd": "ping"}, {"cmd": "done", "id", "ex", "set", "of", "at"},
+/// {"cmd": "breather", "id", "ex", "set", "of"} and
 /// {"cmd": "rest", "ex", "set", "of", "left" (ms, 0 = skipped)}.
-/// Out: {"cmd": "pong"} and {"cmd": "done", "id", "ok"}.
+/// Out: {"cmd": "pong"}, {"cmd": "done", "id", "ok"} and {"cmd": "breather", "id", "ok"}.
 final class WatchLink: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate {
     static let shared = WatchLink()
 
@@ -102,7 +103,7 @@ final class WatchLink: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate {
             }
             return
         }
-        guard command == "done" || command == "rest",
+        guard command == "done" || command == "rest" || command == "breather",
               let exercise = body["ex"] as? String,
               let set = (body["set"] as? NSNumber)?.intValue,
               let total = (body["of"] as? NSNumber)?.intValue
@@ -128,6 +129,20 @@ final class WatchLink: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate {
                     NotificationCenter.default.post(name: .callahanWatchChangedRest, object: nil,
                                                     userInfo: ["tellJS": end == nil])
                 }
+                return
+            }
+
+            if command == "breather" {
+                let tick = await store.breatherFromWatch(exercise: exercise, set: set, of: total)
+                diary("breather from watch: \(exercise) \(set)/\(total), \(tick == nil ? "refused" : "started")")
+                // Answer before the server calls, as for a tick.
+                send(["cmd": "breather", "id": body["id"] ?? 0, "ok": tick != nil], to: app)
+                guard let tick else { return }
+                await store.publish(tick)
+                // After publish, so the server's timer id is known: JS adopts
+                // this rest from it rather than scheduling a second timer.
+                NotificationCenter.default.post(name: .callahanWatchChangedRest, object: nil,
+                                                userInfo: ["tellJS": true])
                 return
             }
 

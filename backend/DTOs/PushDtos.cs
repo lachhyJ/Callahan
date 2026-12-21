@@ -10,6 +10,8 @@ public record CreatePushSubscriptionRequest(string Endpoint, PushSubscriptionKey
 // NextSetNumber/TotalSets count every row of the exercise, warmups first;
 // WarmupSets says how many of those are warmups, so a surface can show
 // "Warmup 1/2" then "Set 1/4" (see setPosition in the frontend's setSlot.js).
+// Breather says the set takes a quick breather between sides (per-side work), so
+// the watch offers its breather button on it. False from a build that predates it.
 public record RestTimerScheduleRequest(
     int DurationSeconds,
     string ExerciseName,
@@ -20,7 +22,8 @@ public record RestTimerScheduleRequest(
     string TargetWeight = "",
     string EnteredReps = "",
     string DoneLabel = "",
-    int WarmupSets = 0);
+    int WarmupSets = 0,
+    bool Breather = false);
 
 public record RestTimerScheduleResponse(string TimerId);
 
@@ -41,7 +44,8 @@ public record RestProgressRequest(
     string TargetWeight = "",
     string EnteredReps = "",
     string DoneLabel = "",
-    int WarmupSets = 0);
+    int WarmupSets = 0,
+    bool Breather = false);
 
 // What GET /api/resttimer/current returns when no rest is pending but a progress
 // slot is held. Deliberately has no timerId/endsAtUtc: a watch build that
@@ -58,7 +62,8 @@ public record RestProgressResponse(
     string TargetWeight,
     string EnteredReps,
     string DoneLabel,
-    int WarmupSets);
+    int WarmupSets,
+    bool Breather);
 
 public record RestTimerCurrentResponse(
     string TimerId,
@@ -71,4 +76,5 @@ public record RestTimerCurrentResponse(
     string TargetWeight,
     string EnteredReps,
     string DoneLabel,
-    int WarmupSets);
+    int WarmupSets,
+    bool Breather);

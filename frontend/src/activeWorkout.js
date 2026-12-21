@@ -235,6 +235,8 @@ export function nextSetDescriptor(exercises, fromIdx = 0, withFollowing = true) 
       nextSetNumber: j + 1,
       totalSets: ex.sets.length,
       warmupSets: warmupCount(ex),
+      // Per-side work: the watch offers a breather on it (see showsBreather).
+      canBreather: showsBreather(ex),
       restSeconds: groupRestSeconds(exercises, groupStart, groupEnd, ti),
       // Whether ticking *this* set should fire a rest at all — the lock-screen
       // card needs this to make the same call the checkbox does in
@@ -632,6 +634,7 @@ export function restDescriptorAfterSet(exercises, exIdx, setIdx) {
     nextSetNumber: at + 1,
     totalSets: ex.sets.length,
     warmupSets: warmupCount(ex),
+    canBreather: showsBreather(ex),
     restSeconds,
     // False for the first working set after a superset member's warm-ups: the
     // partner follows it with no rest.
@@ -654,6 +657,7 @@ export function restDescriptorAfterSet(exercises, exIdx, setIdx) {
         nextSetNumber: next.j + 1,
         totalSets: nx.sets.length,
         warmupSets: warmupCount(nx),
+        canBreather: showsBreather(nx),
         restSeconds,
         isLastInSuperset: !suppressesRest(exercises, next.i),
       }
@@ -686,7 +690,7 @@ export function restDescriptorAfterSet(exercises, exIdx, setIdx) {
 
 // The fields describing the set a rest is waiting on, as opposed to the rest
 // itself (endAt, totalSeconds, restSeconds, cardRestSeconds, doneLabel).
-const REST_SLOT_KEYS = ['nextSetNumber', 'totalSets', 'warmupSets', 'targetWeightKg', 'enteredReps', 'holdLabel', 'targetReps', 'isBodyweight']
+const REST_SLOT_KEYS = ['nextSetNumber', 'totalSets', 'warmupSets', 'targetWeightKg', 'enteredReps', 'holdLabel', 'targetReps', 'isBodyweight', 'canBreather']
 
 // The running rest with its set fields brought back in line with the workout,
 // or null when they already match. The Live Activity card, the rest-over
