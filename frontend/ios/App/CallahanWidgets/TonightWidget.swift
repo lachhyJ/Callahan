@@ -12,6 +12,12 @@ import WidgetKit
 /// showing a gap. The agenda is the exception: a calendar that cannot be read says so,
 /// because "nothing on" would be a lie.
 ///
+/// The two ends of the day differ. Looking ahead (from midday, the bedtime view) it is
+/// the weather and the planned session in a strip over a full-width grid. Briefing on the
+/// day under way (the morning) it has last night's sleep and HRV, the weather and the
+/// training status in a column beside the grid. Both name the first timed thing in the
+/// header.
+///
 /// Shown only under Sleep Focus, so it refreshes on an evening schedule rather than
 /// all day. The day is drawn as a grid of time blocks, as in Calendar, with each block
 /// in its calendar's colour. Colour only matches Calendar; nothing depends on it, since
@@ -112,6 +118,38 @@ enum TonightFormat {
         return Color(hex: v)
     }
 
+    /// "2–8 mm", "3 mm", "0.4 mm".
+    static func millimetres(min: Double, max: Double) -> String {
+        func n(_ v: Double) -> String { v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v) }
+        return (min < max ? "\(n(min))–\(n(max))" : n(max)) + " mm"
+    }
+
+    /// "80% rain · 2–8 mm · gusts 45 · Geelong", with the rain window in place of the
+    /// chance when there is one, and just "Dry" when neither chance nor amount is given.
+    static func weatherDetail(_ w: TonightPayload.Weather) -> String {
+        var parts: [String] = []
+        if let rain = w.rainWindow ?? (w.rainChance > 0 ? "\(w.rainChance)% rain" : nil) {
+            parts += [rain, millimetres(min: w.rainMmMin, max: w.rainMmMax)]
+        } else if w.rainMmMax > 0 {
+            parts.append(millimetres(min: w.rainMmMin, max: w.rainMmMax))
+        } else {
+            parts.append("Dry")
+        }
+        if w.gustKmh >= 30 { parts.append("gusts \(w.gustKmh)") }
+        if let place = w.place { parts.append(place) }
+        if let note = w.note { parts.append(note) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// "6:30 · Maccas" for the day's first timed event, nil when nothing is timed. A
+    /// start from midday on gets a "p", since the header has no hour marks to say which.
+    static func firstUp(_ events: [TonightPayload.Event]) -> String? {
+        let timed = events.compactMap { e in e.allDay ? nil : e.startMinute.map { (start: $0, title: e.title) } }
+        guard let first = timed.min(by: { $0.start < $1.start }) else { return nil }
+        let pm = ((first.start % 1440) + 1440) % 1440 >= 720
+        return range(start: first.start, end: nil) + (pm ? "p" : "") + " · " + first.title
+    }
+
     /// An SF Symbol for the forecast's word ("Mostly sunny", "Showers").
     static func weatherSymbol(_ word: String) -> String {
         let w = word.lowercased()
@@ -133,12 +171,47 @@ enum TonightFormat {
 
     /// "yyyy-MM-dd" -> "Thu 3 Dec".
     static func dayLabel(_ iso: String) -> String {
-        let parser = DateFormatter()
-        parser.calendar = Calendar(identifier: .gregorian)
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        parser.dateFormat = "yyyy-MM-dd"
-        guard let date = parser.date(from: iso) else { return iso }
+        guard let date = date(iso) else { return iso }
         return date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+    }
+
+    /// The header's word for the day shown, against the training day the device is in,
+    /// since a cached payload can be hours or days old. Nil when that day is already
+    /// over and the data could not be refreshed. A fresh payload that falls outside
+    /// today and tomorrow (the app and the phone in different time zones) goes by the
+    /// server's own today.
+    static func heading(day: String, serverToday: String, fetchFailed: Bool, now: Date) -> String? {
+        let today = QuotePicker.dayKey(for: now)
+        if day == today { return "TODAY" }
+        if day == adding(days: 1, to: today) { return "TOMORROW" }
+        if fetchFailed && day < today { return nil }
+        return day == serverToday ? "TODAY" : "TOMORROW"
+    }
+
+    /// A recovery row is dated by the morning its sleep ended. Anything older than this
+    /// training day's is named by the evening it began, so an old night can't pass as
+    /// last night's.
+    static func sleepLabel(rowDate: String, now: Date) -> String {
+        guard rowDate < QuotePicker.dayKey(for: now),
+              let evening = date(adding(days: -1, to: rowDate))
+        else { return "LAST NIGHT" }
+        return evening.formatted(.dateTime.weekday(.abbreviated)).uppercased() + " NIGHT"
+    }
+
+    private static func isoFormatter() -> DateFormatter {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }
+
+    private static func date(_ iso: String) -> Date? { isoFormatter().date(from: iso) }
+
+    private static func adding(days: Int, to iso: String) -> String {
+        guard let from = date(iso), let to = Calendar.current.date(byAdding: .day, value: days, to: from)
+        else { return iso }
+        return isoFormatter().string(from: to)
     }
 }
 
@@ -258,7 +331,13 @@ struct TonightWidgetView: View {
         Group {
             switch entry.state {
             case let .ok(payload, fetchFailed):
-                TonightContent(payload: payload, fetchFailed: fetchFailed, now: entry.date)
+                if let heading = TonightFormat.heading(day: payload.day, serverToday: payload.today,
+                                                       fetchFailed: fetchFailed, now: entry.date) {
+                    TonightContent(payload: payload, heading: heading, fetchFailed: fetchFailed, now: entry.date)
+                } else {
+                    TonightMessage(title: "Out of date",
+                                   detail: "Can't reach Callahan. Last loaded for \(TonightFormat.dayLabel(payload.day)).")
+                }
             case .notConfigured:
                 TonightMessage(title: "Not configured", detail: "Add the widget key")
             case let .error(message):
@@ -272,27 +351,41 @@ struct TonightWidgetView: View {
 
 private struct TonightContent: View {
     let payload: TonightPayload
+    /// "TODAY" or "TOMORROW".
+    let heading: String
     let fetchFailed: Bool
     let now: Date
 
     private var allDay: [TonightPayload.Event] { payload.agenda.filter(\.allDay) }
     private var timed: [TonightPayload.Event] { payload.agenda.filter { !$0.allDay && $0.startMinute != nil } }
 
+    /// Looking ahead to tomorrow, as opposed to the morning briefing on today.
+    private var evening: Bool { heading == "TOMORROW" }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
+            if evening { EveningStrip(payload: payload) }
             if !payload.agendaUnavailable, !allDay.isEmpty {
                 HStack(spacing: 4) {
                     ForEach(Array(allDay.prefix(4).enumerated()), id: \.offset) { _, event in
                         AllDayChip(event: event)
+                    }
+                    if allDay.count > 4 {
+                        Text("+\(allDay.count - 4)")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
                     }
                 }
             }
             HStack(alignment: .top, spacing: 10) {
                 grid
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                InfoPanel(payload: payload)
-                    .frame(width: 116)
+                if !evening {
+                    InfoPanel(payload: payload, now: now)
+                        .frame(width: 116)
+                }
             }
             .frame(maxHeight: .infinity)
             if let quote = payload.quote(now: now) {
@@ -308,7 +401,7 @@ private struct TonightContent: View {
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(payload.day == payload.today ? "TODAY" : "TOMORROW")
+                Text(heading)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Text(TonightFormat.dayLabel(payload.day))
@@ -317,6 +410,16 @@ private struct TonightContent: View {
             Spacer(minLength: 8)
             if fetchFailed {
                 Image(systemName: "clock.badge.exclamationmark").font(.caption)
+            }
+            if !payload.agendaUnavailable, let first = TonightFormat.firstUp(payload.agenda) {
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text("FIRST UP")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(first)
+                        .font(.title3.weight(.semibold))
+                        .lineLimit(1)
+                }
             }
         }
     }
@@ -609,18 +712,81 @@ private struct EventBlock: View {
     }
 }
 
-// MARK: Info panel
+// MARK: Evening strip
 
-/// Weather, training and last night as three tiles beside the grid. A tile whose data is
-/// missing is left out.
-private struct InfoPanel: View {
+/// Tomorrow's weather and planned session side by side, above the grid. Either is left
+/// out when there is nothing to say, and the other takes the width.
+private struct EveningStrip: View {
     let payload: TonightPayload
 
     var body: some View {
+        let planned = payload.plannedTomorrow.joined(separator: ", ")
+        if payload.weather != nil || !planned.isEmpty {
+            HStack(spacing: 8) {
+                if let w = payload.weather { box { weather(w) } }
+                if !planned.isEmpty {
+                    box {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("PLANNED")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            Text(planned)
+                                .font(.system(size: 13, weight: .semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                    }
+                    .frame(width: payload.weather == nil ? nil : 92)
+                }
+            }
+            // As tall as the longer side needs, leaving the rest to the grid.
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func weather(_ w: TonightPayload.Weather) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: TonightFormat.weatherSymbol(w.word))
+                .symbolRenderingMode(.multicolor)
+                .font(.system(size: 16))
+            if let high = w.highC {
+                Text("\(high)°").font(.system(size: 20, weight: .semibold))
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(w.word).font(.system(size: 11)).lineLimit(1)
+                Text(TonightFormat.weatherDetail(w))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func box(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+// MARK: Info panel
+
+/// The morning's tiles beside the grid: last night's sleep first, then weather and
+/// training. A tile whose data is missing is left out.
+private struct InfoPanel: View {
+    let payload: TonightPayload
+    let now: Date
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let r = payload.recovery, let lines = recoveryLines {
+                tile(label: TonightFormat.sleepLabel(rowDate: r.date, now: now), lines: lines)
+            }
             if let w = payload.weather { weather(w) }
             if let lines = trainingLines { tile(label: "TRAINING", lines: lines) }
-            if let lines = recoveryLines { tile(label: "LAST NIGHT", lines: lines) }
             Spacer(minLength: 0)
         }
     }
@@ -636,23 +802,14 @@ private struct InfoPanel: View {
                 }
             }
             Text(w.word).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.8)
-            Text(weatherDetail(w))
+            Text(TonightFormat.weatherDetail(w))
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
-                .lineLimit(2)
+                .lineLimit(5)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(8)
         .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-    }
-
-    private func weatherDetail(_ w: TonightPayload.Weather) -> String {
-        var parts: [String] = []
-        parts.append(w.rainWindow ?? (w.rainChance > 0 ? "\(w.rainChance)% rain" : "Dry"))
-        if w.gustKmh >= 30 { parts.append("gusts \(w.gustKmh)") }
-        if let place = w.place { parts.append(place) }
-        if let note = w.note { parts.append(note) }
-        return parts.joined(separator: " · ")
     }
 
     private func tile(label: String, lines: (String, String?)) -> some View {
