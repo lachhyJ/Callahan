@@ -1318,6 +1318,20 @@ The menus and the discard confirmation, which open only from a button, still acc
 handlers on a `BehaviorDelegate`; take an `InputDelegate` and handle `onKey`. Test with a
 tap in the simulator.
 
+### A finished workout needs its own answer, not another empty one
+**2026-12-23.** The watch polls one endpoint for the current rest, and an empty response
+already covered a rest that ran out and one that was skipped. In both, the watch should keep
+showing the next set. So when I saved or discarded a workout on the phone, the watch went on
+showing a set that was no longer due. Clearing the screen on every empty response would have
+blanked it in the middle of a session with the phone locked. The server now answers a
+finished workout with a body that says it ended, until the phone sends something newer. An
+older watch build finds none of the fields it reads and carries on, so the server could ship
+before the watch was updated.
+
+**How to apply:** when a client has to act differently on a new state, give that state its
+own response instead of adding a meaning to an empty one, and check what the installed
+client does with it.
+
 ---
 
 ## Interface and interaction
