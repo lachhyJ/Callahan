@@ -279,11 +279,12 @@ to print payloads without writing. Rate-limit safe: 1s pause between dates,
 aborts the run (rather than retrying) on a 429.
 
 **Scheduling:** two TrueNAS cron entries, both running `--wellness` —
-noon (after Garmin's overnight sleep/HRV/readiness processing has landed)
-and appended to the existing 23:30 activities run (a second chance if the
-watch synced late or the noon run failed). Both are safely idempotent, so
-overlapping runs just rewrite the same rows. Create the noon entry the same
-way as the existing job (see Scheduling above), with `"hour": "12"` and its
+7am, 9am and noon (one entry, so last night's sleep is usually in for the
+Tonight widget's morning view; a run before the watch has synced just finds
+nothing yet) and appended to the existing 23:30 activities run (a second
+chance if the watch synced late or an earlier run failed). Both are safely idempotent, so
+overlapping runs just rewrite the same rows. Create that entry the same
+way as the existing job (see Scheduling above), with `"hour": "7,9,12"` and its
 own log file (e.g. `garmin-sync-wellness.log`); for the 23:30 entry, append
 ` --wellness` to the existing job's `command` (either edit it in place via
 `midclt call cronjob.update <id> '{...}'` or delete + recreate) — running
