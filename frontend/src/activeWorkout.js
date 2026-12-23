@@ -70,6 +70,14 @@ export function earliestStartedAt(sessionKey, candidate) {
 // nothing moves past one, and warm-ups stay above working sets.
 const touched = (s) => !!(s.weightIsUserEntered || s.repsIsUserEntered || s.durationIsUserEntered)
 
+// A row as the screen names it: warm-ups are marked apart and take no number
+// from the working sets.
+export function setRowName(sets, setIdx) {
+  const warmup = sets[setIdx].type === 'Warmup'
+  const number = sets.slice(0, setIdx + 1).filter((s) => (s.type === 'Warmup') === warmup).length
+  return `${warmup ? 'warm-up set' : 'set'} ${number}`
+}
+
 export function canMoveSetRow(sets, idx, dir) {
   const to = idx + dir
   if (to < 0 || to >= sets.length) return false

@@ -63,6 +63,18 @@ public class RestTimerWireFormatTests
             Assert.Equal(JsonValueKind.String, json.GetProperty(key).ValueKind);
     }
 
+    // The watch clears its set on `ended == true`, and an older build must find
+    // none of the keys it reads.
+    [Fact]
+    public void EndedResponseIsOneJsonBoolean()
+    {
+        var json = JsonSerializer.SerializeToElement(new RestEndedResponse(true), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        var property = Assert.Single(json.EnumerateObject());
+        Assert.Equal("ended", property.Name);
+        Assert.Equal(JsonValueKind.True, property.Value.ValueKind);
+    }
+
     // The watch reads `breather == true` to decide whether UP offers a breather;
     // a string or a number there would read as "no" without any error.
     [Fact]

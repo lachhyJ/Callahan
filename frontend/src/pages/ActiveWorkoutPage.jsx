@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import DOMPurify from 'dompurify'
 import { createExercise, createWorkoutSession, getExerciseHistory, getFinishers, getPickableExercises, getProgramWarmup, getTaperRecommendation, startWorkoutTemplate, updateCue, updateRestSeconds, updateSupersetRestSeconds, updateTemplateLayout } from '../api/client'
-import { advanceHold, holdBeepTimes, clearActiveWorkout, earliestStartedAt, isSupersetGroupConfigOwner, isSupersetGroupRestActive, isSupersetRestOwner, isTimeSet, loadActiveWorkout, nextIncompleteInGroup, restDescriptorAfterSet, restoreStartedAt, saveActiveWorkout, supersetGroupBounds, supersetGroupLabel, showsBreather, suppressesRest, unusedPreviousSet, noteTapHandledByPointer, consumeClickAfterPointerTap, canMoveSetRow, moveSetRow, insertIndexForPrevious, rememberRemovedWarmup, takeRemovedWarmup, warmupInsertIndex } from '../activeWorkout'
+import { advanceHold, holdBeepTimes, clearActiveWorkout, earliestStartedAt, isSupersetGroupConfigOwner, isSupersetGroupRestActive, isSupersetRestOwner, isTimeSet, loadActiveWorkout, nextIncompleteInGroup, restDescriptorAfterSet, restoreStartedAt, saveActiveWorkout, supersetGroupBounds, supersetGroupLabel, showsBreather, suppressesRest, unusedPreviousSet, noteTapHandledByPointer, consumeClickAfterPointerTap, canMoveSetRow, moveSetRow, insertIndexForPrevious, rememberRemovedWarmup, takeRemovedWarmup, warmupInsertIndex, setRowName } from '../activeWorkout'
 import { shouldOfferCreate } from '../utils/exerciseCreate'
 import { useRestTimer } from '../useRestTimer'
 import { endWorkoutActivity, noteBreatherSeconds } from '../restActivity'
@@ -21,6 +21,15 @@ import PlateCalcSheet from '../components/PlateCalcSheet'
 import { KEYBOARD_ACCESSORY_HEIGHT, useKeyboardInset } from '../useKeyboardInset'
 
 const SET_TYPE_OPTIONS = ['Warmup', 'Normal', 'Failure', 'Drop']
+
+// A ref for the set-type menu: opened off a row at the bottom of the screen it
+// would run past the edge, so it opens upward there.
+function openUpwardIfClipped(menu) {
+  if (!menu) return
+  const limit = document.getElementById('app-scroll')?.getBoundingClientRect().bottom ?? window.innerHeight
+  if (menu.getBoundingClientRect().bottom > limit) menu.classList.add('set-type-menu--up')
+}
+
 const REST_PRESETS = [60, 90, 120, 150, 180]
 // Manual "quick breather" (e.g. between legs on split squats): cycles on tap.
 const BREATHER_OPTIONS = [10, 20, 30]
@@ -539,7 +548,7 @@ export default function ActiveWorkoutPage() {
     }
   }, [])
 
-  const { restTimer, startRestTimer, adjustRest, skipRest, postProgress, endRestForSession } = useRestTimer({
+  const { restTimer, startRestTimer, adjustRest, skipRest, postProgress, endRestForSession, endWatchWorkout } = useRestTimer({
     sessionKey, now, exercises, setExercises, startedAt, templateName, templateSubtitle, finishers, workoutDoneLabel,
   })
 
@@ -1392,6 +1401,7 @@ export default function ActiveWorkoutPage() {
       })
       clearActiveWorkout()
       endWorkoutActivity()
+      endWatchWorkout()
       navigate('/dashboard', { state: { savedMessage: 'Workout saved' } })
     } catch (err) {
       setError(err.message)
@@ -1410,6 +1420,7 @@ export default function ActiveWorkoutPage() {
     endRestForSession()
     clearActiveWorkout()
     endWorkoutActivity()
+    endWatchWorkout()
     navigate('/')
   }
 
@@ -1491,7 +1502,7 @@ export default function ActiveWorkoutPage() {
       const lastOne = ex.sets.length === 1
       return {
         variant: set.completed ? 'danger' : 'caution',
-        title: `Remove set ${confirming.setIdx + 1} of ${ex.exerciseName}?`,
+        title: `Remove ${setRowName(ex.sets, confirming.setIdx)} of ${ex.exerciseName}?`,
         body: set.completed
           ? `This set is already logged${lastOne ? ', and it is the only one — removing it removes the exercise too' : ''}. This cannot be undone.`
           : lastOne
@@ -1940,7 +1951,7 @@ export default function ActiveWorkoutPage() {
                     {openTypeMenu?.exIdx === exIdx && openTypeMenu?.setIdx === setIdx && (
                       <>
                       <div className="picker-backdrop" onClick={() => setOpenTypeMenu(null)} />
-                      <div className="set-type-menu">
+                      <div className="set-type-menu" ref={openUpwardIfClipped}>
                         {SET_TYPE_OPTIONS.map((opt) => (
                           <button key={opt} type="button" onClick={() => setType(exIdx, setIdx, opt)}>
                             {opt}

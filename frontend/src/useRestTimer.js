@@ -354,10 +354,15 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
   // stayed live. It then went off minutes later, after the session was saved.
   function endRestForSession() {
     if (restTimer?.timerId) cancelRestTimer(restTimer.timerId).catch(() => {})
-    clearRestProgress().catch(() => {})
     clearRestTimerStore()
     cancelScheduledBeep({ caller: 'saveSession/discardSession' })
   }
 
-  return { restTimer, startRestTimer, adjustRest, skipRest, postProgress, endRestForSession }
+  // The session is over for good: the watch drops the set it is showing. Apart
+  // from endRestForSession, which runs before a save that can still fail.
+  function endWatchWorkout() {
+    clearRestProgress().catch(() => {})
+  }
+
+  return { restTimer, startRestTimer, adjustRest, skipRest, postProgress, endRestForSession, endWatchWorkout }
 }

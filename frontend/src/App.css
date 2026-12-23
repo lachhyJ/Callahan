@@ -200,6 +200,14 @@
   overscroll-behavior: contain;
 }
 
+/* Room to scroll a low field clear of the keyboard: see setKeyboardRoom in
+   useKeyboardInset.js. Zero tall the rest of the time. */
+.app-content::after {
+  content: '';
+  display: block;
+  height: var(--keyboard-room, 0px);
+}
+
 .bottom-tab-bar {
   position: fixed;
   bottom: 0;
@@ -2248,6 +2256,12 @@ td {
   }
 }
 
+/* See openUpwardIfClipped in ActiveWorkoutPage. */
+.set-type-menu--up {
+  top: auto;
+  bottom: 100%;
+}
+
 .finisher-list {
   display: flex;
   flex-direction: column;
@@ -3537,7 +3551,7 @@ td {
 .picker-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 9;
+  z-index: calc(var(--z-dropdown) - 1);
   background: transparent;
 }
 
@@ -4427,6 +4441,8 @@ td {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
+  /* The analysed row is a link, which unlike a button adds padding to width. */
+  box-sizing: border-box;
   width: 100%;
   min-height: 48px;
   margin-bottom: var(--space-xs);

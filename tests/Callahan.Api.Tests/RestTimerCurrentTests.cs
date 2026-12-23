@@ -50,6 +50,7 @@ public class RestTimerCurrentTests
         var field = typeof(RestTimerController).GetField("PendingTimers", BindingFlags.NonPublic | BindingFlags.Static)!;
         ((IDictionary)field.GetValue(null)!).Clear();
         typeof(RestTimerController).GetField("Progress", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, null);
+        typeof(RestTimerController).GetField("EndedAtUtc", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, null);
         typeof(RestTimerController).GetField("Latest", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, null);
         var changes = typeof(RestTimerController).GetField("WatchChanges", BindingFlags.NonPublic | BindingFlags.Static)!;
         ((IDictionary)changes.GetValue(null)!).Clear();
@@ -345,13 +346,56 @@ public class RestTimerCurrentTests
         Assert.IsType<NoContentResult>(controller.Current().Result);
     }
 
+    private static bool SaysEnded(RestTimerController controller) =>
+        controller.Current().Result is OkObjectResult { Value: RestEndedResponse { Ended: true } };
+
+    // Saved or discarded on the phone: the watch drops the set it is showing,
+    // which a 204 can't ask for.
     [Fact]
-    public void ClearRemovesTheProgressSlot()
+    public void ClearingAtTheEndOfAWorkoutSaysItEndedUntilTheTtl()
     {
-        var (controller, _) = NewController();
+        var time = new FakeTimeProvider();
+        var (controller, _) = NewController(time: time);
 
         controller.SetProgress(Progress());
         controller.ClearProgress();
+        Assert.True(SaysEnded(controller));
+
+        time.Advance(TimeSpan.FromHours(3.1));
+        Assert.IsType<NoContentResult>(controller.Current().Result);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheNextWorkoutReplacesTheEndedAnswer(bool startsARest)
+    {
+        var (controller, _) = NewController(time: new FakeTimeProvider());
+        controller.ClearProgress();
+
+        if (startsARest)
+        {
+            controller.Cancel(Schedule(controller, 90));
+            // A skipped rest is still the plain 204 the watch reads as a skip.
+            Assert.IsType<NoContentResult>(controller.Current().Result);
+        }
+        else
+        {
+            controller.SetProgress(Progress());
+            Assert.IsType<RestProgressResponse>(Assert.IsType<OkObjectResult>(controller.Current().Result).Value);
+        }
+    }
+
+    // The end of a rest is also a 204, and the watch must keep its set then.
+    [Fact]
+    public async Task ARestRunningOutIsNotAnEndedWorkout()
+    {
+        var time = new FakeTimeProvider();
+        var (controller, _) = NewController(time: time);
+        Schedule(controller, 60);
+
+        time.Advance(TimeSpan.FromSeconds(61));
+        await controller.LastFire!;
 
         Assert.IsType<NoContentResult>(controller.Current().Result);
     }

@@ -9,6 +9,7 @@ the primary checkout, which builds the real app).
 scripts/sim-env/up.sh        # backend :8080 + Vite :5173, throwaway user "simtest"
 scripts/sim-env/ios.sh       # build + install + launch the iOS app on the booted simulator
 scripts/sim-env/watch.sh run # build the watch app against localhost and start the CIQ simulator
+scripts/sim-env/watch.sh test # run the watch app's unit tests in the CIQ simulator
 scripts/sim-env/down.sh      # stop only what these scripts started
 ```
 

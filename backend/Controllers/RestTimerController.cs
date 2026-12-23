@@ -29,6 +29,10 @@ public class RestTimerController : ControllerBase
     // Latest-wins, in-memory, like PendingTimers: one user, and losing it on a
     // restart only means the watch shows its last rest until the next tick.
     private static ProgressSlot? Progress;
+    // When the phone saved or discarded the workout, until it sends anything
+    // newer. A bare 204 can't say that: the watch also gets one between a rest
+    // ending and the next tick, with the set still to be done.
+    private static DateTimeOffset? EndedAtUtc;
     private static readonly object ProgressLock = new();
 
     // The newest rest, kept after FireAfterDelay drops it from PendingTimers
@@ -207,15 +211,22 @@ public class RestTimerController : ControllerBase
         lock (ProgressLock)
         {
             Progress = new ProgressSlot(Guid.NewGuid().ToString("N"), _time.GetUtcNow(), request);
+            EndedAtUtc = null;
         }
 
         return Ok();
     }
 
+    // The workout was saved or discarded.
     [HttpPost("progress/clear")]
     public IActionResult ClearProgress()
     {
-        ClearProgressSlot();
+        lock (ProgressLock)
+        {
+            Progress = null;
+            EndedAtUtc = _time.GetUtcNow();
+        }
+
         return Ok();
     }
 
@@ -224,6 +235,7 @@ public class RestTimerController : ControllerBase
         lock (ProgressLock)
         {
             Progress = null;
+            EndedAtUtc = null;
         }
     }
 
@@ -240,7 +252,8 @@ public class RestTimerController : ControllerBase
     // a cancellation.
     //
     // With no timer pending, a held progress slot comes back instead (200,
-    // RestProgressResponse); a pending timer always wins over it.
+    // RestProgressResponse); a pending timer always wins over it. With neither,
+    // a workout that has just ended says so (200, RestEndedResponse).
     [HttpGet("current")]
     public ActionResult<object> Current()
     {
@@ -251,7 +264,8 @@ public class RestTimerController : ControllerBase
 
         if (newest.Timer is null)
         {
-            return CurrentProgress() is { } progress ? Ok(progress) : NoContent();
+            if (CurrentProgress() is { } progress) return Ok(progress);
+            return WorkoutEnded() ? Ok(new RestEndedResponse(true)) : NoContent();
         }
 
         return Ok(Describe(newest.TimerId, newest.Timer.EndsAtUtc, newest.Timer.Request));
@@ -289,6 +303,17 @@ public class RestTimerController : ControllerBase
         return new RestProgressResponse(
             slot.Id, r.ExerciseName, r.TargetReps, r.NextSetNumber, r.TotalSets, now,
             r.TargetWeight ?? "", r.EnteredReps ?? "", r.DoneLabel ?? "", r.WarmupSets, r.Breather);
+    }
+
+    private bool WorkoutEnded()
+    {
+        DateTimeOffset? ended;
+        lock (ProgressLock)
+        {
+            ended = EndedAtUtc;
+        }
+
+        return ended is { } at && (_time.GetUtcNow() - at).TotalSeconds <= _progressTtlSeconds;
     }
 
     private async Task FireAfterDelay(string timerId, double durationSeconds, string exerciseName, string targetReps, int nextSetNumber, int totalSets, int warmupSets, bool suppressPush, CancellationToken token)

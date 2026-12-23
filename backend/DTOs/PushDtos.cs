@@ -65,6 +65,11 @@ public record RestProgressResponse(
     int WarmupSets,
     bool Breather);
 
+// What GET /api/resttimer/current returns once the workout is saved or discarded,
+// so the watch drops the set on screen. A watch build that predates it finds no
+// timerId or progressId and carries on.
+public record RestEndedResponse(bool Ended);
+
 public record RestTimerCurrentResponse(
     string TimerId,
     DateTimeOffset EndsAtUtc,

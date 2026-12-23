@@ -121,49 +121,63 @@ function isTextEntry(el) {
   return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'hidden'].includes(el.type)
 }
 
+// A short page has nowhere to scroll, so a field low on it would stay behind a
+// keyboard the webview didn't resize for. While it does, a spacer under the page
+// (.app-content::after) makes the room.
+function setKeyboardRoom(scroller, px) {
+  if (px > 0) scroller.style.setProperty('--keyboard-room', `${px}px`)
+  else scroller.style.removeProperty('--keyboard-room')
+}
+
+export function revealFocusedField() {
+  const scroller = document.getElementById('app-scroll')
+  if (!scroller) return
+  const el = document.activeElement
+  // Fields in fixed sheets (plate calc, add-exercise) lift themselves.
+  if (!isTextEntry(el) || !scroller.contains(el)) {
+    setKeyboardRoom(scroller, 0)
+    return
+  }
+  const vv = window.visualViewport
+  const box = scroller.getBoundingClientRect()
+  const visibleBottom = Math.min(box.bottom, vv ? vv.height + vv.offsetTop : window.innerHeight)
+  const overlap = box.bottom - visibleBottom
+  setKeyboardRoom(scroller, overlap > 0 ? Math.ceil(overlap) + FIELD_MARGIN_PX : 0)
+  const r = el.getBoundingClientRect()
+  let delta = 0
+  if (r.bottom > visibleBottom - FIELD_MARGIN_PX) delta = r.bottom - visibleBottom + FIELD_MARGIN_PX
+  else if (r.top < box.top + FIELD_MARGIN_PX) delta = r.top - box.top - FIELD_MARGIN_PX
+  if (delta === 0) return
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  scroller.scrollBy({ top: delta, behavior: reduceMotion ? 'auto' : 'smooth' })
+}
+
 export function useScrollFocusedFieldIntoView() {
   useEffect(() => {
     let timer = null
 
-    function ensureVisible() {
-      const el = document.activeElement
-      if (!isTextEntry(el)) return
-      const scroller = document.getElementById('app-scroll')
-      // Fields in fixed sheets (plate calc, add-exercise) lift themselves.
-      if (!scroller || !scroller.contains(el)) return
-      const vv = window.visualViewport
-      const visibleBottom = Math.min(
-        scroller.getBoundingClientRect().bottom,
-        vv ? vv.height + vv.offsetTop : window.innerHeight,
-      )
-      const visibleTop = scroller.getBoundingClientRect().top
-      const r = el.getBoundingClientRect()
-      let delta = 0
-      if (r.bottom > visibleBottom - FIELD_MARGIN_PX) delta = r.bottom - visibleBottom + FIELD_MARGIN_PX
-      else if (r.top < visibleTop + FIELD_MARGIN_PX) delta = r.top - visibleTop - FIELD_MARGIN_PX
-      if (delta === 0) return
-      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      scroller.scrollBy({ top: delta, behavior: reduceMotion ? 'auto' : 'smooth' })
-    }
-
     // Wait for the keyboard animation / webview resize to settle before
-    // measuring, same reasoning as SETTLE_DELAY_MS above.
+    // measuring, same reasoning as SETTLE_DELAY_MS above. On focusout the wait
+    // also means focus moving to the next field keeps the room, and a tap on a
+    // button lands before the page shifts under it.
     function schedule() {
       clearTimeout(timer)
-      timer = setTimeout(ensureVisible, SETTLE_DELAY_MS + 100)
+      timer = setTimeout(revealFocusedField, SETTLE_DELAY_MS + 100)
     }
 
-    function onFocusIn(e) {
+    function onFocusChange(e) {
       if (isTextEntry(e.target)) schedule()
     }
 
     const vv = window.visualViewport
-    document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('focusin', onFocusChange)
+    document.addEventListener('focusout', onFocusChange)
     vv?.addEventListener('resize', schedule)
     window.addEventListener('resize', schedule)
     return () => {
       clearTimeout(timer)
-      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('focusin', onFocusChange)
+      document.removeEventListener('focusout', onFocusChange)
       vv?.removeEventListener('resize', schedule)
       window.removeEventListener('resize', schedule)
     }

@@ -223,7 +223,25 @@ class GymRest {
         }
     }
 
+    // The phone saved or discarded the workout: the set on screen is no longer
+    // due. The done screen stays, as the watch's own recording is still to be
+    // saved, and no buzz: that was a person.
+    private function end() as Void {
+        if (state == REST) { finish(); }
+        _progressId = null;
+        if (state == DONE) {
+            doneLabel = "Finished";
+        } else if (state == READY) {
+            state = IDLE;
+            slot += 1;
+        }
+    }
+
     private function apply(data as Dictionary) as Void {
+        if (data["ended"] == true) {
+            end();
+            return;
+        }
         var progressId = data["progressId"];
         if (progressId instanceof String) {
             // No rest pending, but the phone has said where the workout is.

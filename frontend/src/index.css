@@ -127,7 +127,7 @@
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
 
   /* ── Primitives — z-index ── */
-  --z-dropdown:       10;  /* matches existing .set-type-menu usage exactly */
+  --z-dropdown:       25;  /* popovers: over the rest bar and tab bar, under sheets */
   --z-sticky:         20;
   --z-modal-backdrop: 30;
   --z-modal:          40;

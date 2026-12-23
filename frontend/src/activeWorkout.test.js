@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
+  setRowName,
   earliestStartedAt,
   restoreStartedAt,
   saveActiveWorkout,
@@ -519,6 +520,17 @@ describe('superset grouping', () => {
     const lone = gymOne()
     expect(isSupersetRestOwner(lone, 0)).toBe(true) // Trap Bar, not in a group
     expect(isSupersetRestOwner(lone, 4)).toBe(true) // Hip Thrust, not in a group
+  })
+})
+
+describe('setRowName', () => {
+  const sets = ['Warmup', 'Warmup', 'Normal', 'Drop', 'Normal'].map((type) => ({ type }))
+  it.each([
+    [1, 'warm-up set 2'],
+    [2, 'set 1'],
+    [4, 'set 3'],
+  ])('names row %i as the screen numbers it', (setIdx, expected) => {
+    expect(setRowName(sets, setIdx)).toBe(expected)
   })
 })
 
