@@ -260,7 +260,9 @@ actor RestTimerStore {
                 "suppressPush": true,
                 "doneLabel": state.doneLabel
             ]
-            if let data = await Self.post(base: base, token: token, path: "/api/resttimer/schedule", body: body),
+            let data = await Self.post(base: base, token: token, path: "/api/resttimer/schedule", body: body)
+            noteSlot("rest", state: state, sent: data != nil)
+            if let data,
                let id = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["timerId"] as? String {
                 setServerTimerId(id)
             }
@@ -339,7 +341,15 @@ actor RestTimerStore {
             "breather": state.breather ?? false,
             "doneLabel": state.doneLabel
         ]
-        _ = await Self.post(base: base, token: token, path: "/api/resttimer/progress", body: body)
+        let data = await Self.post(base: base, token: token, path: "/api/resttimer/progress", body: body)
+        noteSlot("progress", state: state, sent: data != nil)
+    }
+
+    /// Temporary (2026-12-23): a diary line for every set sent to the watch, to
+    /// chase a missing "breather" label. JS logs its own posts the same way.
+    private func noteSlot(_ kind: String, state: RestActivityAttributes.ContentState, sent: Bool) {
+        logRest("watch slot \(kind): \(state.nameOnWatch) \(state.nextSetNumber)/\(state.totalSets) "
+            + "breather=\(state.breather ?? false) \(sent ? "sent" : "FAILED")")
     }
 
     /// Short timeout: the intent is only given a few seconds of background time,

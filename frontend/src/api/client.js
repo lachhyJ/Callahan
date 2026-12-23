@@ -1,5 +1,6 @@
 import { setSlotFields } from '../utils/setSlot'
 import { refreshWidgets } from '../widgetRefresh'
+import { logDiary } from '../audio'
 
 // Chained onto the writes that change what the home screen widgets show (a session
 // or activity logged, deleted or restored, a plan slot or routine ticked, a Garmin
@@ -413,35 +414,44 @@ export function subscribeToPush(subscription) {
   })
 }
 
+// Temporary (2026-12-23): a diary line for every set sent to the watch, to chase
+// a missing "breather" label. Native logs its own posts the same way.
+function noteSlot(kind, body, request) {
+  const line = `watch slot ${kind}: ${body.exerciseName} ${body.nextSetNumber}/${body.totalSets} breather=${body.breather}`
+  // A progress post is answered 200 with no body, which apiFetch rejects as a
+  // parse error (SyntaxError): that one did arrive.
+  request.then(
+    () => logDiary(`${line} sent`),
+    (err) => logDiary(`${line} ${err.name === 'SyntaxError' ? 'sent' : `FAILED: ${err.message}`}`)
+  )
+  return request
+}
+
 // `rest` is the page's restTimer shape. The set's strings come from the same
 // helper as the Live Activity's, so the Garmin field shows exactly what it does.
 export function scheduleRestTimer(durationSeconds, rest, suppressPush = false) {
-  return apiFetch('/api/resttimer/schedule', {
-    method: 'POST',
-    body: JSON.stringify({
-      durationSeconds,
-      ...setSlotFields(rest),
-      // The watch field is glance-sized: it gets the exercise's short name when
-      // one is set (the Live Activity and in-app bar keep the full name).
-      exerciseName: rest.exerciseShortName ?? rest.exerciseName ?? 'Workout',
-      suppressPush,
-      doneLabel: rest.doneLabel ?? '',
-    }),
-  })
+  const body = {
+    durationSeconds,
+    ...setSlotFields(rest),
+    // The watch field is glance-sized: it gets the exercise's short name when
+    // one is set (the Live Activity and in-app bar keep the full name).
+    exerciseName: rest.exerciseShortName ?? rest.exerciseName ?? 'Workout',
+    suppressPush,
+    doneLabel: rest.doneLabel ?? '',
+  }
+  return noteSlot('rest', body, apiFetch('/api/resttimer/schedule', { method: 'POST', body: JSON.stringify(body) }))
 }
 
 // Where the workout stands when a tick starts no rest (a non-last superset
 // member), so the Garmin field can follow along between rests. `rest` is a set
 // descriptor, spelled the same way scheduleRestTimer's is.
 export function postRestProgress(rest) {
-  return apiFetch('/api/resttimer/progress', {
-    method: 'POST',
-    body: JSON.stringify({
-      ...setSlotFields(rest),
-      exerciseName: rest.exerciseShortName ?? rest.exerciseName ?? 'Workout',
-      doneLabel: rest.doneLabel ?? '',
-    }),
-  })
+  const body = {
+    ...setSlotFields(rest),
+    exerciseName: rest.exerciseShortName ?? rest.exerciseName ?? 'Workout',
+    doneLabel: rest.doneLabel ?? '',
+  }
+  return noteSlot('progress', body, apiFetch('/api/resttimer/progress', { method: 'POST', body: JSON.stringify(body) }))
 }
 
 // The workout is over (saved or discarded): the watch goes back to idle.
