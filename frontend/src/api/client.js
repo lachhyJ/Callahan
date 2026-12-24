@@ -418,11 +418,9 @@ export function subscribeToPush(subscription) {
 // a missing "breather" label. Native logs its own posts the same way.
 function noteSlot(kind, body, request) {
   const line = `watch slot ${kind}: ${body.exerciseName} ${body.nextSetNumber}/${body.totalSets} breather=${body.breather}`
-  // A progress post is answered 200 with no body, which apiFetch rejects as a
-  // parse error (SyntaxError): that one did arrive.
   request.then(
     () => logDiary(`${line} sent`),
-    (err) => logDiary(`${line} ${err.name === 'SyntaxError' ? 'sent' : `FAILED: ${err.message}`}`)
+    (err) => logDiary(`${line} FAILED: ${err.message}`)
   )
   return request
 }

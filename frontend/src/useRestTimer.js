@@ -146,7 +146,8 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
   // set fields and reschedule the same end time under a new id once typing
   // pauses; the watch picks the new values up as a fresh countdown that lands
   // on the same second. The beep is unaffected: RestAudio.schedule treats an
-  // unchanged endAt as already armed (the notification body keeps the old text).
+  // unchanged endAt as already armed, and only reschedules the notification
+  // when its text changed.
   useEffect(() => {
     if (!restTimer?.timerId || restTimer.endAt - Date.now() < 3000) return
     const updated = refreshedRestSlot(restTimer, nextSetDescriptor(exercises))

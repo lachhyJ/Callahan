@@ -386,6 +386,17 @@ public class RestTimerCurrentTests
         }
     }
 
+    // An empty 200 is a parse error to the web client, so these answer 204.
+    [Fact]
+    public void EndpointsWithNothingToSayAnswerNoContent()
+    {
+        var (controller, _) = NewController(time: new FakeTimeProvider());
+
+        Assert.IsType<NoContentResult>(controller.SetProgress(Progress()));
+        Assert.IsType<NoContentResult>(controller.ClearProgress());
+        Assert.IsType<NoContentResult>(controller.Cancel(Schedule(controller, 90)));
+    }
+
     // The end of a rest is also a 204, and the watch must keep its set then.
     [Fact]
     public async Task ARestRunningOutIsNotAnEndedWorkout()

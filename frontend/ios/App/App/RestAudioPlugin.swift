@@ -816,6 +816,8 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         let endAt = Date(timeIntervalSince1970: endAtMs / 1000)
+        let previousTitle = armedTitle
+        let previousBody = armedBody
         armedTitle = call.getString("title") ?? "Rest over"
         armedBody = call.getString("body") ?? "Next set."
 
@@ -826,6 +828,15 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             player != nil && abs($0.timeIntervalSince(endAt)) < Self.earlyToleranceSeconds
         } ?? false
         if alreadyArmed {
+            // The beep stands, but the pending banner carries its own copy of
+            // the text: an edit mid-rest can change which set is due.
+            if let armed = armedEndAt, !holdOwnsPlayer, armed.timeIntervalSinceNow > 0,
+               armedTitle != previousTitle || armedBody != previousBody {
+                scheduleLocalNotification(inSeconds: armed.timeIntervalSinceNow,
+                                          title: armedTitle, body: armedBody)
+                record(String(format: "rest-over banner rescheduled with new text (+%.1fs): %@",
+                              armed.timeIntervalSinceNow, armedBody))
+            }
             call.resolve(["scheduled": true, "unchanged": true])
             return
         }

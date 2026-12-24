@@ -1313,6 +1313,12 @@ td {
   font-size: var(--text-sm);
   color: var(--text-secondary);
   flex-shrink: 0;
+
+  /* On a phone the number cannot go below --text-base (the zoom rule above
+     wins), so the label comes up to meet it. */
+  @media (max-width: 768px) {
+    font-size: var(--text-base);
+  }
 }
 
 .superset-rest-presets {

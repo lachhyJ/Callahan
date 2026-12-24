@@ -202,7 +202,7 @@ public class RestTimerController : ControllerBase
             if (Latest?.Id == timerId) Latest = null;
         }
 
-        return Ok();
+        return NoContent();
     }
 
     [HttpPost("progress")]
@@ -214,7 +214,7 @@ public class RestTimerController : ControllerBase
             EndedAtUtc = null;
         }
 
-        return Ok();
+        return NoContent();
     }
 
     // The workout was saved or discarded.
@@ -227,7 +227,7 @@ public class RestTimerController : ControllerBase
             EndedAtUtc = _time.GetUtcNow();
         }
 
-        return Ok();
+        return NoContent();
     }
 
     private static void ClearProgressSlot()
