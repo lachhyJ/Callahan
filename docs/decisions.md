@@ -1400,6 +1400,17 @@ quoted for it should say what it was tuned on.
 
 ---
 
+### A cached widget stops showing a day once that day is over
+**2026-12-23.** My bedtime home screen widget shows tomorrow's calendar and weather, and keeps
+the last good payload so a dropped connection doesn't blank it. That cache had a trap: the
+header worked out "today" or "tomorrow" from the server's own date inside the payload, so
+yesterday evening's copy still said "tomorrow" about the day I had woken up in. The header now
+compares against the device's training day, and once the cached day is over the widget says it
+is out of date instead of drawing that day's agenda. Showing old content is usually right when
+offline, but an agenda for a past day reads exactly like today's, which is worse than an empty
+widget. Sleep figures older than last night are headed by the night they cover, for
+the same reason.
+
 ## The native iOS wrap
 
 The same React build ships as a native iOS app. It exists for exactly one class of thing
