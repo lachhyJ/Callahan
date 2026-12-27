@@ -41,6 +41,9 @@ concurrency:
   group: deploy-nas
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   # Tests gate a push, but deliberately NOT a workflow_dispatch. Manual
   # dispatch is the rollback path, and it exists for exactly the case where

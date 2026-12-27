@@ -19,6 +19,9 @@ on:
       - '**/*.md'
   workflow_call:
 
+permissions:
+  contents: read
+
 jobs:
   tracked-files:
     runs-on: ubuntu-24.04
