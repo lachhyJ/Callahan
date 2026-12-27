@@ -28,8 +28,6 @@ public class ActivitiesController : ControllerBase
         _garmin = garmin;
     }
 
-    private const int RecoveryWindowDays = 7;
-
     // The one Ultimate session type that gets on/off-field lap classification -
     // it's the only one with sub rotations. Matches the seed in AppDbContext.
     private const string GameSessionTypeName = "Game";
@@ -41,24 +39,10 @@ public class ActivitiesController : ControllerBase
     internal static readonly JsonSerializerOptions TrackJson =
         new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
-    private async Task PurgeExpiredAsync()
-    {
-        var cutoff = DateTime.UtcNow.AddDays(-RecoveryWindowDays);
-        var expired = await _db.Activities.IgnoreQueryFilters()
-            .Where(a => a.DeletedAt != null && a.DeletedAt < cutoff)
-            .ToListAsync();
-        if (expired.Count == 0) return;
-
-        _db.Activities.RemoveRange(expired);
-        await _db.SaveChangesAsync();
-    }
-
     [HttpGet]
     public async Task<ActionResult<List<ActivityDto>>> GetAll(
         DateOnly? start = null, DateOnly? end = null, string? type = null, string? sessionType = null)
     {
-        await PurgeExpiredAsync();
-
         var query = _db.Activities.AsQueryable();
         if (start is not null) query = query.Where(a => a.Date >= start);
         if (end is not null) query = query.Where(a => a.Date <= end);
@@ -127,8 +111,6 @@ public class ActivitiesController : ControllerBase
     [HttpGet("{id}")]
     public async Task<ActionResult<ActivityDto>> GetById(int id)
     {
-        await PurgeExpiredAsync();
-
         var activity = await _db.Activities
             .Include(a => a.ActivitySessionType)
             .Include(a => a.SessionTags).ThenInclude(t => t.SessionType)
@@ -379,10 +361,9 @@ public class ActivitiesController : ControllerBase
     [HttpGet("deleted")]
     public async Task<ActionResult<List<DeletedActivityDto>>> GetDeleted()
     {
-        await PurgeExpiredAsync();
-
+        var cutoff = SoftDeletePurger.Cutoff(DateTime.UtcNow);
         var activities = await _db.Activities.IgnoreQueryFilters()
-            .Where(a => a.DeletedAt != null)
+            .Where(a => a.DeletedAt != null && a.DeletedAt >= cutoff)
             .Include(a => a.ActivitySessionType)
             .OrderByDescending(a => a.DeletedAt)
             .Select(a => new DeletedActivityDto(
@@ -397,12 +378,13 @@ public class ActivitiesController : ControllerBase
     [HttpPost("{id}/restore")]
     public async Task<ActionResult<ActivityDto>> Restore(int id)
     {
+        var cutoff = SoftDeletePurger.Cutoff(DateTime.UtcNow);
         var activity = await _db.Activities.IgnoreQueryFilters()
             .Include(a => a.ActivitySessionType)
             .Include(a => a.SessionTags).ThenInclude(t => t.SessionType)
             .Include(a => a.Laps)
             .Include(a => a.Tournament)
-            .FirstOrDefaultAsync(a => a.Id == id && a.DeletedAt != null);
+            .FirstOrDefaultAsync(a => a.Id == id && a.DeletedAt != null && a.DeletedAt >= cutoff);
         if (activity is null) return NotFound();
 
         activity.DeletedAt = null;

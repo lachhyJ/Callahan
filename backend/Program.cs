@@ -63,6 +63,8 @@ builder.Services.AddHttpClient<WatchRebuildClient>(client =>
 });
 builder.Services.AddHostedService<TaperReminderService>();
 builder.Services.AddHostedService<WatchTokenReminderService>();
+builder.Services.AddScoped<SoftDeletePurger>();
+builder.Services.AddHostedService<SoftDeletePurgeService>();
 
 var jwtSecret = builder.Configuration["Auth:JwtSecret"]
     ?? throw new InvalidOperationException("Auth:JwtSecret is not configured.");

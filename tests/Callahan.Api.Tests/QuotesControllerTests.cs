@@ -147,22 +147,19 @@ public class QuotesControllerTests
     }
 
     [Fact]
-    public async Task QuotesDeletedLongerThanTheRecoveryWindowArePurgedOnRead()
+    public async Task AddingTextWhoseRecoveryWindowHasPassedStartsANewQuote()
     {
         using var conn = new SqliteConnection("DataSource=:memory:");
         using var db = TestData.OpenDb(conn);
-        var old = (await Add(db, "Old")).Quotes.Single().Id;
-        var recent = (await Add(db, "Recent")).Quotes.Single().Id;
+        var old = (await Add(db, "Keep going")).Quotes.Single().Id;
         await new QuotesController(db).Delete(old);
-        await new QuotesController(db).Delete(recent);
-        (await db.Quotes.IgnoreQueryFilters().SingleAsync(q => q.Id == old)).DeletedAt =
-            DateTime.UtcNow.AddDays(-8);
+        (await db.Quotes.IgnoreQueryFilters().SingleAsync()).DeletedAt = DateTime.UtcNow.AddDays(-8);
         await db.SaveChangesAsync();
 
-        await List(db);
+        var result = await Add(db, "Keep going");
 
-        var left = await db.Quotes.IgnoreQueryFilters().ToListAsync();
-        Assert.Equal(recent, Assert.Single(left).Id);
+        Assert.NotEqual(old, result.Quotes.Single().Id);
+        Assert.Equal(result.Quotes.Single().Id, Assert.Single(await List(db)).Id);
     }
 
     [Theory]

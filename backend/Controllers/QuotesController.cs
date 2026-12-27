@@ -1,6 +1,7 @@
 using Callahan.Api.Data;
 using Callahan.Api.DTOs;
 using Callahan.Api.Models;
+using Callahan.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -18,8 +19,6 @@ public class QuotesController : ControllerBase
     // a quote fits the lock-screen slot is the page's soft warning, not a rule here.
     public const int MaxLength = 200;
 
-    private const int RecoveryWindowDays = 7;
-
     private readonly AppDbContext _db;
 
     public QuotesController(AppDbContext db)
@@ -27,26 +26,11 @@ public class QuotesController : ControllerBase
         _db = db;
     }
 
-    // Same lazy purge as sessions and activities: on a read path, no schedule.
-    private async Task PurgeExpiredAsync()
-    {
-        var cutoff = DateTime.UtcNow.AddDays(-RecoveryWindowDays);
-        var expired = await _db.Quotes.IgnoreQueryFilters()
-            .Where(q => q.DeletedAt != null && q.DeletedAt < cutoff)
-            .ToListAsync();
-        if (expired.Count == 0) return;
-
-        _db.Quotes.RemoveRange(expired);
-        await _db.SaveChangesAsync();
-    }
-
     private static QuoteDto ToDto(Quote q) => new(q.Id, q.Text, q.CreatedAt, q.PinnedAt != null);
 
     [HttpGet]
     public async Task<ActionResult<List<QuoteDto>>> GetAll()
     {
-        await PurgeExpiredAsync();
-
         var quotes = await _db.Quotes
             .OrderByDescending(q => q.CreatedAt).ThenByDescending(q => q.Id)
             .ToListAsync();
@@ -60,8 +44,12 @@ public class QuotesController : ControllerBase
         if (texts is null || texts.Count == 0) return BadRequest("No quotes given.");
 
         // Small list, so compare in memory: SQLite's NOCASE only folds ASCII, and the
-        // live rows plus the recoverable ones are needed together anyway.
-        var existing = await _db.Quotes.IgnoreQueryFilters().ToListAsync();
+        // live rows plus the recoverable ones are needed together anyway. Expired ones
+        // still waiting for the purge don't count: retyping one starts a new quote.
+        var cutoff = SoftDeletePurger.Cutoff(DateTime.UtcNow);
+        var existing = await _db.Quotes.IgnoreQueryFilters()
+            .Where(q => q.DeletedAt == null || q.DeletedAt >= cutoff)
+            .ToListAsync();
         var byText = new Dictionary<string, Quote>(StringComparer.OrdinalIgnoreCase);
         foreach (var q in existing.OrderBy(q => q.DeletedAt != null)) byText.TryAdd(q.Text, q);
 
@@ -136,8 +124,9 @@ public class QuotesController : ControllerBase
     [HttpPost("{id}/restore")]
     public async Task<ActionResult<QuoteDto>> Restore(int id)
     {
+        var cutoff = SoftDeletePurger.Cutoff(DateTime.UtcNow);
         var quote = await _db.Quotes.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(q => q.Id == id && q.DeletedAt != null);
+            .FirstOrDefaultAsync(q => q.Id == id && q.DeletedAt != null && q.DeletedAt >= cutoff);
         if (quote is null) return NotFound();
 
         quote.DeletedAt = null;
