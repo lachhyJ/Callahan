@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import DOMPurify from 'dompurify'
-import { createExercise, createWorkoutSession, getExerciseHistory, getFinishers, getPickableExercises, getProgramWarmup, getTaperRecommendation, startWorkoutTemplate, updateCue, updateRestSeconds, updateSupersetRestSeconds, updateTemplateLayout } from '../api/client'
+import { createExercise, createWorkoutSession, getFinishers, getPickableExercises, getPrefillSets, getProgramWarmup, getTaperRecommendation, startWorkoutTemplate, updateCue, updateRestSeconds, updateSupersetRestSeconds, updateTemplateLayout } from '../api/client'
 import { advanceHold, holdBeepTimes, clearActiveWorkout, earliestStartedAt, isSupersetGroupConfigOwner, isSupersetGroupRestActive, isSupersetRestOwner, isTimeSet, loadActiveWorkout, nextIncompleteInGroup, restDescriptorAfterSet, restoreStartedAt, saveActiveWorkout, supersetGroupBounds, supersetGroupLabel, showsBreather, suppressesRest, unusedPreviousSet, noteTapHandledByPointer, consumeClickAfterPointerTap, canMoveSetRow, moveSetRow, insertIndexForPrevious, rememberRemovedWarmup, takeRemovedWarmup, warmupInsertIndex, setRowName } from '../activeWorkout'
 import { shouldOfferCreate } from '../utils/exerciseCreate'
 import { useRestTimer } from '../useRestTimer'
@@ -1294,8 +1294,7 @@ export default function ActiveWorkoutPage() {
   // from that previous session via exerciseFromStart, same as a finisher.
   async function addAdHocExercise(exercise) {
     setShowExercisePicker(false)
-    const previousSets = await getExerciseHistory(exercise.id, 1, 0)
-      .then((page) => page.entries[0]?.sets ?? [])
+    const previousSets = await getPrefillSets(exercise.id, isCustom ? null : Number(templateId))
       .catch(() => [])
     setExercises((prev) => [
       ...prev,

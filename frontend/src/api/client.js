@@ -74,6 +74,15 @@ export function getExerciseHistory(exerciseId, limit = 10, offset = 0) {
   return apiFetch(`/api/exercises/${exerciseId}/history?limit=${limit}&offset=${offset}`)
 }
 
+// The sets to prefill an exercise added mid-workout with: from the latest
+// session of the same template (templateId null: the latest custom session)
+// that logged it, else from the latest of any kind.
+export function getPrefillSets(exerciseId, templateId) {
+  const prefer = templateId == null ? 'preferCustom=true' : `preferTemplateId=${templateId}`
+  return apiFetch(`/api/exercises/${exerciseId}/history?limit=1&offset=0&${prefer}`)
+    .then((page) => page.entries[0]?.sets ?? [])
+}
+
 export function getPickableExercises() {
   return apiFetch('/api/exercises/pickable')
 }

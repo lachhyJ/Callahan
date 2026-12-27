@@ -156,15 +156,27 @@ public class ExercisesController : ControllerBase
         return NoContent();
     }
 
+    // Newest first. The prefer options put one kind of session ahead of the rest
+    // (each group still newest first), so an exercise added mid-workout prefills
+    // by the rule WorkoutTemplatesController.Start uses for a template's own:
+    // the same template's latest session that logged it, else the latest of any.
     [HttpGet("{id}/history")]
-    public async Task<ActionResult<ExerciseHistoryPageDto>> GetHistory(int id, [FromQuery] int limit = 10, [FromQuery] int offset = 0)
+    public async Task<ActionResult<ExerciseHistoryPageDto>> GetHistory(int id, [FromQuery] int limit = 10, [FromQuery] int offset = 0,
+        [FromQuery] int? preferTemplateId = null, [FromQuery] bool preferCustom = false)
     {
         var allSessionIds = await _db.ExerciseSets
             .Where(s => s.ExerciseId == id)
             .Select(s => s.WorkoutSessionId)
             .Distinct()
-            .Join(_db.WorkoutSessions, sid => sid, ws => ws.Id, (sid, ws) => new { sid, ws.Date })
-            .OrderByDescending(x => x.Date)
+            .Join(_db.WorkoutSessions, sid => sid, ws => ws.Id, (sid, ws) => new
+            {
+                sid,
+                ws.Date,
+                Preferred = (preferTemplateId != null && ws.WorkoutTemplateId == preferTemplateId)
+                    || (preferCustom && ws.WorkoutTemplateId == null)
+            })
+            .OrderByDescending(x => x.Preferred)
+            .ThenByDescending(x => x.Date)
             .ThenByDescending(x => x.sid)
             .Select(x => x.sid)
             .ToListAsync();
