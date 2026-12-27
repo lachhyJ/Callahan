@@ -4,7 +4,7 @@ import { formatElapsed } from '../utils/sessionHeartRate'
 import { describeCheck } from '../utils/gameplayChecks'
 import { suggestPresses } from '../utils/pressSuggestions'
 import {
-  currentPresses, editRows, isEmpty, lapsFor, nearestPress, pointCount, speedBins, withAdded, withoutEdit, withRemoved,
+  currentPresses, editRows, isEmpty, lapsFor, nearestPress, pointCount, speedBins, verdictsWithoutEdit, withAdded, withoutEdit, withRemoved,
 } from '../utils/pressEditing'
 
 // Seconds on each row, and the width of one speed bar.
@@ -164,8 +164,9 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
       .catch((e) => setErr(e.message))
   }
 
-  // nextVerdicts is given when the edit accepts suggestions; Undo takes the
-  // accepted verdicts back along with the edit, and Reset drops them all.
+  // nextVerdicts is given when the edit accepts suggestions or takes accepted
+  // ones back: Undo restores the verdicts from before the edit, a row's own
+  // Undo drops the one behind that row, and Reset drops them all.
   function change(next, said, nextVerdicts = verdicts) {
     if (!next || next === edits) return
     setPast((p) => [...p, { edits, verdicts }])
@@ -429,7 +430,7 @@ export default function PressEditor({ analysis, track, trackOffset = 0, activity
               <span className={r.type === 'add' ? 'pe-label-add' : 'pe-label-drop'}>
                 {r.type === 'add' ? '+ Added a press at' : '− Dropped the press at'} {game(r.sec)} <span className="pe-sub">in · {when(r.sec)}</span>
               </span>
-              <button type="button" className="game-text-btn" onClick={() => change(withoutEdit(edits, r), 'Undid that edit')}>Undo</button>
+              <button type="button" className="game-text-btn" onClick={() => change(withoutEdit(edits, r), 'Undid that edit', verdictsWithoutEdit(verdicts, r))}>Undo</button>
             </li>
           ))}
         </ul>

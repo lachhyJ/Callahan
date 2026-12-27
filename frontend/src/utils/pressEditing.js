@@ -75,6 +75,19 @@ export function withoutEdit(edits, row) {
     : { ...edits, remove: edits.remove.filter((r) => r !== row.sec) }
 }
 
+// The verdicts once an edit row is undone: an accepted suggestion that made the
+// row goes with it, or its label outlives the edit it describes. A move makes
+// two rows, and undoing either means the move as suggested no longer stands.
+// Suggestions are applied at their own exact seconds, so the second and the
+// kind of edit are enough to match on. Returns the same list when nothing
+// matches, so the caller can tell there is nothing to save.
+export function verdictsWithoutEdit(verdicts, row) {
+  const added = (v) => (v.type === 'drop' ? null : v.sec)
+  const dropped = (v) => (v.type === 'drop' ? v.sec : v.from)
+  const madeRow = (v) => v.verdict === 'accepted' && (row.type === 'add' ? added(v) : dropped(v)) === row.sec
+  return verdicts.some(madeRow) ? verdicts.filter((v) => !madeRow(v)) : verdicts
+}
+
 export const isEmpty = (edits) => edits.add.length === 0 && edits.remove.length === 0
 
 // Highest speed in each `bin`-second step from start to end, for drawing.

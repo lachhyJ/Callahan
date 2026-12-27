@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  currentPresses, editRows, isEmpty, lapsFor, nearestPress, pointCount, speedBins, withAdded, withoutEdit, withRemoved,
+  currentPresses, editRows, isEmpty, lapsFor, nearestPress, pointCount, speedBins, verdictsWithoutEdit, withAdded, withoutEdit, withRemoved,
 } from './pressEditing'
 
 const none = { add: [], remove: [] }
@@ -67,6 +67,23 @@ describe('edits', () => {
     expect(withoutEdit(edits, rows[0]).add).toEqual([2765])
     expect(isEmpty(none)).toBe(true)
     expect(isEmpty(edits)).toBe(false)
+  })
+
+  it('undoing a row takes back the accepted suggestion that made it, and no other verdict', () => {
+    const add = { key: 'add:100', type: 'add', sec: 100, from: null, verdict: 'accepted' }
+    const drop = { key: 'drop:200', type: 'drop', sec: 200, from: null, verdict: 'accepted' }
+    const move = { key: 'move:340', type: 'move', sec: 300, from: 340, verdict: 'accepted' }
+    const dismissed = { key: 'add:500', type: 'add', sec: 500, from: null, verdict: 'dismissed' }
+    const all = [add, drop, move, dismissed]
+    expect(verdictsWithoutEdit(all, { type: 'add', sec: 100 })).toEqual([drop, move, dismissed])
+    expect(verdictsWithoutEdit(all, { type: 'remove', sec: 200 })).toEqual([add, move, dismissed])
+    // Either half of a move.
+    expect(verdictsWithoutEdit(all, { type: 'add', sec: 300 })).toEqual([add, drop, dismissed])
+    expect(verdictsWithoutEdit(all, { type: 'remove', sec: 340 })).toEqual([add, drop, dismissed])
+    // Hand-made edits: nowhere near, the other kind at the same second, on a dismissed one.
+    for (const row of [{ type: 'add', sec: 101 }, { type: 'remove', sec: 100 }, { type: 'add', sec: 200 }, { type: 'add', sec: 340 }, { type: 'remove', sec: 300 }, { type: 'add', sec: 500 }]) {
+      expect(verdictsWithoutEdit(all, row)).toBe(all)
+    }
   })
 
   it('a missed press after half time turns the laps the right way round again', () => {
