@@ -143,34 +143,34 @@ public class WorkoutSessionsController : ControllerBase
             };
         }).ToList();
 
-        var session = new WorkoutSession
+        // A save whose reply was lost is sent again, perhaps with edits made since.
+        // StartedAt is to the millisecond, so a match is that same workout: the
+        // later save replaces the logged work instead of storing it twice.
+        var session = request.StartedAt is null
+            ? null
+            : await _db.WorkoutSessions.Include(s => s.Sets).FirstOrDefaultAsync(s =>
+                s.StartedAt == request.StartedAt && s.WorkoutTemplateId == request.WorkoutTemplateId);
+        if (session is null)
         {
-            Date = request.Date,
-            Name = request.Name,
-            Notes = request.Notes,
-            WorkoutTemplateId = request.WorkoutTemplateId,
-            StartedAt = request.StartedAt,
-            FinishedAt = request.FinishedAt,
-            Sets = sets
-        };
-
-        _db.WorkoutSessions.Add(session);
-        await _db.SaveChangesAsync();
-
-        if (request.ExerciseNotes is { Count: > 0 })
-        {
-            var notes = request.ExerciseNotes
-                .Where(n => !string.IsNullOrWhiteSpace(n.Notes))
-                .Select(n => new ExerciseNote
-                {
-                    WorkoutSessionId = session.Id,
-                    ExerciseId = n.ExerciseId,
-                    Notes = n.Notes
-                });
-
-            _db.ExerciseNotes.AddRange(notes);
-            await _db.SaveChangesAsync();
+            session = new WorkoutSession { StartedAt = request.StartedAt, WorkoutTemplateId = request.WorkoutTemplateId };
+            _db.WorkoutSessions.Add(session);
         }
+        else
+        {
+            _db.ExerciseSets.RemoveRange(session.Sets);
+            _db.ExerciseNotes.RemoveRange(await _db.ExerciseNotes.Where(n => n.WorkoutSessionId == session.Id).ToListAsync());
+        }
+
+        session.Date = request.Date;
+        session.Name = request.Name ?? session.Name;
+        session.Notes = request.Notes;
+        session.FinishedAt = request.FinishedAt;
+        session.Sets = sets;
+
+        _db.ExerciseNotes.AddRange((request.ExerciseNotes ?? [])
+            .Where(n => !string.IsNullOrWhiteSpace(n.Notes))
+            .Select(n => new ExerciseNote { WorkoutSession = session, ExerciseId = n.ExerciseId, Notes = n.Notes }));
+        await _db.SaveChangesAsync();
 
         return await GetById(session.Id);
     }
