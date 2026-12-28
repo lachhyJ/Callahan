@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { buildTicks, linearScale, niceStep } from '../utils/chartScale'
 import ChartGridLines from './ChartGridLines'
+import { formatDayMonth } from '../utils/format'
 
 const WIDTH = 320
 const HEIGHT = 150
@@ -8,10 +9,6 @@ const PAD_LEFT = 34
 const PAD_RIGHT = 12
 const PAD_TOP = 16
 const PAD_BOTTOM = 28
-
-function formatDay(iso) {
-  return new Date(`${iso}T00:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })
-}
 
 // Per-game value across a tournament, in chronological order — a line + area +
 // crosshair chart modelled on ProgressionChart. One series: the parent passes
@@ -89,7 +86,7 @@ export default function TournamentGameChart({ points, unitLabel, caption }) {
               className="chart-tick-label"
               textAnchor={i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}
             >
-              {formatDay(p.date)}
+              {formatDayMonth(p.date)}
             </text>
           )
         })}
@@ -108,7 +105,7 @@ export default function TournamentGameChart({ points, unitLabel, caption }) {
         }}
       >
         <strong>{roundedActive} {unitLabel}</strong>
-        <span>{formatDay(active.date)}</span>
+        <span>{formatDayMonth(active.date)}</span>
       </div>
     </div>
   )

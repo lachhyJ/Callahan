@@ -6,7 +6,7 @@ import { getActivitySessionTypes, updateActivitySessionTags, updateConeDistance 
 // SessionList per row send the same request once per row.
 let sessionTypesPromise = null
 
-function loadSessionTypes() {
+export function loadSessionTypes() {
   sessionTypesPromise ??= getActivitySessionTypes().catch((err) => {
     sessionTypesPromise = null // let the next mount retry
     throw err

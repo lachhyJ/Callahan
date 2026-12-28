@@ -1,5 +1,6 @@
 import { buildTicks, linearScale, niceStep, splitOnGaps } from '../utils/chartScale'
 import ChartGridLines from './ChartGridLines'
+import { formatDayMonth } from '../utils/format'
 
 const WIDTH = 320
 const HEIGHT = 110
@@ -7,10 +8,6 @@ const PAD_LEFT = 34
 const PAD_RIGHT = 12
 const PAD_TOP = 12
 const PAD_BOTTOM = 22
-
-function formatDay(iso) {
-  return new Date(`${iso}T00:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })
-}
 
 // One wellness metric over ~12 weeks of daily readings: line + area + a dashed
 // rule at the 28-day baseline. Non-interactive (v1 — a Daily/Weekly toggle and
@@ -95,7 +92,7 @@ export default function MetricTrendChart({ points, baselineAvg, ariaLabel }) {
 
         {dayLabels.map((d) => (
           <text key={d.key} x={xFor(d.i)} y={HEIGHT - 6} className="chart-tick-label" textAnchor={d.anchor}>
-            {formatDay(d.date)}
+            {formatDayMonth(d.date)}
           </text>
         ))}
       </svg>

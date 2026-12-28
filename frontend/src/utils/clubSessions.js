@@ -1,9 +1,9 @@
 // Display helpers for the club-session list and page.
 
-export const ZONE_LABELS = ['Zone 1', 'Zone 2', 'Zone 3', 'Zone 4', 'Zone 5']
+const ZONE_LABELS = ['Zone 1', 'Zone 2', 'Zone 3', 'Zone 4', 'Zone 5']
 
 // Mirrors ClubSessionsController.CountFrom: sessions before this aren't listed.
-export const CLUB_SESSIONS_FROM = '2026-11-18'
+const CLUB_SESSIONS_FROM = '2026-11-18'
 
 // Whether /api/club-sessions has this activity: Ultimate, tagged Club Training as
 // primary or extra, and on or after the count start. Anything else links to the
@@ -40,7 +40,7 @@ export function intensityMinutes(s) {
 // session length minus the zone total, shown as its own leading segment;
 // without it a 2h session with 87 min in zones drew as 100% zoned. Falls back
 // to the zone total when the duration is missing or shorter than it.
-export const BELOW_ZONES_LABEL = 'Below zone 1'
+const BELOW_ZONES_LABEL = 'Below zone 1'
 
 export function zoneShares(zoneSeconds, durationSeconds) {
   if (!zoneSeconds) return null
@@ -69,7 +69,7 @@ const weekdayOf = (date) => new Date(`${String(date).slice(0, 10)}T00:00:00`)
 // across them. Used on the detail page so a number reads as "above or below my
 // usual" rather than as a bare absolute. The floor is 3: rough, but the label names the count, and 4 per weekday
 // left every session with no comparison.
-export const MIN_COMPARE = 3
+const MIN_COMPARE = 3
 
 export function versusUsual(sessions, current, pick) {
   const day = weekdayOf(current.date)

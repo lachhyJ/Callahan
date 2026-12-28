@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
-import { getActivitySessionTypes, updateActivitySessionTags } from '../api/client'
+import { updateActivitySessionTags } from '../api/client'
+import { loadSessionTypes } from './useActivityClassification'
 
 // Tags an Ultimate activity as "Game" (primary), keeping any labels it already
 // had as extras, and offers an undo that restores the exact previous tag set.
@@ -13,7 +14,7 @@ export default function useMarkAsGame(onChanged) {
     setBusy(true)
     setError(null)
     try {
-      const types = await getActivitySessionTypes()
+      const types = await loadSessionTypes()
       const game = types.find((t) => t.name === 'Game')
       if (!game) throw new Error('No "Game" session type found.')
       const prevPrimary = activity.activitySessionTypeId ?? null

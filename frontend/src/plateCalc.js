@@ -1,6 +1,5 @@
-// Shared by the standalone plate calculator page and the inline popover on
-// the active workout page — keeps the plate-math and per-exercise bar-weight
-// memory in one place instead of duplicated across both.
+// The plate calculator's maths and its per-exercise memory (bar weight, plates,
+// equipment type), kept apart from the sheet that shows them.
 
 import { deletePlateCalcSetting, getPlateCalcSettings, putPlateCalcSetting } from './api/client'
 
@@ -45,18 +44,12 @@ export async function hydratePlateCalcSettings() {
 
 export const PLATE_SETS = {
   kg: [25, 20, 15, 10, 5, 2.5, 1.25],
-  lb: [45, 35, 25, 10, 5, 2.5],
 }
 
 export const BAR_PRESETS = {
   kg: [
     { label: '20kg', value: 20 },
     { label: '15kg', value: 15 },
-  ],
-  lb: [
-    { label: '45lb', value: 45 },
-    { label: '35lb', value: 35 },
-    { label: '25lb', value: 25 },
   ],
 }
 

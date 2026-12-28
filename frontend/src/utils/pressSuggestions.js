@@ -11,12 +11,11 @@
 //            just before it, and one after it if the next press is far off.
 // Tuned on two games corrected by hand (see pressSuggestions.test.js), then
 // checked against five more (games 89-92 and 94) that were not used to fit it.
+import { HIGH_SPEED_MPS } from './clubStream'
 import { lapsFor, SAME_PRESS_SEC } from './pressEditing'
 
-// Running faster than this counts as hard running (ClubSessionMetrics.HighSpeedMps).
-export const HIGH_SPEED_MPS = 5.5
 // Two presses closer than this are one press made twice.
-export const DOUBLED_SEC = 20
+const DOUBLED_SEC = 20
 // Running faster than this is running, not walking or jogging back.
 const RUN_MPS = 3.5
 // A stride or two slower than RUN_MPS does not end a run.

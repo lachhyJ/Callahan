@@ -78,5 +78,8 @@ describe('formatElapsed', () => {
     expect(formatElapsed(0)).toBe('0:00')
     expect(formatElapsed(65)).toBe('1:05')
     expect(formatElapsed(2527)).toBe('42:07')
+    expect(formatElapsed(3600)).toBe('60:00')
+    expect(formatElapsed(59.6)).toBe('1:00')
+    expect(formatElapsed(-0.7)).toBe('0:00')
   })
 })

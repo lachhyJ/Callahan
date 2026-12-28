@@ -1,3 +1,5 @@
+import { formatClock } from './format'
+
 // Pure helpers behind the gym session's heart-rate chart: turn the stored
 // stream into drawable line segments, and the logged sets into exercise blocks
 // to shade behind it.
@@ -5,7 +7,7 @@
 // Garmin's strength stream is irregular: one sample every ~2 s, up to 17 s
 // apart in the sessions checked 2026-12-01. 20 s means the pen only lifts for a
 // genuine dropout, never for the normal uneven spacing.
-export const GAP_SECONDS = 20
+const GAP_SECONDS = 20
 
 // Splits the stream into runs with no gap longer than gapSeconds, so a line can
 // lift the pen across a dropout instead of drawing a straight line over it.
@@ -82,9 +84,8 @@ export function exerciseBlocks(sets) {
   }))
 }
 
-// "42:07" - elapsed time on the chart axis and tooltip.
+// "42:07" - formatClock for a measured time, which can be fractional or land just
+// below zero.
 export function formatElapsed(totalSeconds) {
-  const s = Math.max(0, Math.round(totalSeconds))
-  const m = Math.floor(s / 60)
-  return `${m}:${String(s % 60).padStart(2, '0')}`
+  return formatClock(Math.max(0, Math.round(totalSeconds)))
 }

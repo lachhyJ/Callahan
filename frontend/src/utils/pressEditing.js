@@ -8,7 +8,7 @@
 // A press this close to another one is the same press (the server's rule).
 export const SAME_PRESS_SEC = 2
 // No point is this short; a lap under it is a press made to get back in step.
-export const MIN_POINT_SEC = 20
+const MIN_POINT_SEC = 20
 
 const sorted = (list) => [...list].sort((a, b) => a - b)
 

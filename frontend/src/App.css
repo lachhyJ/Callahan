@@ -4464,8 +4464,6 @@ td {
   user-select: none;
 }
 
-.game-bars-readout { margin: var(--space-xs) 0; font-size: var(--text-sm); color: var(--text-h); font-variant-numeric: tabular-nums; }
-
 .game-bars { display: flex; gap: 2px; overflow-x: auto; }
 .game-bar {
   flex: 1 0 14px;
@@ -4488,10 +4486,6 @@ td {
 .game-bar-fill { width: 100%; background: var(--accent); opacity: 0.55; border-radius: 4px 4px 0 0; }
 .game-bar-on .game-bar-fill { opacity: 1; }
 .game-bar-on { color: var(--text-h); font-weight: 600; }
-
-.game-lines { margin: var(--space-sm) 0 0; padding: 0; list-style: none; font-size: var(--text-sm); color: var(--text); }
-.game-lines li { margin-bottom: var(--space-xs); }
-.game-lines strong { color: var(--text-h); }
 
 .game-list { margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .game-list > li { border-bottom: 1px solid var(--border); }
@@ -4668,17 +4662,6 @@ td {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--text);
-}
-
-.unit-toggle-row {
-  display: flex;
-  gap: var(--space-2xs);
-}
-
-.unit-toggle-row .secondary-btn.active {
-  background: var(--accent-bg);
-  border-color: var(--accent-border);
-  color: var(--text-h);
 }
 
 .plate-calc-breakdown {
@@ -5060,8 +5043,7 @@ td {
   opacity: 0.55;
 }
 
-.field-timeline-lap-warmup,
-.field-timeline-swatch-warmup {
+.field-timeline-lap-warmup {
   background: var(--text-tertiary);
   opacity: 0.35;
 }

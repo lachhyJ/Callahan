@@ -1,6 +1,6 @@
 import { buildTicks, niceStep, splitOnGaps } from '../utils/chartScale'
 import ChartGridLines from './ChartGridLines'
-import { formatVolume } from '../utils/format'
+import { formatDayMonth, formatVolume } from '../utils/format'
 
 const WIDTH = 320
 // Taller than the other trend charts' shared 120 - with two bars per week
@@ -15,11 +15,6 @@ const PAD_LEFT = 30
 const PAD_RIGHT = 24
 const PAD_TOP = 10
 const PAD_BOTTOM = 20
-
-
-function formatWeek(iso) {
-  return new Date(`${iso}T00:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })
-}
 
 // Weekly gym volume (grey bars, left axis) with mean readiness laid over it
 // (accent line, right axis); tournament weeks shaded. Garmin training load
@@ -162,10 +157,10 @@ export default function LoadVsWellnessChart({ weeks }) {
         )}
 
         <text x={PAD_LEFT} y={HEIGHT - 4} className="chart-tick-label" textAnchor="start">
-          {formatWeek(weeks[0].weekStart)}
+          {formatDayMonth(weeks[0].weekStart)}
         </text>
         <text x={WIDTH - PAD_RIGHT} y={HEIGHT - 4} className="chart-tick-label" textAnchor="end">
-          {formatWeek(weeks[weeks.length - 1].weekStart)}
+          {formatDayMonth(weeks[weeks.length - 1].weekStart)}
         </text>
       </svg>
 

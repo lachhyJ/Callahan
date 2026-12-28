@@ -41,7 +41,7 @@ export function pickCurrentSeason(seasons, today) {
 
 // A tournament's explicit season link wins; otherwise (and for standalone
 // games) it's whichever season's range contains its date.
-export function seasonForEntry(entry, seasons) {
+function seasonForEntry(entry, seasons) {
   if (entry.kind === 'tournament' && entry.tournament.seasonId != null) {
     return seasons.find((s) => s.id === entry.tournament.seasonId) ?? null
   }

@@ -53,6 +53,11 @@ export function formatClock(totalSeconds) {
   return `${minutes}:${String(seconds).padStart(2, '0')}`
 }
 
+// "5 Nov" — an ISO date on a chart axis or tooltip.
+export function formatDayMonth(iso) {
+  return new Date(`${iso}T00:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })
+}
+
 // "1h 12min" / "48min" — a rounded-to-the-minute duration for field-time
 // totals and legends, where seconds precision is noise. Shared by the game
 // detail page, the field split bar and the tournament roll-up.

@@ -211,7 +211,12 @@ export function showsBreather(ex) {
     || /^single[- ]leg\b/i.test(ex.exerciseName ?? '')
 }
 
-export function warmupCount(ex) {
+// How many of an exercise's rows are warmups. They sit contiguously at the top
+// of the table (see setType in ActiveWorkoutPage), so the overall set number
+// alone says whether a set is a warmup: n <= warmupSets. Sent alongside
+// nextSetNumber/totalSets so every surface can show "W1/2" then "Set 1/4"
+// without the native card's number-advancing logic needing to know.
+function warmupCount(ex) {
   return ex.sets.filter((s) => s.type === 'Warmup').length
 }
 

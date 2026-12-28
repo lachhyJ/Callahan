@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { setGameplayEdits, setGameplaySuggestions } from '../api/client'
+import { HIGH_SPEED_MPS } from '../utils/clubStream'
 import { formatElapsed } from '../utils/sessionHeartRate'
 import { describeCheck } from '../utils/gameplayChecks'
 import { suggestPresses } from '../utils/pressSuggestions'
@@ -10,8 +11,6 @@ import {
 // Seconds on each row, and the width of one speed bar.
 const STRIP_SEC = 300
 const BIN_SEC = 2
-// The usual high-speed-running line (ClubSessionMetrics.HighSpeedMps).
-const HIGH_SPEED_MPS = 5.5
 const SPEED_TOP_MPS = 8
 const BAND_PCT = 18
 // The GPS on-field row sits just under the laps, and the speed bars under that.

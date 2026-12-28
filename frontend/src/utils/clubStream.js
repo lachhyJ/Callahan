@@ -7,11 +7,11 @@
 export const HIGH_SPEED_MPS = 5.5
 
 // A gap longer than this in the stream lifts the pen (watch paused, GPS lost).
-export const GAP_SECONDS = 20
+const GAP_SECONDS = 20
 
 // GPS speed has single-reading spikes; averaging over a few seconds keeps a
 // real 3-5 s burst while flattening a lone jump.
-export const SMOOTH_SECONDS = 4
+const SMOOTH_SECONDS = 4
 
 // Trailing-and-leading mean of speed over +/- halfWindow seconds. Two pointers,
 // so it stays linear on a long session.
