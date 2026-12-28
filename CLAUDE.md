@@ -130,6 +130,22 @@ Do **not** write Callahan project memory into this Claude Code session's own mem
 files — the vault is the durable, cross-session home for it. (Recurring lesson in Aug
 2026; see the vault's `decisions.md`.)
 
+## Where to check UI changes
+- **Iterate in the browser** at 440x956.
+- **Also check in the iOS Simulator** (`scripts/sim-env/`) before handover if the change
+  touches any of:
+  - text inputs or the keyboard
+  - safe areas, fixed or sticky bars, sheets or scrolling
+  - gestures, rotation, audio or haptics
+  - native code, Capacitor plugins or widgets
+  - a new screen or a major layout change
+- **The browser is enough** for copy, colour, spacing inside an existing component, and
+  chart or data changes.
+- **A change on the simulator list goes in a worktree**, even if it's small.
+- **If the simulator can't run** (not on the Mac, or ports in use), say "not checked in the
+  simulator" in the handover.
+- **The handover names what was checked where.**
+
 ## Testing phone + watch changes in the simulators
 **Before testing any change to `watch-app/`, `WatchLink.swift`, `RestTimerStore` or the
 rest-timer API, read `scripts/sim-env/README.md`** and use its scripts (`up.sh`,
