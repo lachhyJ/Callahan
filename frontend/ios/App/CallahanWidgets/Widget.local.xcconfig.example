@@ -1,3 +1,6 @@
 // Copy to Widget.local.xcconfig (gitignored) and fill in. Must match Widget__Key
 // in the backend's env file. Generate with: openssl rand -hex 32
 WIDGET_KEY =
+// Must match Widget__TonightKey. Leave this line out until that is set there, and
+// Tonight uses the key above.
+TONIGHT_WIDGET_KEY =

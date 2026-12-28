@@ -301,7 +301,7 @@ struct TonightProvider: TimelineProvider {
     }
 
     private static func load(now: Date) async -> (TonightState, TimeInterval) {
-        switch await WidgetAPI.fetch("/api/widget/tonight", as: TonightPayload.self) {
+        switch await WidgetAPI.fetch("/api/widget/tonight", as: TonightPayload.self, ownKey: "TonightWidgetKey") {
         case let .ok(payload):
             WidgetAPI.store(payload, key: cacheKey)
             return (.ok(payload, fetchFailed: false), nextRefresh(after: now))

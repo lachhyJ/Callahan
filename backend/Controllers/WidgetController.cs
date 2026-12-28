@@ -21,6 +21,10 @@ namespace Callahan.Api.Controllers;
 //
 // Every failure is a 404, including "no key configured", so the route is
 // indistinguishable from one that doesn't exist (same posture as dev-login).
+//
+// Tonight has a key of its own (Widget:TonightKey), because it alone carries the
+// calendar, sleep and the area the forecast is for. While that is unset it takes
+// the shared key, so the widget keeps working until both ends have the new one.
 [ApiController]
 [AllowAnonymous]
 [EnableRateLimiting("widget")]
@@ -119,7 +123,7 @@ public class WidgetController : ControllerBase
     [HttpGet("tonight")]
     public async Task<ActionResult<WidgetTonightDto>> GetTonight(CancellationToken ct = default)
     {
-        if (!KeyMatches()) return NotFound();
+        if (!Matches(Request, TonightKey(_config))) return NotFound();
 
         var now = _time.LocalNow();
         var today = CalendarDates.TrainingDay(now);
@@ -170,12 +174,17 @@ public class WidgetController : ControllerBase
         }
     }
 
-    private bool KeyMatches() => KeyMatches(Request, _config);
+    private bool KeyMatches() => Matches(Request, _config["Widget:Key"]);
 
-    // Also decides which rate-limit bucket a request spends (Program.cs).
-    public static bool KeyMatches(HttpRequest request, IConfiguration config)
+    private static string? TonightKey(IConfiguration config) =>
+        config["Widget:TonightKey"] is { Length: > 0 } own ? own : config["Widget:Key"];
+
+    // Decides which rate-limit bucket a request spends (Program.cs).
+    public static bool AnyKeyMatches(HttpRequest request, IConfiguration config) =>
+        Matches(request, config["Widget:Key"]) || Matches(request, TonightKey(config));
+
+    private static bool Matches(HttpRequest request, string? configured)
     {
-        var configured = config["Widget:Key"];
         if (string.IsNullOrEmpty(configured)) return false;
 
         var supplied = request.Headers[KeyHeader].ToString();

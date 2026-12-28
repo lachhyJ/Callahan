@@ -5,7 +5,8 @@ import Foundation
 /// A widget is its own process and free provisioning has no App Group, so it cannot
 /// borrow the app's login. It carries one narrow key instead (`X-Widget-Key`, baked
 /// in at build time from Widget.local.xcconfig into this extension's Info.plist),
-/// which unlocks only the `/api/widget/*` routes. Those routes answer 404 for a
+/// which unlocks only the `/api/widget/*` routes. Tonight has its own, as its payload
+/// is the personal one, and uses the shared key while none is set. Routes answer 404 for a
 /// wrong, missing or unconfigured key alike.
 enum WidgetAPI {
 
@@ -27,8 +28,8 @@ enum WidgetAPI {
         return value.isEmpty || value.hasPrefix("$(") ? nil : value
     }
 
-    static func fetch<Value: Decodable>(_ path: String, as type: Value.Type) async -> Outcome<Value> {
-        guard let key = configValue("WidgetKey"),
+    static func fetch<Value: Decodable>(_ path: String, as type: Value.Type, ownKey: String? = nil) async -> Outcome<Value> {
+        guard let key = ownKey.flatMap(configValue) ?? configValue("WidgetKey"),
               let base = configValue("WidgetBaseURL"),
               let url = URL(string: base + path)
         else { return .notConfigured }

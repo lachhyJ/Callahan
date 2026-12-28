@@ -25,7 +25,7 @@ public class AuthPipelineTests : IDisposable
 
     private HttpClient Client(string environment, bool allowDevLogin = false) => Factory(environment, allowDevLogin).CreateClient();
 
-    private WebApplicationFactory<Program> Factory(string environment, bool allowDevLogin = false, string? widgetKey = null)
+    private WebApplicationFactory<Program> Factory(string environment, bool allowDevLogin = false, string? widgetKey = null, string? tonightKey = null)
     {
         var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
             .UseEnvironment(environment)
@@ -39,7 +39,8 @@ public class AuthPipelineTests : IDisposable
             .UseSetting("Auth:AllowDevLogin", allowDevLogin ? "true" : "false")
             // Set unconditionally (empty = unconfigured) so a dev machine's
             // backend.env can't make the "no key" tests pass or fail by accident.
-            .UseSetting("Widget:Key", widgetKey ?? ""));
+            .UseSetting("Widget:Key", widgetKey ?? "")
+            .UseSetting("Widget:TonightKey", tonightKey ?? ""));
         _factories.Add(factory);
         return factory;
     }
@@ -119,6 +120,21 @@ public class AuthPipelineTests : IDisposable
         var unconfigured = Client("Production");
         unconfigured.DefaultRequestHeaders.Add("X-Widget-Key", "anything");
         Assert.Equal(HttpStatusCode.NotFound, (await unconfigured.GetAsync("/api/widget/training-status")).StatusCode);
+    }
+
+    // Tonight carries the calendar, sleep and location, so once it has a key of its
+    // own neither key opens the other's routes.
+    [Theory]
+    [InlineData(null, "shared", HttpStatusCode.OK, HttpStatusCode.OK)]
+    [InlineData("own", "shared", HttpStatusCode.OK, HttpStatusCode.NotFound)]
+    [InlineData("own", "own", HttpStatusCode.NotFound, HttpStatusCode.OK)]
+    public async Task TonightTakesOnlyItsOwnKeyOnceItHasOne(string? tonightKey, string sent, HttpStatusCode quotes, HttpStatusCode tonight)
+    {
+        var client = Factory("Production", widgetKey: "shared", tonightKey: tonightKey).CreateClient();
+        client.DefaultRequestHeaders.Add("X-Widget-Key", sent);
+
+        Assert.Equal(quotes, (await client.GetAsync("/api/widget/quotes")).StatusCode);
+        Assert.Equal(tonight, (await client.GetAsync("/api/widget/tonight")).StatusCode);
     }
 
     // Requests with no key or a wrong one have an allowance of their own, so sending

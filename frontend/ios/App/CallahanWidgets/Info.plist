@@ -9,6 +9,8 @@
 	</dict>
 	<key>WidgetKey</key>
 	<string>$(WIDGET_KEY)</string>
+	<key>TonightWidgetKey</key>
+	<string>$(TONIGHT_WIDGET_KEY)</string>
 	<key>WidgetBaseURL</key>
 	<string>$(WIDGET_BASE_URL)</string>
 </dict>

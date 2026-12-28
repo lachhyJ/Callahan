@@ -159,7 +159,7 @@ builder.Services.AddRateLimiter(options =>
     // bucket anyone could use up the real widget's allowance. Neither side is per-IP:
     // there is one widget, and the key is the only thing identifying it.
     options.AddPolicy("widget", context => RateLimitPartition.GetFixedWindowLimiter(
-        WidgetController.KeyMatches(context.Request, builder.Configuration),
+        WidgetController.AnyKeyMatches(context.Request, builder.Configuration),
         _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 20,

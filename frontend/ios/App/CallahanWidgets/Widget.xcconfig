@@ -7,6 +7,8 @@
 // build still succeeds and the widget shows "not configured" instead.
 
 WIDGET_KEY =
+// Tonight's own key; blank means it uses the one above.
+TONIGHT_WIDGET_KEY =
 
 // `//` starts a comment in an xcconfig, so the scheme's slashes are split with
 // an empty $() to keep it from truncating the URL after "https:".
