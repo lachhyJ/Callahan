@@ -921,6 +921,30 @@ since the failure mode is silent — a 200 with the header simply missing. And b
 deleting config that looks like a dev leftover, find which build consumes it: "only dev
 needs this" is an argument for scoping it to dev, not for removing it.
 
+### The watch's token is refused everywhere except the four routes the watch calls
+**2026-12-28.** The Garmin app can't log in, so its token is compiled into the watch file.
+A copied file is therefore a copied login, and until now that login opened the whole API.
+A token marked as the watch's now gets a 403 on any route that isn't explicitly marked as
+one the watch uses.
+
+The obvious design, a named policy on the watch's routes, doesn't restrict anything. It
+adds a condition to those routes and leaves every other route open to the same token. The
+check has to sit in the default and fallback policies, so that a new endpoint refuses the
+watch until someone decides otherwise.
+
+**How to apply:** a new route the watch calls needs the marker, and any policy added by
+name must carry the same requirement, since a named policy replaces the default one.
+
+### Login attempts are limited per client first, then overall
+**2026-12-28.** Five attempts a minute per client address, then a ceiling of twenty a minute
+for everyone. The earlier version was one shared limit, which slowed password guessing but
+let any stranger lock me out of my own app by failing a few logins a minute.
+
+Order matters. With the shared ceiling first, attempts the per-client limit was about to
+refuse would still use it up, and the lockout would be back. The cost is that per-client
+limits trust the address the proxy reports, so a change to the proxy chain can quietly turn
+them back into one shared limit.
+
 ### Verify framework defaults rather than assuming them
 **2026-08-26.** The login rate limiter sets `RejectionStatusCode = 429` explicitly. ASP.NET
 Core's built-in default is `503 Service Unavailable`, not 429 as assumed going in — caught

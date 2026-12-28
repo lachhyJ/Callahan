@@ -95,6 +95,9 @@ without a database:
   verdict classifier and wellness summary.
 - **`ReadinessInsightCalculator`** — a pure function over a wellness day plus its trailing
   28-day window, producing per-metric baseline comparisons.
+- **`SoftDeletePurgeService`** — a daily background job that permanently removes sessions,
+  activities and quotes a week after they were deleted. A recording that came from Garmin
+  leaves a bare row holding its id, so the next sync doesn't import it again.
 - **`TaperPhaseCalculator`** — deterministic step-taper percentages. `TaperConsultService`
   is the strictly-additive LLM path alongside it, on a separate code path that can fail
   without affecting the numbers.
