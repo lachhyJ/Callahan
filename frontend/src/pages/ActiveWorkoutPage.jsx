@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { createWorkoutSession, getFinishers, getPickableExercises, getPrefillSets, getTaperRecommendation, startWorkoutTemplate, updateCue, updateRestSeconds, updateSupersetRestSeconds, updateTemplateLayout } from '../api/client'
 import { breatherDescriptor, clearActiveWorkout, earliestStartedAt, isSupersetGroupConfigOwner, isSupersetGroupRestActive, isSupersetRestOwner, isTimeSet, loadActiveWorkout, nextIncompleteInGroup, restDescriptorAfterSet, restoreStartedAt, saveActiveWorkout, supersetGroupBounds, supersetGroupLabel, showsBreather, suppressesRest, canMoveSetRow, moveSetRow, insertIndexForPrevious, rememberRemovedWarmup, takeRemovedWarmup, warmupInsertIndex, autofillHint } from '../activeWorkout'
 import { layoutRearranged, layoutToSave, templateBackedLayout } from '../templateLayout'
-import { SET_TYPE_OPTIONS, blankSetRow, completedSetsFor, exerciseFromStart, kgToLbDisplay, lastCompletedWeightKg, lbToKgRoundedDown, missedSetGaps, rampFnFor, reRampWarmups, taperSetHint, upcomingWeightsKg } from '../workoutRows'
+import { blankSetRow, completedSetsFor, exerciseFromStart, kgToLbDisplay, lastCompletedWeightKg, lbToKgRoundedDown, missedSetGaps, rampFnFor, reRampWarmups, taperSetHint, upcomingWeightsKg } from '../workoutRows'
 import { useProgramWarmup } from '../useProgramWarmup'
 import { confirmSpecFor } from '../workoutConfirm'
 import { useBreatherSeconds } from '../useBreatherSeconds'
@@ -14,11 +14,11 @@ import { endWorkoutActivity } from '../restActivity'
 import { isNativeAudio, logDiary, unlockAudio } from '../audio'
 import { pressHeld, tapSetComplete } from '../haptics'
 import PushPrompt from '../components/PushPrompt'
-import { BellIcon, CheckIcon, ReorderIcon } from '../icons'
+import { BellIcon, ReorderIcon } from '../icons'
 import ConfirmSheet from '../components/ConfirmSheet'
 import CueInput from '../components/CueInput'
 import { trainingDayIso } from '../dateUtils'
-import { SET_TYPE_LABELS, formatClock, formatElapsed, formatLoggedSet } from '../utils/format'
+import { formatElapsed } from '../utils/format'
 import AudioDiary from '../components/AudioDiary'
 import WarmupPanel from '../components/WarmupPanel'
 import { RestPresets, RestSecondsField } from '../components/RestSecondsControl'
@@ -26,16 +26,9 @@ import RestBar from '../components/RestBar'
 import ExercisePickerSheet from '../components/ExercisePickerSheet'
 import FinishSummary from '../components/FinishSummary'
 import PlateCalcSheet from '../components/PlateCalcSheet'
+import SetRow from '../components/SetRow'
 import WeightToolbar from '../components/WeightToolbar'
 import { useKeyboardInset } from '../useKeyboardInset'
-
-// A ref for the set-type menu: opened off a row at the bottom of the screen it
-// would run past the edge, so it opens upward there.
-function openUpwardIfClipped(menu) {
-  if (!menu) return
-  const limit = document.getElementById('app-scroll')?.getBoundingClientRect().bottom ?? window.innerHeight
-  if (menu.getBoundingClientRect().bottom > limit) menu.classList.add('set-type-menu--up')
-}
 
 // A tick on a set that was ticked done less than this long ago is dropped.
 // The 2026-10-07 diary showed a fast run of taps un-ticking the previous set:
@@ -1059,6 +1052,13 @@ export default function ActiveWorkoutPage() {
   const addedExerciseIds = new Set(exercises.map((ex) => ex.exerciseId))
   const availableFinishers = finishers.filter((f) => !addedExerciseIds.has(f.exerciseId))
 
+  const rowActions = {
+    setNumberHandlers, tickPointerHandlers, pointerTapHandlers, setMovePopup, moveSet,
+    setOpenTypeMenu, setType, removeSet, startHold, stopHold,
+    updateSet, toggleWeightSign, updateLbInput, setFocusedWeightCell, scrollToSetRow,
+    handleWeightBlur,
+  }
+
   return (
     <main className={restTimer ? 'page with-rest-bar' : 'page'}>
       <div className={showMiniBar ? 'mini-progress-bar visible' : 'mini-progress-bar'}>
@@ -1272,201 +1272,21 @@ export default function ActiveWorkoutPage() {
               </tr>
             </thead>
             <tbody>
-              {(() => {
-                let workingSetNumber = 0
-                return ex.sets.map((s, setIdx) => {
-                  if (s.type !== 'Warmup') workingSetNumber += 1
-                  return (
-                <tr id={`set-${exIdx}-${setIdx}`} key={setIdx} className={s.completed ? 'set-row completed' : 'set-row'}>
-                  <td className="set-number-cell">
-                    <button
-                      type="button"
-                      className={`set-number set-type-${s.type.toLowerCase()}${movePopup?.exIdx === exIdx && movePopup?.setIdx === setIdx ? ' set-number--held' : ''}`}
-                      {...setNumberHandlers(exIdx, setIdx)}
-                    >
-                      {SET_TYPE_LABELS[s.type] || workingSetNumber}
-                    </button>
-                    {movePopup?.exIdx === exIdx && movePopup?.setIdx === setIdx && (
-                      <>
-                        <div className="picker-backdrop" onClick={() => setMovePopup(null)} />
-                        <div className="set-move-popup" role="group" aria-label="Move set">
-                          {[-1, 1].map((dir) => {
-                            const can = canMoveSetRow(ex.sets, setIdx, dir)
-                            return (
-                              <button
-                                key={dir}
-                                type="button"
-                                className="set-move-btn"
-                                aria-label={dir < 0 ? 'Move set up' : 'Move set down'}
-                                aria-disabled={!can}
-                                {...pointerTapHandlers(`move-${dir}`, () => moveSet(exIdx, setIdx, dir))}
-                              >
-                                {dir < 0 ? '▲' : '▼'}
-                              </button>
-                            )
-                          })}
-                        </div>
-                      </>
-                    )}
-                    {openTypeMenu?.exIdx === exIdx && openTypeMenu?.setIdx === setIdx && (
-                      <>
-                      <div className="picker-backdrop" onClick={() => setOpenTypeMenu(null)} />
-                      <div className="set-type-menu" ref={openUpwardIfClipped}>
-                        {SET_TYPE_OPTIONS.map((opt) => (
-                          <button key={opt} type="button" onClick={() => setType(exIdx, setIdx, opt)}>
-                            {opt}
-                          </button>
-                        ))}
-                        <button type="button" className="remove-option" onClick={() => removeSet(exIdx, setIdx)}>
-                          Remove set
-                        </button>
-                      </div>
-                      </>
-                    )}
-                  </td>
-                  <td className="previous-cell">
-                    {s.previous && (!ex.isTimeBased || s.previous.durationSeconds != null)
-                      ? formatLoggedSet(s.previous, { isBodyweight: ex.isBodyweight })
-                      : '—'}
-                  </td>
-                  {ex.isTimeBased ? (
-                    <td colSpan={2}>
-                      {(() => {
-                        const running = holdTimer && s.holdId === holdTimer.id
-                        const remaining = running
-                          ? Math.max(0, Math.round((holdTimer.endsAt - now.getTime()) / 1000))
-                          : null
-                        return (
-                          <div className="hold-cell">
-                            {running ? (
-                              <>
-                                {holdTimer.phase === 'gap' ? (
-                                  <span className="hold-countdown hold-gap">side 2 in {remaining}s</span>
-                                ) : (
-                                  <>
-                                    <span className="hold-countdown">{formatClock(remaining)}</span>
-                                    {ex.isPerSide && <span className="hold-side">side {holdTimer.side}</span>}
-                                  </>
-                                )}
-                                <button type="button" className="hold-stop" onClick={stopHold}>
-                                  Stop
-                                </button>
-                              </>
-                            ) : (
-                              <>
-                                <input
-                                  type="text"
-                                  inputMode="numeric"
-                                  pattern="[0-9]*"
-                                  aria-label="Hold seconds"
-                                  placeholder="0"
-                                  value={s.durationSeconds}
-                                  onChange={(e) => updateSet(exIdx, setIdx, 'durationSeconds', e.target.value)}
-                                  onFocus={(e) => e.target.select()}
-                                  className={!s.completed && s.durationSeconds !== '' ? 'prefilled' : ''}
-                                />
-                                <span className="hold-unit">s</span>
-                                {!s.completed && (
-                                  <button
-                                    type="button"
-                                    className="hold-start"
-                                    disabled={!(Number(s.durationSeconds) > 0)}
-                                    onClick={() => startHold(exIdx, setIdx)}
-                                  >
-                                    Start
-                                  </button>
-                                )}
-                              </>
-                            )}
-                          </div>
-                        )
-                      })()}
-                    </td>
-                  ) : (
-                    <>
-                  {!ex.isBodyweight && (
-                  <td>
-                    {(() => {
-                      const cellKey = `${exIdx}-${setIdx}`
-                      const isLb = cellKey in lbInputs
-                      const isAssisted = ex.isAssisted
-                      return (
-                        <div className="weight-cell">
-                          {isAssisted && (
-                            <button
-                              type="button"
-                              className="sign-toggle-btn"
-                              tabIndex={-1}
-                              aria-label="Toggle negative (assisted)"
-                              onClick={() => toggleWeightSign(exIdx, setIdx, cellKey)}
-                            >
-                              ±
-                            </button>
-                          )}
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            placeholder="0"
-                            value={isLb ? lbInputs[cellKey] : s.weightKg}
-                            onChange={(e) =>
-                              isLb
-                                ? updateLbInput(exIdx, setIdx, e.target.value)
-                                : updateSet(exIdx, setIdx, 'weightKg', e.target.value)
-                            }
-                            onFocus={(e) => {
-                              setFocusedWeightCell(cellKey)
-                              e.target.select()
-                              // iOS only auto-scrolls a focused input into view on a
-                              // genuine keyboard open/close transition — tapping a
-                              // different field while the keyboard is already up
-                              // doesn't re-trigger it, leaving the page scrolled to
-                              // wherever the *first* field in this keyboard session
-                              // was. Force it explicitly so every focus lands the
-                              // same way regardless of what came before. Not the
-                              // default block:'center': centering in the *full* page
-                              // lands past halfway of what's actually visible once
-                              // the keyboard/toolbar eat the bottom portion (reported
-                              // 2026-09-16) — and not block:'start' either, tried the
-                              // same day, which collides with the sticky table header
-                              // (reported 2026-09-17). A small fixed offset threads
-                              // both.
-                              scrollToSetRow(exIdx, setIdx, { topOffset: 90 })
-                            }}
-                            onBlur={() => handleWeightBlur(cellKey, exIdx, setIdx)}
-                            className={!s.weightIsUserEntered && s.weightKg !== '' && !s.completed ? 'prefilled' : ''}
-                          />
-                        </div>
-                      )
-                    })()}
-                  </td>
-                  )}
-                  <td colSpan={ex.isBodyweight ? 2 : undefined}>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      value={s.reps}
-                      onChange={(e) => updateSet(exIdx, setIdx, 'reps', e.target.value)}
-                      onFocus={(e) => e.target.select()}
-                      className={s.previous && !s.completed ? 'prefilled' : ''}
-                    />
-                  </td>
-                    </>
-                  )}
-                  <td>
-                    <button
-                      type="button"
-                      className={s.completed ? 'check-btn checked' : 'check-btn'}
-                      {...tickPointerHandlers(exIdx, setIdx)}
-                      aria-label={s.completed ? 'Mark set incomplete' : 'Mark set complete'}
-                    >
-                      {s.completed ? <CheckIcon /> : null}
-                    </button>
-                  </td>
-                </tr>
-                  )
-                })
-              })()}
+              {ex.sets.map((s, setIdx) => (
+                <SetRow
+                  key={setIdx}
+                  ex={ex}
+                  exIdx={exIdx}
+                  setIdx={setIdx}
+                  number={ex.sets.slice(0, setIdx + 1).filter((x) => x.type !== 'Warmup').length}
+                  moving={movePopup?.exIdx === exIdx && movePopup?.setIdx === setIdx}
+                  menuOpen={openTypeMenu?.exIdx === exIdx && openTypeMenu?.setIdx === setIdx}
+                  lbValue={lbInputs[`${exIdx}-${setIdx}`]}
+                  hold={holdTimer && s.holdId === holdTimer.id ? holdTimer : null}
+                  now={now}
+                  actions={rowActions}
+                />
+              ))}
             </tbody>
           </table>
           <button type="button" className="add-set-btn" onClick={() => addSet(exIdx)}>+ Add set</button>
