@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Regenerate the committed FieldGeometry test fixtures from a Callahan DB.
 
-This supersedes make_fixtures.py (which only handled a raw Garmin
-`--dump-stream`). The tracks now live in the app's own database in the exact
-{t,lat,lon,spd} shape a PUT /api/activities/{id}/track stores, so the
-fixtures are just a privacy-shifted copy of every Ultimate "Game" row that
-has a track, plus segment.py's numbers as baselines.
+The tracks live in the app's own database in the exact {t,lat,lon,spd} shape a
+PUT /api/activities/{id}/track stores, so the fixtures are just a
+privacy-shifted copy of every Ultimate "Game" row that has a track, plus the
+reference detector's numbers (fieldgeometry_v2.baseline) as baselines.
 
 Every tournament game so far is included, not one tournament's worth - the
 classifier has to hold across WFDF-standard fields (Regionals, Nationals)
@@ -38,7 +37,6 @@ import sys
 
 import anonymise as anon
 import fieldgeometry_v2 as v2
-import make_fixtures as mf  # analyse() = the detector's reference baseline
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.normpath(os.path.join(HERE, "..", "..", "tests", "Callahan.Api.Tests", "Fixtures"))
@@ -78,7 +76,7 @@ def tryout_baseline(p):
     t = [float(x) for x in s["t"]]
     laps = p["laps"]
     ex = v2.fit_exclusion(t, [(l["startSec"], l["durationSec"], l["avgMps"], l["maxMps"]) for l in laps])
-    b = mf.analyse(t, s["lat"], s["lon"], s["spd"], ex)
+    b = v2.baseline(t, s["lat"], s["lon"], s["spd"], ex)
     b["lapPoints"], b["lapRestPeriods"] = lap_counts(laps)
     return b
 
@@ -125,7 +123,7 @@ def rebaseline():
     games, agg = [], {}
     for g in old["games"]:
         p, t, lat, lon, spd = v2.load_fixture(os.path.join(OUT, f"game-{g['game']:02d}.json.gz"))
-        b = mf.analyse(t, lat, lon, spd)
+        b = v2.baseline(t, lat, lon, spd)
         b.update(game=g["game"], name=g["name"], tournament=g["tournament"])
         games.append(b)
         a = agg.setdefault(g["tournament"], dict(onFieldSeconds=0, durationSeconds=0, pointsPlayed=0,
@@ -183,7 +181,7 @@ def main():
         spd = [float(x) for x in s["spd"]]
 
         lat, lon = anon.blur_track(lat, lon)
-        base = mf.analyse([float(x) for x in t], lat, lon, spd)
+        base = v2.baseline([float(x) for x in t], lat, lon, spd)
         tag = TOUR.get(tid, "Other")
         base["game"] = gi
         base["name"] = notes

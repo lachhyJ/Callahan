@@ -202,7 +202,7 @@ def load_fixture(path):
 
 
 def main():
-    import holdout  # imports nothing from here; kept local so make_fixtures' import stays light
+    import holdout
     rotate = sys.argv[sys.argv.index("--rotate") + 1] if "--rotate" in sys.argv else None
     games = sorted(f for f in os.listdir(FIXTURES) if f.startswith("game-") and f.endswith(".json.gz"))
     baselines = json.load(open(os.path.join(FIXTURES, "baselines.json")))["games"]

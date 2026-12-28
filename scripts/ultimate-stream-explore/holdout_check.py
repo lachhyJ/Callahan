@@ -15,8 +15,8 @@ import sys
 import diagnose as d
 import holdout
 
-# The shipped default is FOLLOW_S=60 / FRAC=0.50 (a93a610); diagnose.py pulls
-# it live from FieldGeometry.cs and this row mirrors it. The rest are the
+# FOLLOW_S=60 / FRAC=0.50 (a93a610) was the last default the v1 classifier
+# shipped with; diagnose.py holds those constants, frozen. The rest are the
 # comparison points from the 2026-08-27 relaxation sweep, kept for the record.
 CANDIDATES = [
     ("current (FOLLOW_S=60, FRAC=0.50)", dict(follow_s=d.FOLLOW_S, follow_frac=d.FOLLOW_FRAC)),

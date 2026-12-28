@@ -17,7 +17,6 @@ only ever read.
 | `holdout.py` | The frozen tune / held-out split: two games per tournament that the sweep never sees. |
 | `holdout_check.py` | Scores candidate settings on the held-out games (`--rotate TOURNAMENT` holds out a whole tournament instead). |
 | `fixtures_from_db.py` | Regenerates the committed test fixtures and `baselines.json` from a Callahan DB copy; `--tryouts IDS` writes the lap-pressed tryout fixtures (`tryout-NN.json.gz`, `tryouts.json`); `--rebaseline` recomputes both baselines files from the committed fixtures after a detector change. |
-| `make_fixtures.py` | The same from a raw `--dump-stream`, for a game not in the DB yet. Its `analyse()` produces the baselines. |
 | `explore.py` | The failed speed-threshold approach, kept as a record of why. |
 
 The flow below is the original exploration, kept for the reasoning.

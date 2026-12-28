@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """FAILED approach (speed thresholding), kept as a record; the live reference
-is segment.py - see README.md.
+is fieldgeometry_v2.py - see README.md.
 
 Offline on/off-field segmentation explorer for un-lapped Ultimate games.
 

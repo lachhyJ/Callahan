@@ -3,13 +3,13 @@
 
 The field detector that replaced segment.py's spread/centre classifier in
 2026-11. Validated against four lap-pressed club tryouts (leave-one-out: tune
-on three, score the fourth) and judged on field plots against Lachlan's own
+on three, score the fourth) and judged on field plots against the player's own
 reads. Steps:
 
 1. Fit set: fast samples (>= FAST m/s) in the area with the most fast running
    (main_cluster). Lap-pressed sessions also drop warmup / rest / ambiguous
    laps from the fit (fit_exclusion).
-2. Gameplay start: known when Lachlan has said whether a warmup was recorded
+2. Gameplay start: known when the player has said whether a warmup was recorded
    (known_start: "no" = sample 0, "yes" plus a pressed warmup lap = that lap's
    end). Otherwise inferred: the first line-up of a run of line-ups (end dwell
    followed by a burst) that alternates ends like games, not drills. 0 when
