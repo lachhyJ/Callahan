@@ -8,6 +8,7 @@ import { clearRestTimer, loadRestTimer, onRestTimerChange } from './restTimer'
 import { isNativeAudio, playBeepNow } from './audio'
 import { isRestOver } from './restExpiry'
 import { formatClock } from './utils/format'
+import ErrorBoundary from './components/ErrorBoundary'
 import TimeZonePrompt from './components/TimeZonePrompt'
 import { startUsageTracking, trackAction, trackRoute } from './usage'
 import { hydratePlateCalcSettings } from './plateCalc'
@@ -299,7 +300,7 @@ function GlobalRestBar({ restTimer, isTicking, now }) {
   return (
     <button type="button" className="global-rest-bar" onClick={() => { trackAction('rest-bar-tap'); navigate(`/workout/${restTimer.templateId}`) }}>
       <span className="resting-dot" />
-      <span className="global-rest-bar-label">Resting — {restTimer.exerciseName}</span>
+      <span className="global-rest-bar-label">{restTimer.restLabel ?? 'Resting'} — {restTimer.exerciseName}</span>
       <span className="rest-countdown-mini">{formatClock(remainingSeconds)}</span>
     </button>
   )
@@ -362,6 +363,7 @@ function useRouteTracking(isAuthenticated) {
 }
 
 function AppRoutes() {
+  const { pathname } = useLocation()
   const { isAuthenticated } = useAuth()
   const { restTimer, isTicking, now } = useGlobalRestTimer()
   useRouteTracking(isAuthenticated)
@@ -391,6 +393,7 @@ function AppRoutes() {
       {/* id: the sole scroll container (see .app-content) — pages that need to
           watch scroll position listen on this, not window. */}
       <div id="app-scroll" className={contentClassName}>
+        <ErrorBoundary path={pathname}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={<ProtectedRoute><WorkoutTemplatesPage /></ProtectedRoute>} />
@@ -423,6 +426,7 @@ function AppRoutes() {
           {/* Muscle balance folded into Trends — keep old bookmarks/PWA shortcuts working. */}
           <Route path="/muscle-balance" element={<Navigate to="/trends" replace />} />
         </Routes>
+        </ErrorBoundary>
       </div>
       {isAuthenticated && <GlobalRestBar restTimer={restTimer} isTicking={isTicking} now={now} />}
       {showBottomNav && <BottomTabBar />}
