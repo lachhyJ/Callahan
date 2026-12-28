@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { renderToString } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { installStorageStub } from '../test/storageStub'
 
 // Mounting smoke test. Twice in one week ActiveWorkoutPage threw on first render
 // (a ref assigned before its `const` declaration, a TDZ error) and neither lint nor
@@ -9,19 +10,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 // render-body statement and state initialiser, which is where that class of bug lives.
 // Effects don't run under renderToString, so it says nothing about data flow.
 
-// Every API call stays pending forever. `then` and symbols return undefined so the
-// module doesn't look thenable to the importer.
-vi.mock('../api/client', () => new Proxy({}, {
-  get: (_, key) => (key === 'then' || typeof key === 'symbol' ? undefined : vi.fn(() => new Promise(() => {}))),
-  has: () => true,
-}))
+vi.mock('../api/client', async () => (await import('../test/pendingApi')).pendingApi())
 
-const store = new Map()
-globalThis.localStorage = {
-  getItem: (k) => (store.has(k) ? store.get(k) : null),
-  setItem: (k, v) => store.set(k, String(v)),
-  removeItem: (k) => store.delete(k),
-}
+installStorageStub()
 
 describe('ActiveWorkoutPage', () => {
   it('renders without throwing on first mount', async () => {

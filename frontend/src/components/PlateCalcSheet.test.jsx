@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { renderToString } from 'react-dom/server'
+import { installStorageStub } from '../test/storageStub'
 
 // Mounting smoke test for the open sheet. ActiveWorkoutPage's own smoke test never
 // opens it, which is how ExercisePlanNote referencing a dropped `suffix` variable sat
@@ -15,38 +16,37 @@ vi.mock('react-dom', async (importOriginal) => ({
   createPortal: (children) => children,
 }))
 
-vi.mock('../api/client', () => new Proxy({}, {
-  get: (_, key) => (key === 'then' || typeof key === 'symbol' ? undefined : vi.fn(() => new Promise(() => {}))),
-  has: () => true,
-}))
+vi.mock('../api/client', async () => (await import('../test/pendingApi')).pendingApi())
 
-const store = new Map()
-globalThis.localStorage = {
-  getItem: (k) => (store.has(k) ? store.get(k) : null),
-  setItem: (k, v) => store.set(k, String(v)),
-  removeItem: (k) => store.delete(k),
-}
+installStorageStub()
 globalThis.document = { body: {}, addEventListener: () => {}, removeEventListener: () => {} }
 
 async function render(props) {
   const { default: PlateCalcSheet } = await import('./PlateCalcSheet')
-  return renderToString(
+  const html = renderToString(
     <PlateCalcSheet exerciseId={7} exerciseName="Barbell Squat" targetWeightKg="100" onApplyWeight={() => {}} onClose={() => {}} {...props} />,
   )
+  return html.replaceAll('<!-- -->', '') // React's markers between text pieces
 }
 
 describe('PlateCalcSheet', () => {
-  it('renders closed without throwing', async () => {
-    expect((await render({ exerciseId: null, exerciseName: null, targetWeightKg: '' })).length).toBeGreaterThan(0)
+  it('shows no exercise or target when closed', async () => {
+    const html = await render({ exerciseId: null, exerciseName: null, targetWeightKg: '' })
+    expect(html).not.toContain('Target weight')
   })
 
-  it('renders open with a bare target', async () => {
-    expect((await render({})).length).toBeGreaterThan(0)
+  it('works out the plates for a bare target', async () => {
+    const html = await render({})
+    expect(html).toContain('Target weight: 100kg')
+    expect(html).toContain('40kg per side') // 20 kg bar
+    expect(html).not.toContain('Rest of this exercise')
   })
 
   it('renders the whole-exercise plan when later sets have known weights', async () => {
     const html = await render({ currentlyLoadedKg: 80, upcomingWeightsKg: [105, 110], previousTargetKg: 95 })
     expect(html).toContain('Rest of this exercise')
+    expect(html).toContain('Remove 1×5kg per side · Add 1×15kg per side') // 80 to 100 kg
+    expect(html).toContain('Next jump, off last time (95kg)')
   })
 
   it('renders the plan without a loaded baseline', async () => {
@@ -54,8 +54,9 @@ describe('PlateCalcSheet', () => {
     expect(html).toContain('Rest of this exercise')
   })
 
-  it('renders for a warm-up set with confirmed working sets', async () => {
-    const html = await render({ isCurrentSetWarmup: true, anyWorkingSetConfirmed: true, upcomingWeightsKg: [60] })
-    expect(html.length).toBeGreaterThan(0)
+  it('offers no next jump on a warm-up set', async () => {
+    const html = await render({ isCurrentSetWarmup: true, anyWorkingSetConfirmed: true, upcomingWeightsKg: [60], previousTargetKg: 95 })
+    expect(html).toContain('Rest of this exercise')
+    expect(html).not.toContain('Next jump')
   })
 })

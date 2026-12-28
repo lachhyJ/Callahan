@@ -6,10 +6,7 @@ import { renderToString } from 'react-dom/server'
 // reached main before). Effects do not run under renderToString, so this covers the
 // initial "loading" render only, not the list, the add form's warnings or Undo.
 
-vi.mock('../api/client', () => new Proxy({}, {
-  get: (_, key) => (key === 'then' || typeof key === 'symbol' ? undefined : vi.fn(() => new Promise(() => {}))),
-  has: () => true,
-}))
+vi.mock('../api/client', async () => (await import('../test/pendingApi')).pendingApi())
 
 describe('QuotesPage', () => {
   it('renders its initial state without throwing', async () => {

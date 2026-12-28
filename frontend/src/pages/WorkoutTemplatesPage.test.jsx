@@ -2,10 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 
-vi.mock('../api/client', () => new Proxy({}, {
-  get: (_, key) => (key === 'then' || typeof key === 'symbol' ? undefined : vi.fn(() => new Promise(() => {}))),
-  has: () => true,
-}))
+vi.mock('../api/client', async () => (await import('../test/pendingApi')).pendingApi())
 
 async function card(t) {
   const { TemplateCard } = await import('./WorkoutTemplatesPage')

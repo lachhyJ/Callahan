@@ -1,21 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cacheWriter, clearAllCache, peekCache, staleWhileRevalidate } from './swrCache'
-
-// vitest runs in node here, so localStorage is stubbed with a plain Map.
-function stubStorage() {
-  const store = new Map()
-  vi.stubGlobal('localStorage', {
-    getItem: (k) => (store.has(k) ? store.get(k) : null),
-    setItem: (k, v) => store.set(k, String(v)),
-    removeItem: (k) => store.delete(k),
-    key: (i) => [...store.keys()][i] ?? null,
-    get length() { return store.size },
-  })
-  return store
-}
+import { installStorageStub } from './test/storageStub'
 
 describe('peekCache', () => {
-  beforeEach(() => { stubStorage() })
+  beforeEach(() => { installStorageStub() })
   afterEach(() => { vi.unstubAllGlobals() })
 
   it('is null for a key that was never cached', () => {
@@ -39,7 +27,7 @@ describe('peekCache', () => {
 })
 
 describe('staleWhileRevalidate', () => {
-  beforeEach(() => { stubStorage() })
+  beforeEach(() => { installStorageStub() })
   afterEach(() => { vi.unstubAllGlobals() })
 
   it('hands back the cached value first, then the fresh one', async () => {
@@ -66,9 +54,19 @@ describe('clearAllCache', () => {
     vi.unstubAllGlobals()
   })
 
+  it('drops the cached replies and leaves every other key', async () => {
+    const store = installStorageStub()
+    store.set('callahan_active_workout', '{}')
+    await staleWhileRevalidate('a', () => Promise.resolve(1), () => {})
+    await staleWhileRevalidate('b', () => Promise.resolve(2), () => {})
+    expect(store.size).toBe(3)
+    clearAllCache()
+    expect([...store.keys()]).toEqual(['callahan_active_workout'])
+  })
+
   // Logging out clears the cache while requests may still be loading.
   it('keeps a reply that was already on its way from being stored afterwards', async () => {
-    const store = stubStorage()
+    const store = installStorageStub()
     let reply
     const pending = staleWhileRevalidate('k', () => new Promise((r) => { reply = r }), () => {})
     const write = cacheWriter('k')
