@@ -19,6 +19,7 @@ import { trainingDayIso } from '../dateUtils'
 import { SET_TYPE_LABELS, formatClock, formatElapsed, formatLoggedSet } from '../utils/format'
 import AudioDiary from '../components/AudioDiary'
 import WarmupPanel from '../components/WarmupPanel'
+import { RestPresets, RestSecondsField } from '../components/RestSecondsControl'
 import RestBar from '../components/RestBar'
 import ExercisePickerSheet from '../components/ExercisePickerSheet'
 import FinishSummary from '../components/FinishSummary'
@@ -34,7 +35,6 @@ function openUpwardIfClipped(menu) {
   if (menu.getBoundingClientRect().bottom > limit) menu.classList.add('set-type-menu--up')
 }
 
-const REST_PRESETS = [60, 90, 120, 150, 180]
 // A tick on a set that was ticked done less than this long ago is dropped.
 // The 2026-10-07 diary showed a fast run of taps un-ticking the previous set:
 // the tap meant for the row below landed on the one just done, 125-200ms later,
@@ -1324,46 +1324,24 @@ export default function ActiveWorkoutPage() {
           {isGroupConfigOwner && (
             <div className="superset-pill-row">
               <span className="superset-pill">{supersetGroupLabel(exercises, exIdx)} · {gEnd - gStart + 1}</span>
-              <span
-                className={`rest-control superset-rest-control${isSupersetGroupRestActive(exercises, exIdx) ? '' : ' rest-control--dormant'}`}
+              <RestSecondsField
+                className="superset-rest-control"
+                active={isSupersetGroupRestActive(exercises, exIdx)}
                 title={isSupersetGroupRestActive(exercises, exIdx) ? 'Rest used between rounds of this whole superset' : 'Not used — only one exercise in this superset still has work, so its own rest applies instead'}
-              >
-                rest{' '}
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  min="0"
-                  step="15"
-                  className="rest-input"
-                  style={{ width: `${Math.max(String(ex.supersetRestSeconds ?? 90).length, 1) + 1}ch` }}
-                  value={ex.supersetRestSeconds ?? 90}
-                  onChange={(e) => updateSupersetRest(exIdx, e.target.value)}
-                  onFocus={(e) => {
-                    setFocusedSupersetRestExIdx(exIdx)
-                    e.target.select()
-                  }}
-                  onBlur={() => handleSupersetRestBlur(exIdx)}
-                  aria-label={`Superset rest time for the ${ex.exerciseName} group`}
-                />
-                s
-              </span>
+                label={`Superset rest time for the ${ex.exerciseName} group`}
+                value={ex.supersetRestSeconds ?? 90}
+                onChange={(value) => updateSupersetRest(exIdx, value)}
+                onFocus={() => setFocusedSupersetRestExIdx(exIdx)}
+                onBlur={() => handleSupersetRestBlur(exIdx)}
+              />
             </div>
           )}
           {isGroupConfigOwner && focusedSupersetRestExIdx === exIdx && (
-            <div className="rest-presets superset-rest-presets">
-              {REST_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  className={(ex.supersetRestSeconds ?? 90) === preset ? 'rest-preset active' : 'rest-preset'}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => selectSupersetRestPreset(exIdx, preset)}
-                >
-                  {preset}s
-                </button>
-              ))}
-            </div>
+            <RestPresets
+              className="superset-rest-presets"
+              value={ex.supersetRestSeconds ?? 90}
+              onSelect={(preset) => selectSupersetRestPreset(exIdx, preset)}
+            />
           )}
           <div className="exercise-card-header">
             <div className="exercise-card-title">
@@ -1412,30 +1390,15 @@ export default function ActiveWorkoutPage() {
           )}
           <p className="target-reps">
             {ex.targetReps ? `Target: ${ex.targetSets} × ${ex.targetReps} · ` : ''}
-            <span
-              className={`rest-control${isSupersetRestOwner(exercises, exIdx) ? '' : ' rest-control--dormant'}`}
+            <RestSecondsField
+              active={isSupersetRestOwner(exercises, exIdx)}
               title={isSupersetRestOwner(exercises, exIdx) ? undefined : 'Not used while more than one exercise in this superset still has work — the group\'s shared rest timer applies instead'}
-            >
-              rest{' '}
-              <input
-                type="number"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                min="0"
-                step="15"
-                className="rest-input"
-                style={{ width: `${Math.max(String(ex.restSeconds).length, 1) + 1}ch` }}
-                value={ex.restSeconds}
-                onChange={(e) => updateExerciseRest(exIdx, e.target.value)}
-                onFocus={(e) => {
-                  setFocusedRestExIdx(exIdx)
-                  e.target.select()
-                }}
-                onBlur={() => handleRestBlur(exIdx)}
-                aria-label={`Rest time for ${ex.exerciseName}`}
-              />
-              s
-            </span>
+              label={`Rest time for ${ex.exerciseName}`}
+              value={ex.restSeconds}
+              onChange={(value) => updateExerciseRest(exIdx, value)}
+              onFocus={() => setFocusedRestExIdx(exIdx)}
+              onBlur={() => handleRestBlur(exIdx)}
+            />
             {showsBreather(ex) && <span className="breather-control">
               <button type="button" className="breather-btn" onClick={() => startBreather(exIdx)}>
                 Breather
@@ -1455,19 +1418,7 @@ export default function ActiveWorkoutPage() {
             <p className="taper-nudge taper-nudge-exercise">{taperSetHint(ex, taper)}</p>
           )}
           {focusedRestExIdx === exIdx && (
-            <div className="rest-presets">
-              {REST_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  className={ex.restSeconds === preset ? 'rest-preset active' : 'rest-preset'}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => selectRestPreset(exIdx, preset)}
-                >
-                  {preset}s
-                </button>
-              ))}
-            </div>
+            <RestPresets value={ex.restSeconds} onSelect={(preset) => selectRestPreset(exIdx, preset)} />
           )}
           <input
             type="text"
