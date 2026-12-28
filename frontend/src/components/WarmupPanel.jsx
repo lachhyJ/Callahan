@@ -1,5 +1,3 @@
-
-
 // The program's warm-up section, as useProgramWarmup hands it over.
 export default function WarmupPanel({ warmup }) {
   return (

@@ -166,6 +166,32 @@ test('a rest can be lengthened, shortened and skipped, and runs out', async ({ p
   await expect(restBar(page)).toBeHidden()
 })
 
+test('a rest length can be typed or picked, for one exercise or a whole superset', async ({ page }) => {
+  for (const [label, picked] of [['Rest time for Trap Bar Deadlift', 120], ['Superset rest time for the Incline DB Press group', 60]]) {
+    templateWrites.length = 0
+    const field = page.getByLabel(label)
+    await field.click()
+    await page.getByRole('button', { name: `${picked}s`, exact: true }).click()
+    await expect(field).toHaveValue(String(picked))
+    await expect(field).toBeFocused() // a preset must not close the keyboard
+    await field.fill('75')
+    await field.blur()
+    await page.clock.runFor(200)
+    await expect(page.locator('.rest-presets')).toHaveCount(0)
+    await expect.poll(() => templateWrites.map((w) => Object.values(w.body))).toEqual([[picked], [75]])
+  }
+})
+
+test('a weight can be typed in pounds', async ({ page }) => {
+  const kg = weight(row(page, EX.deadlift, 1))
+  await kg.click()
+  await page.getByRole('button', { name: 'kg', exact: true }).click()
+  await kg.fill('225')
+  await page.getByRole('button', { name: 'lb', exact: true }).click()
+  await expect(kg).toHaveValue('102')
+  await expect(kg).toBeFocused()
+})
+
 test('a breather counts down on the set that is due', async ({ page }) => {
   const rests = requestsTo(page, '/api/resttimer/schedule')
   await logSet(page, EX.splitSquat, 0)
