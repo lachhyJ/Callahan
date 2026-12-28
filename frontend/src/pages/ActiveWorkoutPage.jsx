@@ -1,13 +1,14 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { createWorkoutSession, getFinishers, getPickableExercises, getPrefillSets, getTaperRecommendation, startWorkoutTemplate, updateCue, updateRestSeconds, updateSupersetRestSeconds, updateTemplateLayout } from '../api/client'
-import { breatherDescriptor, clearActiveWorkout, earliestStartedAt, isSupersetGroupConfigOwner, isSupersetGroupRestActive, isSupersetRestOwner, isTimeSet, loadActiveWorkout, nextIncompleteInGroup, restDescriptorAfterSet, restoreStartedAt, saveActiveWorkout, supersetGroupBounds, supersetGroupLabel, showsBreather, suppressesRest, noteTapHandledByPointer, consumeClickAfterPointerTap, canMoveSetRow, moveSetRow, insertIndexForPrevious, rememberRemovedWarmup, takeRemovedWarmup, warmupInsertIndex, autofillHint } from '../activeWorkout'
+import { breatherDescriptor, clearActiveWorkout, earliestStartedAt, isSupersetGroupConfigOwner, isSupersetGroupRestActive, isSupersetRestOwner, isTimeSet, loadActiveWorkout, nextIncompleteInGroup, restDescriptorAfterSet, restoreStartedAt, saveActiveWorkout, supersetGroupBounds, supersetGroupLabel, showsBreather, suppressesRest, canMoveSetRow, moveSetRow, insertIndexForPrevious, rememberRemovedWarmup, takeRemovedWarmup, warmupInsertIndex, autofillHint } from '../activeWorkout'
 import { layoutRearranged, layoutToSave, templateBackedLayout } from '../templateLayout'
 import { SET_TYPE_OPTIONS, blankSetRow, completedSetsFor, exerciseFromStart, kgToLbDisplay, lastCompletedWeightKg, lbToKgRoundedDown, missedSetGaps, rampFnFor, reRampWarmups, taperSetHint, upcomingWeightsKg } from '../workoutRows'
 import { useProgramWarmup } from '../useProgramWarmup'
 import { confirmSpecFor } from '../workoutConfirm'
 import { useBreatherSeconds } from '../useBreatherSeconds'
 import { useHoldTimer } from '../useHoldTimer'
+import { useTapHandlers } from '../useTapHandlers'
 import { useRestTimer } from '../useRestTimer'
 import { endWorkoutActivity } from '../restActivity'
 import { isNativeAudio, logDiary, unlockAudio } from '../audio'
@@ -42,10 +43,6 @@ function openUpwardIfClipped(menu) {
 // while deliberate corrections were all 500ms or more apart. Quick-fire ticking
 // is a tap every ~150ms, so this sits between the two.
 const QUICK_UNDO_MS = 350
-// A press that travels further than this between down and up is a drag, not a tap.
-const TAP_SLOP_PX = 10
-// How long a finger must rest on a set number before the move popup opens.
-const LONG_PRESS_MS = 450
 
 export default function ActiveWorkoutPage() {
   const { templateId } = useParams()
@@ -98,11 +95,7 @@ export default function ActiveWorkoutPage() {
   // When each set was last ticked done (`${exIdx}-${setIdx}`), so a repeat tap
   // moments later can be told apart from a deliberate un-tick (QUICK_UNDO_MS).
   const completedAtRef = useRef({})
-  // Tick button press in flight, and when a pointer-handled tick last fired, so
-  // the click that follows it can be dropped (see tickPointerHandlers).
-  const tickPressRef = useRef(null)
-  const tickPointerHandledRef = useRef({})
-  const longPressRef = useRef({ timer: null, x: 0, y: 0, fired: { key: null, at: 0 } })
+  const { pointerTapHandlers, longPressHandlers } = useTapHandlers()
   const [movePopup, setMovePopup] = useState(null)
   const [focusedWeightCell, setFocusedWeightCell] = useState(null)
   // Cells actually typed into since their last blur, keyed the same as
@@ -567,90 +560,24 @@ export default function ActiveWorkoutPage() {
     startRestTimer(restDescriptorAfterSet(updatedExercises, exIdx, setIdx), { startedAt: restStartedAt })
   }
 
-  // The tick button toggles on pointer-up rather than waiting for the click the
-  // browser synthesises. On the phone a fast run of ticks lost the second tap
-  // outright (no click, and iOS raised text-selection handles as if it were a
-  // double-tap on a word), so the log showed set 1 then set 3 with nothing
-  // between. Pointer events fire for every touch regardless of that gesture
-  // handling. A press that moves (a scroll starting on the button) fires
-  // pointercancel or travels more than TAP_SLOP_PX and does nothing. The click
-  // that follows a handled tap is dropped (counted per button, because iOS can
-  // deliver it after later taps); a click with no pointer events before it
-  // (keyboard, assistive tech) still toggles.
-  function pointerTapHandlers(key, action) {
-    return {
-      onPointerDown: (e) => {
-        tickPressRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY, key }
-      },
-      onPointerUp: (e) => {
-        const press = tickPressRef.current
-        tickPressRef.current = null
-        if (!press || press.key !== key || press.id !== e.pointerId) return
-        if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > TAP_SLOP_PX) return
-        noteTapHandledByPointer(tickPointerHandledRef.current, key, Date.now())
-        action()
-      },
-      onPointerCancel: () => {
-        tickPressRef.current = null
-      },
-      // Cancelling touchend stops iOS synthesising a click for the touch at all.
-      // Even with the per-button dedupe above, a late click for the previous tap
-      // kept surfacing 3-7ms after the next tap's pointer-up and ticking its
-      // button again (2026-10-07, worst when un-ticking a run of sets). The
-      // pointer handlers own touch taps; clicks are left for keyboard and mouse.
-      onTouchEnd: (e) => {
-        if (e.cancelable) e.preventDefault()
-      },
-      onClick: () => {
-        if (consumeClickAfterPointerTap(tickPointerHandledRef.current, key, Date.now())) return
-        action()
-      },
-    }
-  }
-
   function tickPointerHandlers(exIdx, setIdx) {
     return pointerTapHandlers(`${exIdx}-${setIdx}`, () => toggleComplete(exIdx, setIdx))
   }
 
   // Holding a set number opens the move popup; a plain tap still opens the set
-  // type menu. A press that travels (a scroll starting on the number) cancels
-  // the timer, and the click that follows a long press is swallowed.
+  // type menu.
   function setNumberHandlers(exIdx, setIdx) {
-    const key = `set-${exIdx}-${setIdx}`
-    const lp = longPressRef.current
-    const cancel = () => {
-      clearTimeout(lp.timer)
-      lp.timer = null
-    }
-    return {
-      onPointerDown: (e) => {
-        cancel()
-        lp.x = e.clientX
-        lp.y = e.clientY
-        lp.timer = setTimeout(() => {
-          lp.timer = null
-          lp.fired = { key, at: Date.now() }
-          setOpenTypeMenu(null)
-          setMovePopup({ exIdx, setIdx })
-          pressHeld()
-        }, LONG_PRESS_MS)
+    return longPressHandlers(`set-${exIdx}-${setIdx}`, {
+      onHold: () => {
+        setOpenTypeMenu(null)
+        setMovePopup({ exIdx, setIdx })
+        pressHeld()
       },
-      onPointerMove: (e) => {
-        if (lp.timer && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > TAP_SLOP_PX) cancel()
-      },
-      onPointerUp: cancel,
-      onPointerCancel: cancel,
-      onPointerLeave: cancel,
-      onContextMenu: (e) => e.preventDefault(),
-      onClick: () => {
-        if (lp.fired.key === key && Date.now() - lp.fired.at < 800) {
-          lp.fired = { key: null, at: 0 }
-          return
-        }
+      onTap: () => {
         setMovePopup(null)
         setOpenTypeMenu(openTypeMenu?.exIdx === exIdx && openTypeMenu?.setIdx === setIdx ? null : { exIdx, setIdx })
       },
-    }
+    })
   }
 
   // Swap a set with its neighbour (see moveSetRow for what travels). The popup
