@@ -8,6 +8,7 @@ network, but importing the module needs requirements.txt installed.
 import json
 import unittest
 from datetime import date
+from unittest import mock
 
 import requests
 
@@ -361,6 +362,80 @@ class FetchHeartRateStream(unittest.TestCase):
         for name, (keys, data) in cases.items():
             with self.subTest(name):
                 self.assertIsNone(self.fetch(keys, data))
+
+
+class SyncRun(unittest.TestCase):
+    """cmd_sync over three Ultimate activities, with Callahan's replies faked."""
+
+    def run_sync(self, activities=None, reply=None, **client):
+        posted, puts = [], []
+        fake = mock.Mock(**client)
+        fake.get_activity_splits.return_value = client.get("splits", {})
+        activities = activities or [
+            {"activityId": i, "activityType": {"typeKey": "ultimate_disc"}, "startTimeLocal": f"{DAY} 10:00:00"} for i in (1, 2, 3)]
+
+        def request(method, _base, path, token, payload):
+            if method == "POST":
+                posted.append(payload["garminActivityId"])
+                return (reply or {"id": 10, "lapCount": 0, "trackSampleCount": 0}), token
+            puts.append(path)
+            return {}, token
+
+        with mock.patch.object(g, "callahan_token", return_value="t"), \
+                mock.patch.object(g, "callahan_request", side_effect=request), \
+                mock.patch.object(g, "fetch_recent_activities", return_value=activities), \
+                mock.patch.object(g, "log") as log:
+            g.cmd_sync(fake, 14, False, "http://callahan")
+        return posted, puts, fake, " ".join(str(c) for c in log.call_args_list)
+
+    def test_one_failing_activity_does_not_end_the_run(self):
+        broken = {
+            "get_activity_splits.side_effect": g.GarminConnectConnectionError("down"),
+            "get_activity_details.return_value": None,
+            "download_activity.side_effect": g.GarminConnectConnectionError("not found"),
+        }
+        posted, _, _, _ = self.run_sync(**broken)
+        self.assertEqual(posted, ["1", "2", "3"])
+
+    def test_strength_heart_rate_failure_does_not_end_the_run(self):
+        gym = [{"activityId": i, "activityType": {"typeKey": g.STRENGTH_TYPE_KEYS and sorted(g.STRENGTH_TYPE_KEYS)[0]},
+                "startTimeLocal": f"{DAY} 10:00:00", "startTimeGMT": f"{DAY} 00:00:00"} for i in (1, 2)]
+        posted, _, _, _ = self.run_sync(gym, {"matched": True, "workoutSessionId": 4},
+                                        **{"get_activity_details.side_effect": g.GarminConnectConnectionError("down")})
+        self.assertEqual(posted, ["1", "2"])
+
+    def test_deleted_activity_is_left_alone(self):
+        posted, puts, client, _ = self.run_sync(reply={"deleted": True})
+        self.assertEqual(posted, ["1", "2", "3"])
+        self.assertEqual(puts, [])
+        client.get_activity_splits.assert_not_called()
+
+    def test_deleted_workout_is_not_reported_as_needing_review(self):
+        gym = [{"activityId": 1, "activityType": {"typeKey": sorted(g.STRENGTH_TYPE_KEYS)[0]},
+                "startTimeLocal": f"{DAY} 10:00:00", "startTimeGMT": f"{DAY} 00:00:00"}]
+        _, _, _, log = self.run_sync(gym, {"matched": False, "workoutSessionId": None, "pendingId": None})
+        self.assertNotIn("manual review", log)
+
+
+class WellnessWithAFailedCall(unittest.TestCase):
+    """The PUT replaces the whole day, so a failed call must not send nulls."""
+
+    def run_wellness(self, **client):
+        fake = mock.Mock(**{f"{name}.return_value": {} for name in
+                            ("get_sleep_data", "get_hrv_data", "get_stats", "get_training_status")},
+                         **{"get_training_readiness.return_value": []}, **client)
+        with mock.patch.object(g, "callahan_token", return_value="t"), \
+                mock.patch.object(g, "put_wellness", return_value=({}, "t")) as put, \
+                mock.patch.object(g, "cmd_sync_weights"), mock.patch.object(g.time, "sleep"), \
+                mock.patch.object(g, "wellness_date_range", return_value=[date(2026, 3, 9), date(2026, 3, 10)]):
+            g.cmd_sync_wellness(fake, 2, None, False, "http://callahan")
+        return [c.args[2]["date"] for c in put.call_args_list]
+
+    def test_the_day_is_skipped_and_the_next_one_still_syncs(self):
+        self.assertEqual(self.run_wellness(**{"get_sleep_data.side_effect": [RuntimeError("down"), {}]}), [DAY])
+
+    def test_a_day_with_nothing_to_report_is_still_sent(self):
+        self.assertEqual(self.run_wellness(), [OTHER_DAY, DAY])
 
 
 if __name__ == "__main__":

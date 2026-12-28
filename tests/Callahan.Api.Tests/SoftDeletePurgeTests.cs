@@ -117,6 +117,72 @@ public class SoftDeletePurgeTests
         Assert.Equal([quotes.Live, quotes.Recent], await db.Quotes.IgnoreQueryFilters().Select(q => q.Id).Order().ToArrayAsync());
     }
 
+    // Garmin offers the same recording for two weeks, so a deletion has to outlive the row.
+    [Fact]
+    public async Task ADeletedGarminRecordingStaysDeleted_BeforeAndAfterTheSweep()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var day = new DateOnly(2026, 8, 1);
+        var activity = new Activity { Date = day, Type = ActivityType.Running, GarminActivityId = "run", Notes = "private", DeletedAt = DateTime.UtcNow };
+        var session = new WorkoutSession { Date = day, GarminActivityId = "gym", DeletedAt = DateTime.UtcNow };
+        db.AddRange(activity, session);
+        await db.SaveChangesAsync();
+
+        async Task SyncBothAsync()
+        {
+            db.ChangeTracker.Clear();
+            await new ActivitiesController(db).Create(new CreateActivityRequest(day, "Running", 60, null, null, null, "again", "Garmin", "run"));
+            var gym = Body(await new GarminStrengthController(db).Sync(new SyncGarminStrengthRequest(
+                "gym", day, null, 60, null, null, null, null, null, null, null, null)));
+            Assert.Equal((false, null, null), (gym.Matched, gym.WorkoutSessionId, gym.PendingId));
+            Assert.Empty(await db.Activities.ToListAsync());
+            Assert.Empty(await db.WorkoutSessions.ToListAsync());
+            Assert.Empty(await db.PendingGarminStrengthActivities.ToListAsync());
+        }
+
+        await SyncBothAsync();
+
+        time.Advance(TimeSpan.FromDays(8));
+        Assert.Equal(2, await new SoftDeletePurger(db, time).PurgeAsync());
+        Assert.Equal(0, await new SoftDeletePurger(db, time).PurgeAsync());
+        await SyncBothAsync();
+
+        var kept = await db.Activities.IgnoreQueryFilters().SingleAsync();
+        Assert.Equal(("run", null), (kept.GarminActivityId, kept.Notes));
+        Assert.Empty(Body(await new ActivitiesController(db).GetDeleted()));
+        Assert.Empty(Body(await new WorkoutSessionsController(db).GetDeleted()));
+    }
+
+    // Logged wrong, deleted, logged again: the recording belongs to the new one.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AReloggedWorkoutTakesTheRecordingFromTheDeletedOne(bool byHand)
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var day = new DateOnly(2026, 8, 1);
+        var start = new DateTime(2026, 8, 1, 10, 0, 0);
+        var deleted = new WorkoutSession { Date = day, StartedAt = start, FinishedAt = start.AddHours(1), GarminActivityId = "gym", DeletedAt = DateTime.UtcNow };
+        var again = new WorkoutSession { Date = day, StartedAt = start, FinishedAt = start.AddHours(1) };
+        var pending = new PendingGarminStrengthActivity { GarminActivityId = "gym", Date = day, CreatedAt = DateTime.UtcNow };
+        db.AddRange(deleted, again);
+        if (byHand) db.Add(pending);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var controller = new GarminStrengthController(db);
+        if (byHand) Assert.IsType<NoContentResult>(await controller.Link(pending.Id, again.Id));
+        else
+            Assert.Equal(again.Id, Body(await controller.Sync(new SyncGarminStrengthRequest(
+                "gym", day, start, 3600, null, null, null, null, null, null, null, null))).WorkoutSessionId);
+
+        Assert.Equal("gym", (await db.WorkoutSessions.SingleAsync()).GarminActivityId);
+        Body(await new WorkoutSessionsController(db).Restore(deleted.Id));
+    }
+
     [Fact]
     public async Task TheServiceSweepsAfterStartupThenDaily_AndSurvivesAFailedSweep()
     {

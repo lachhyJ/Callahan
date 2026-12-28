@@ -760,12 +760,17 @@ def cmd_dump_track(client, start, end, activity_id):
     print(json.dumps(out, default=str))
 
 
+class WellnessIncomplete(Exception):
+    """A Garmin call failed, so the day's payload has holes in it."""
+
+
 def fetch_wellness(client, cdate):
     # Trimmed to the 5 calls that actually carry new information for us —
     # get_stats already includes resting HR and body battery high/low, so
     # get_rhr_day and get_body_battery (both probed by --dump-wellness for
     # completeness) would just be two more requests for data we already have.
     raw = {}
+    failed = []
 
     def probe(name):
         method = getattr(client, name, None)
@@ -779,6 +784,7 @@ def fetch_wellness(client, cdate):
             raise
         except Exception as e:
             log(f"  {name} failed for {cdate}: {type(e).__name__}: {e}")
+            failed.append(name)
             return None
 
     sleep = probe("get_sleep_data") or {}
@@ -796,6 +802,11 @@ def fetch_wellness(client, cdate):
     stats = probe("get_stats") or {}
 
     training = parse_training_status(probe("get_training_status") or {}, cdate)
+
+    # The PUT replaces the whole day, so a call that failed (as opposed to one with
+    # nothing to report) would wipe figures an earlier run stored.
+    if failed:
+        raise WellnessIncomplete(", ".join(failed))
 
     return {
         "date": cdate,
@@ -914,6 +925,11 @@ def cmd_sync_wellness(client, days, start, dry_run, api_base):
             log(f"Garmin rate-limited wellness fetch at {cdate}: {e}. Stopping "
                 f"({'last synced date: ' + last_ok_date if last_ok_date else 'nothing synced yet'}).")
             break
+        except WellnessIncomplete as e:
+            log(f"Skipping wellness for {cdate}, keeping what is stored: {e} failed.")
+            skipped += 1
+            time.sleep(1.0)
+            continue
 
         if dry_run:
             print(json.dumps(payload, indent=2))
@@ -1074,6 +1090,8 @@ def cmd_sync(client, days, dry_run, api_base, sync_laps=True, force_laps=False,
                 if result.get("matched"):
                     log(f"Matched strength activity {strength_payload['garminActivityId']} -> "
                         f"WorkoutSession {result.get('workoutSessionId')}")
+                elif result.get("pendingId") is None:
+                    log(f"Strength activity {strength_payload['garminActivityId']}: its workout was deleted in Callahan; leaving it alone.")
                 else:
                     log(f"Strength activity {strength_payload['garminActivityId']} needs manual review "
                         f"(pending id {result.get('pendingId')}) — no single WorkoutSession matched.")
@@ -1093,8 +1111,8 @@ def cmd_sync(client, days, dry_run, api_base, sync_laps=True, force_laps=False,
                         log(f"  Garmin rate-limited heart-rate fetch at activity "
                             f"{strength_payload['garminActivityId']}: {e}. Skipping the rest of this run.")
                         hr_stopped = True
-                    except requests.HTTPError as e:
-                        log(f"  Failed to sync heart rate for activity {strength_payload['garminActivityId']}: {e}")
+                    except Exception as e:
+                        log(f"  Failed to sync heart rate for activity {strength_payload['garminActivityId']}: {type(e).__name__}: {e}")
                 synced += 1
             except requests.HTTPError as e:
                 log(f"Failed to sync strength activity {strength_payload['garminActivityId']}: {e}")
@@ -1121,12 +1139,21 @@ def cmd_sync(client, days, dry_run, api_base, sync_laps=True, force_laps=False,
 
         try:
             result, token = post_activity(api_base, token, payload)
-            log(f"Synced activity {payload['garminActivityId']} -> Callahan id {result.get('id')}")
+            if not result.get("deleted"):
+                log(f"Synced activity {payload['garminActivityId']} -> Callahan id {result.get('id')}")
             synced += 1
         except requests.HTTPError as e:
             log(f"Failed to sync activity {payload['garminActivityId']}: {e}")
             skipped += 1
             continue
+
+        if result.get("deleted"):
+            log(f"  Activity {payload['garminActivityId']} was deleted in Callahan; leaving it alone.")
+            continue
+
+        # From here on one activity's failure is logged and the run carries on: the
+        # same activity stays in the window for two weeks, so ending the run on it
+        # would keep everything after it from syncing. A rate limit stops that kind.
 
         # Captured before the lap push below changes what "new" means.
         first_sync = result.get("lapCount", 0) == 0
@@ -1149,8 +1176,8 @@ def cmd_sync(client, days, dry_run, api_base, sync_laps=True, force_laps=False,
                 log(f"  Garmin rate-limited lap fetch at activity {payload['garminActivityId']}: {e}. "
                     f"Skipping laps for the rest of this run.")
                 laps_stopped = True
-            except requests.HTTPError as e:
-                log(f"  Failed to sync laps for activity {payload['garminActivityId']}: {e}")
+            except Exception as e:
+                log(f"  Failed to sync laps for activity {payload['garminActivityId']}: {type(e).__name__}: {e}")
 
         # The GPS track, for Ultimate only - it's what geometric on/off-field
         # labelling runs on. Pushed for every Ultimate activity regardless of
@@ -1171,8 +1198,8 @@ def cmd_sync(client, days, dry_run, api_base, sync_laps=True, force_laps=False,
                 log(f"  Garmin rate-limited track fetch at activity {payload['garminActivityId']}: {e}. "
                     f"Skipping tracks for the rest of this run.")
                 tracks_stopped = True
-            except requests.HTTPError as e:
-                log(f"  Failed to sync track for activity {payload['garminActivityId']}: {e}")
+            except Exception as e:
+                log(f"  Failed to sync track for activity {payload['garminActivityId']}: {type(e).__name__}: {e}")
 
         # Watch app data, last so the laps and track are in when the session
         # type it carries is applied (a Game needs them for the field split).
@@ -1192,10 +1219,8 @@ def cmd_sync(client, days, dry_run, api_base, sync_laps=True, force_laps=False,
                 log(f"  Garmin rate-limited the recording download at activity {payload['garminActivityId']}: {e}. "
                     f"Skipping watch app data for the rest of this run.")
                 watch_stopped = True
-            except requests.HTTPError as e:
-                log(f"  Failed to sync watch app data for activity {payload['garminActivityId']}: {e}")
-            except (zipfile.BadZipFile, fitdecode.FitError) as e:
-                log(f"  Couldn't read the recording for activity {payload['garminActivityId']}: {e}")
+            except Exception as e:
+                log(f"  Failed to sync watch app data for activity {payload['garminActivityId']}: {type(e).__name__}: {e}")
 
     log(f"Done: {synced} synced, {skipped} skipped.")
 

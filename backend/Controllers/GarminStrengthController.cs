@@ -27,6 +27,21 @@ public class GarminStrengthController : ControllerBase
         _db.WorkoutSessionHeartRates.Where(h => h.WorkoutSessionId == sessionId)
             .Select(h => h.SampleCount).FirstOrDefaultAsync();
 
+    // A deleted session keeps its Garmin id, both to come back linked if restored
+    // and to say the recording was dealt with.
+    private Task<WorkoutSession?> DeletedHolderAsync(string garminActivityId) =>
+        _db.WorkoutSessions.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(s => s.GarminActivityId == garminActivityId && s.DeletedAt != null);
+
+    // Ids are unique across deleted rows too, so a live session can only take the
+    // recording once the deleted one lets go. Saved apart, before the new link.
+    private async Task ReleaseAsync(WorkoutSession? deletedSession)
+    {
+        if (deletedSession is null) return;
+        deletedSession.GarminActivityId = null;
+        await _db.SaveChangesAsync();
+    }
+
     // Called by scripts/garmin-sync/garmin_sync.py for each Garmin
     // strength-training activity in the sync window. Idempotent on
     // GarminActivityId same as /api/activities: a re-sync of an already
@@ -51,10 +66,12 @@ public class GarminStrengthController : ControllerBase
             .FirstOrDefaultAsync(p => p.GarminActivityId == request.GarminActivityId);
 
         var candidates = await GarminStrengthMatcher.FindCandidatesAsync(_db, request.Date, request.StartedAt);
+        var deletedSession = await DeletedHolderAsync(request.GarminActivityId);
 
         if (candidates.Count == 1)
         {
             var session = candidates[0];
+            await ReleaseAsync(deletedSession);
             GarminStrengthMatcher.Apply(session, request.GarminActivityId, request.DurationSeconds,
                 request.Calories, request.AvgHeartRate, request.ActivityTrainingLoad,
                 request.AerobicTrainingEffect, request.AnaerobicTrainingEffect, request.TrainingEffectLabel,
@@ -62,6 +79,17 @@ public class GarminStrengthController : ControllerBase
             if (existingPending is not null) _db.Remove(existingPending);
             await _db.SaveChangesAsync();
             return Ok(new GarminStrengthSyncResultDto(true, session.Id, null, await HeartRateCountAsync(session.Id)));
+        }
+
+        // Its workout was deleted here, so there is nothing to ask about.
+        if (deletedSession is not null && candidates.Count == 0)
+        {
+            if (existingPending is not null)
+            {
+                _db.Remove(existingPending);
+                await _db.SaveChangesAsync();
+            }
+            return Ok(new GarminStrengthSyncResultDto(false, null, null));
         }
 
         // Zero or multiple same-day unlinked sessions overlap the window -
@@ -129,6 +157,7 @@ public class GarminStrengthController : ControllerBase
             return BadRequest(new { error = "That session is already linked to a different Garmin activity." });
         }
 
+        await ReleaseAsync(await DeletedHolderAsync(pending.GarminActivityId));
         GarminStrengthMatcher.Apply(session, pending.GarminActivityId, pending.DurationSeconds,
             pending.Calories, pending.AvgHeartRate, pending.ActivityTrainingLoad,
             pending.AerobicTrainingEffect, pending.AnaerobicTrainingEffect, pending.TrainingEffectLabel,

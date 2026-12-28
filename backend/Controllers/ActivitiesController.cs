@@ -184,6 +184,14 @@ public class ActivitiesController : ControllerBase
         // classification and is deliberately left untouched on re-sync.
         if (request.GarminActivityId is not null)
         {
+            // Deleted here stays deleted: say so, so the sync leaves its laps and
+            // track alone too. Restoring it makes the next sync update it again.
+            if (await _db.Activities.IgnoreQueryFilters()
+                .AnyAsync(a => a.GarminActivityId == request.GarminActivityId && a.DeletedAt != null))
+            {
+                return Ok(new { deleted = true });
+            }
+
             var existing = await _db.Activities
                 .Include(a => a.ActivitySessionType)
                 .Include(a => a.SessionTags).ThenInclude(t => t.SessionType)

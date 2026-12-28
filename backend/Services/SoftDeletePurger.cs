@@ -1,4 +1,5 @@
 using Callahan.Api.Data;
+using Callahan.Api.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace Callahan.Api.Services;
@@ -11,6 +12,10 @@ public class SoftDeletePurger(AppDbContext db, TimeProvider time)
 {
     public const int RecoveryWindowDays = 7;
 
+    // DeletedAt of the bare row left behind for a Garmin recording: only its id,
+    // so a later sync knows it was deleted here and doesn't bring it back.
+    public static readonly DateTime Forgotten = DateTime.MinValue;
+
     // Rows deleted before this are gone as far as the user is concerned.
     public static DateTime Cutoff(DateTime utcNow) => utcNow.AddDays(-RecoveryWindowDays);
 
@@ -20,10 +25,10 @@ public class SoftDeletePurger(AppDbContext db, TimeProvider time)
         var cutoff = Cutoff(time.GetUtcNow().UtcDateTime);
 
         var sessions = await db.WorkoutSessions.IgnoreQueryFilters()
-            .Where(s => s.DeletedAt != null && s.DeletedAt < cutoff)
+            .Where(s => s.DeletedAt != null && s.DeletedAt < cutoff && s.DeletedAt != Forgotten)
             .ToListAsync(cancellationToken);
         var activities = await db.Activities.IgnoreQueryFilters()
-            .Where(a => a.DeletedAt != null && a.DeletedAt < cutoff)
+            .Where(a => a.DeletedAt != null && a.DeletedAt < cutoff && a.DeletedAt != Forgotten)
             .ToListAsync(cancellationToken);
         var quotes = await db.Quotes.IgnoreQueryFilters()
             .Where(q => q.DeletedAt != null && q.DeletedAt < cutoff)
@@ -44,7 +49,17 @@ public class SoftDeletePurger(AppDbContext db, TimeProvider time)
         db.WorkoutSessions.RemoveRange(sessions);
         db.Activities.RemoveRange(activities);
         db.Quotes.RemoveRange(quotes);
+
+        // The ids are unique, so the old rows go first; one transaction, or a crash
+        // in between would forget the deletion.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        db.WorkoutSessions.AddRange(sessions.Where(s => s.GarminActivityId != null)
+            .Select(s => new WorkoutSession { Date = s.Date, GarminActivityId = s.GarminActivityId, DeletedAt = Forgotten }));
+        db.Activities.AddRange(activities.Where(a => a.GarminActivityId != null)
+            .Select(a => new Activity { Date = a.Date, Type = a.Type, Source = a.Source, GarminActivityId = a.GarminActivityId, DeletedAt = Forgotten }));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return count;
     }
 }
