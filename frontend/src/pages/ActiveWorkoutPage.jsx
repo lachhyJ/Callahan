@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import DOMPurify from 'dompurify'
 import { createExercise, createWorkoutSession, getFinishers, getPickableExercises, getPrefillSets, getProgramWarmup, getTaperRecommendation, startWorkoutTemplate, updateCue, updateRestSeconds, updateSupersetRestSeconds, updateTemplateLayout } from '../api/client'
-import { advanceHold, holdBeepTimes, clearActiveWorkout, earliestStartedAt, isSupersetGroupConfigOwner, isSupersetGroupRestActive, isSupersetRestOwner, isTimeSet, loadActiveWorkout, nextIncompleteInGroup, restDescriptorAfterSet, restoreStartedAt, saveActiveWorkout, supersetGroupBounds, supersetGroupLabel, showsBreather, suppressesRest, unusedPreviousSet, noteTapHandledByPointer, consumeClickAfterPointerTap, canMoveSetRow, moveSetRow, insertIndexForPrevious, rememberRemovedWarmup, takeRemovedWarmup, warmupInsertIndex, setRowName, autofillHint } from '../activeWorkout'
+import { advanceHold, breatherDescriptor, findHoldRow, holdBeepTimes, clearActiveWorkout, earliestStartedAt, isSupersetGroupConfigOwner, isSupersetGroupRestActive, isSupersetRestOwner, isTimeSet, loadActiveWorkout, nextIncompleteInGroup, restDescriptorAfterSet, restoreStartedAt, saveActiveWorkout, supersetGroupBounds, supersetGroupLabel, showsBreather, suppressesRest, unusedPreviousSet, noteTapHandledByPointer, consumeClickAfterPointerTap, canMoveSetRow, moveSetRow, insertIndexForPrevious, rememberRemovedWarmup, takeRemovedWarmup, warmupInsertIndex, setRowName, autofillHint } from '../activeWorkout'
+import { layoutRearranged, layoutToSave, templateBackedLayout } from '../templateLayout'
 import { shouldOfferCreate } from '../utils/exerciseCreate'
 import { useRestTimer } from '../useRestTimer'
 import { endWorkoutActivity, noteBreatherSeconds } from '../restActivity'
@@ -218,28 +219,6 @@ function initialWorkingSetCount(ex) {
   return Math.max(ex.targetSets, previousWorkingSets)
 }
 
-// The persistable layout of a session: one entry per template-backed exercise,
-// in current session order, carrying its 0-based order and superset link.
-// Ad-hoc additions have no slot id and are left out — they can't be saved back
-// to a template.
-function templateBackedLayout(exercises) {
-  return exercises
-    .filter((ex) => ex.workoutTemplateExerciseId != null)
-    .map((ex, i) => ({
-      workoutTemplateExerciseId: ex.workoutTemplateExerciseId,
-      exerciseOrder: i,
-      supersetWithNext: !!ex.supersetWithNext,
-    }))
-}
-
-function layoutEquals(a, b) {
-  if (!a || !b || a.length !== b.length) return false
-  return a.every((x, i) =>
-    x.workoutTemplateExerciseId === b[i].workoutTemplateExerciseId
-    && x.exerciseOrder === b[i].exerciseOrder
-    && x.supersetWithNext === b[i].supersetWithNext)
-}
-
 // Suggested sets during a taper, scaled off the exercise's real program target
 // (not the current row count, which the athlete may already have edited) —
 // informational only, doesn't change what's rendered. A slot flagged keepInTaper
@@ -338,6 +317,7 @@ export default function ActiveWorkoutPage() {
   const [exercises, setExercises] = useState(null)
   const [finishers, setFinishers] = useState([])
   const [pickableExercises, setPickableExercises] = useState(null)
+  const [pickableError, setPickableError] = useState(false)
   const [showExercisePicker, setShowExercisePicker] = useState(false)
   const [error, setError] = useState(null)
   // A set-completion validation message (missing reps/hold time) needs to
@@ -361,7 +341,8 @@ export default function ActiveWorkoutPage() {
   const [now, setNow] = useState(() => new Date())
   const [showSummary, setShowSummary] = useState(false)
   // A running hold countdown for one time-based set:
-  // { exIdx, setIdx, endsAt, side, targetSeconds }. Only one at a time — the
+  // { id, endsAt, side, targetSeconds }, the id marking its row (findHoldRow), so
+  // it follows the set when rows move. Only one at a time — the
   // 1s `now` tick already running drives the display, and a dedicated effect
   // below re-prompts for side two / records the set when it hits zero.
   const [holdTimer, setHoldTimer] = useState(null)
@@ -782,18 +763,10 @@ export default function ActiveWorkoutPage() {
     return !finisherAdded && finishers.length > 0 ? 'Finisher?' : 'Finished'
   }
 
-  // Not tied to any set: a short, labelled countdown that reuses the normal
-  // rest path (in-app bar, beep, Live Activity) via a synthetic descriptor.
-  function startBreather(ex) {
-    startRestTimer({
-      exerciseName: `Breather · ${ex.exerciseName}`,
-      exerciseShortName: `Breather · ${ex.exerciseShortName ?? ex.exerciseName}`,
-      targetReps: '',
-      targetWeightKg: '',
-      enteredReps: '',
-      restSeconds: breatherSeconds,
-      isLastInSuperset: true,
-    })
+  // A short, labelled countdown that reuses the normal rest path (in-app bar,
+  // beep, Live Activity), on the set that is due.
+  function startBreather(exIdx) {
+    startRestTimer(breatherDescriptor(exercises, exIdx, breatherSeconds))
   }
 
   // Called synchronously from the tick handler, before React has committed
@@ -1015,7 +988,7 @@ export default function ActiveWorkoutPage() {
     // to track every possible route back into an active workout.
     unlockAudio()
     // Ticking (or un-ticking) a hold set by hand stops any countdown on it.
-    if (holdTimer && holdTimer.exIdx === exIdx && holdTimer.setIdx === setIdx) stopHold()
+    if (holdTimer && exercises[exIdx].sets[setIdx].holdId === holdTimer.id) stopHold()
     const nowCompleting = !set.completed
     if (nowCompleting) completedAtRef.current[tickKey] = Date.now()
     // A heavier set than anything logged last time invalidates the readiness
@@ -1052,9 +1025,11 @@ export default function ActiveWorkoutPage() {
     unlockAudio()
     const startedAt = Date.now()
     const delaySeconds = Math.max(0, Math.round(Number(ex.perSideDelaySeconds) || 0))
+    setExercises((prev) => prev.map((e, i) => (i !== exIdx
+      ? e
+      : { ...e, sets: e.sets.map((s, j) => (j === setIdx ? { ...s, holdId: startedAt } : s)) })))
     setHoldTimer({
-      exIdx,
-      setIdx,
+      id: startedAt,
       endsAt: startedAt + seconds * 1000,
       phase: 'hold',
       side: 1,
@@ -1121,17 +1096,22 @@ export default function ActiveWorkoutPage() {
   // are the whole prompt; one DurationSeconds value is recorded, per side.
   useEffect(() => {
     if (!holdTimer) return
-    const step = advanceHold(holdTimer, exercises[holdTimer.exIdx], now.getTime())
+    const row = findHoldRow(exercises, holdTimer.id)
+    if (!row) {
+      stopHold()
+      return
+    }
+    const step = advanceHold(holdTimer, exercises[row.exIdx], now.getTime())
     if (!step) return
     if (step.beep && !nativeHoldBeepsRef.current) playBeepNow()
     if (step.type === 'advance') {
       setHoldTimer((h) => (h ? { ...h, ...step.holdTimer } : h))
     } else {
-      finishHold(holdTimer.exIdx, holdTimer.setIdx, step.seconds, holdTimer.endsAt)
+      finishHold(row.exIdx, row.setIdx, step.seconds, holdTimer.endsAt)
     }
-    // finishHold reads `exercises`; re-run only when the tick or timer moves.
+    // `exercises` is listed so a hold whose row is removed stops at once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [holdTimer, now])
+  }, [holdTimer, now, exercises])
 
   // Changing a set's type. A row turned into a Warmup moves to the bottom of
   // the exercise's existing warm-ups (ahead of the working sets, where the
@@ -1283,9 +1263,14 @@ export default function ActiveWorkoutPage() {
 
   function openExercisePicker() {
     setShowExercisePicker(true)
-    if (pickableExercises === null) {
-      getPickableExercises().then(setPickableExercises).catch(() => setPickableExercises([]))
-    }
+    if (pickableExercises === null) loadPickableExercises()
+  }
+
+  // Stays null on a failure. As an empty list it read as a catalog with nothing
+  // in it, and the sheet offered to create exercises that already exist.
+  function loadPickableExercises() {
+    setPickableError(false)
+    getPickableExercises().then(setPickableExercises).catch(() => setPickableError(true))
   }
 
   // Ad-hoc catalog exercises have no program-defined target set count, so
@@ -1333,17 +1318,21 @@ export default function ActiveWorkoutPage() {
     !isCustom
     && !!exercises
     && !!layoutBaselineRef.current
-    && !layoutEquals(templateBackedLayout(exercises), layoutBaselineRef.current)
+    && layoutRearranged(layoutBaselineRef.current, templateBackedLayout(exercises))
 
   // Write the current order + superset links back to the template. Best-effort:
   // a failure must not block finishing or discarding the session, so it is
   // awaited (to keep the request alive past navigation) but never rethrows.
+  // False when it failed, for the caller to say so.
   async function persistLayout() {
     try {
-      await updateTemplateLayout(Number(templateId), templateBackedLayout(exercises))
-      layoutBaselineRef.current = templateBackedLayout(exercises)
+      const layout = layoutToSave(layoutBaselineRef.current, templateBackedLayout(exercises))
+      await updateTemplateLayout(Number(templateId), layout)
+      layoutBaselineRef.current = layout
+      return true
     } catch (err) {
       console.warn('layout save failed', err)
+      return false
     }
   }
 
@@ -1362,11 +1351,13 @@ export default function ActiveWorkoutPage() {
   }
 
   async function saveSession() {
+    if (saving) return
     setConfirming(null)
-    if (layoutChanged && keepLayout) await persistLayout()
-    endRestForSession()
     setError(null)
+    // Before the layout request too: a second Save during it stored the workout twice.
     setSaving(true)
+    const layoutKept = !(layoutChanged && keepLayout) || await persistLayout()
+    endRestForSession()
     try {
       const sets = exercises.flatMap((ex) =>
         completedSetsFor(ex).map((s) => {
@@ -1401,7 +1392,7 @@ export default function ActiveWorkoutPage() {
       clearActiveWorkout()
       endWorkoutActivity()
       endWatchWorkout()
-      navigate('/dashboard', { state: { savedMessage: 'Workout saved' } })
+      navigate('/dashboard', { state: { savedMessage: layoutKept ? 'Workout saved' : "Workout saved, but the new exercise order wasn't" } })
     } catch (err) {
       resumeRestForSession()
       setError(err.message)
@@ -1416,12 +1407,13 @@ export default function ActiveWorkoutPage() {
   async function discardSession() {
     setConfirming(null)
     // A rearrangement is worth keeping even when the logged sets aren't.
-    if (layoutChanged && keepLayout) await persistLayout()
+    const layoutKept = !(layoutChanged && keepLayout) || await persistLayout()
     endRestForSession()
     clearActiveWorkout()
     endWorkoutActivity()
     endWatchWorkout()
-    navigate('/')
+    if (layoutKept) navigate('/')
+    else navigate('/dashboard', { state: { savedMessage: "Workout discarded. The new exercise order couldn't be saved" } })
   }
 
   // Spelled out rather than summarised: "all logged sets will be lost" reads
@@ -1852,7 +1844,7 @@ export default function ActiveWorkoutPage() {
               s
             </span>
             {showsBreather(ex) && <span className="breather-control">
-              <button type="button" className="breather-btn" onClick={() => startBreather(ex)}>
+              <button type="button" className="breather-btn" onClick={() => startBreather(exIdx)}>
                 Breather
               </button>
               <button
@@ -1975,7 +1967,7 @@ export default function ActiveWorkoutPage() {
                   {ex.isTimeBased ? (
                     <td colSpan={2}>
                       {(() => {
-                        const running = holdTimer && holdTimer.exIdx === exIdx && holdTimer.setIdx === setIdx
+                        const running = holdTimer && s.holdId === holdTimer.id
                         const remaining = running
                           ? Math.max(0, Math.round((holdTimer.endsAt - now.getTime()) / 1000))
                           : null
@@ -2218,6 +2210,8 @@ export default function ActiveWorkoutPage() {
       {showExercisePicker && (
         <ExercisePickerSheet
           pickable={pickableExercises}
+          loadFailed={pickableError}
+          onRetry={loadPickableExercises}
           addedExerciseIds={addedExerciseIds}
           onPick={addAdHocExercise}
           onCreated={handleExerciseCreated}
@@ -2356,7 +2350,7 @@ export default function ActiveWorkoutPage() {
 // exercise when the search rules the name out. Mounted fresh each time it
 // opens, so the search and create form always start empty. The catalog itself
 // is cached by the page across opens.
-function ExercisePickerSheet({ pickable, addedExerciseIds, onPick, onCreated, onClose }) {
+function ExercisePickerSheet({ pickable, loadFailed, onRetry, addedExerciseIds, onPick, onCreated, onClose }) {
   const [exercisePickerQuery, setExercisePickerQuery] = useState('')
   // Creating a brand-new exercise from inside the picker. The category starts
   // unset and Create stays disabled until one is picked - defaulting it to
@@ -2432,7 +2426,13 @@ function ExercisePickerSheet({ pickable, addedExerciseIds, onPick, onCreated, on
             onChange={(e) => setExercisePickerQuery(e.target.value)}
             className="exercise-picker-search"
           />
-          {pickable === null && <p>Loading exercises…</p>}
+          {pickable === null && !loadFailed && <p>Loading exercises…</p>}
+          {pickable === null && loadFailed && (
+            <>
+              <p className="error">Couldn't load your exercises.</p>
+              <button type="button" className="exercise-create-open" onClick={onRetry}>Try again</button>
+            </>
+          )}
           <div className="exercise-picker-list">
             {fromOtherTemplates.length > 0 && (
               <>

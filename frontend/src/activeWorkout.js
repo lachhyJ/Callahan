@@ -494,6 +494,17 @@ export function applyNativeCompletions(exercises, count, times = []) {
   return applied > 0 ? { exercises: next, applied } : null
 }
 
+// Where the row a hold is counting for sits now, or null once it is gone. Rows
+// move, and exercises above them are removed, while a hold runs.
+export function findHoldRow(exercises, holdId) {
+  if (holdId == null) return null
+  for (const [exIdx, ex] of (exercises ?? []).entries()) {
+    const setIdx = ex.sets.findIndex((s) => s.holdId === holdId)
+    if (setIdx !== -1) return { exIdx, setIdx }
+  }
+  return null
+}
+
 // Advance a hold countdown at a 1s tick. Returns null while time remains on the
 // current phase; at zero, one of:
 //   { type: 'finish', seconds }            — record the set and start the rest
@@ -704,6 +715,54 @@ export function restDescriptorAfterSet(exercises, exIdx, setIdx) {
   return upcoming
     ? { ...upcoming, restSeconds, cardRestSeconds: upcoming.restSeconds }
     : { ...sameExercise, workoutDone: true }
+}
+
+// A running rest as the page holds it, from the descriptor of the set it leads to.
+export function restFromDescriptor(descriptor, { endAt, totalSeconds, doneLabel = '' }) {
+  return {
+    endAt,
+    totalSeconds,
+    timerId: null,
+    // What the in-app bars call it when it isn't an ordinary rest.
+    restLabel: descriptor.restLabel ?? null,
+    exerciseName: descriptor.exerciseName,
+    exerciseShortName: descriptor.exerciseShortName ?? null,
+    targetReps: descriptor.targetReps,
+    // Weight already carried into the set you are about to do, so the Live
+    // Activity can read "115 kg x 6" rather than just the rep target.
+    targetWeightKg: descriptor.targetWeightKg,
+    enteredReps: descriptor.enteredReps,
+    holdLabel: descriptor.holdLabel ?? '',
+    following: descriptor.following ?? null,
+    nextSetNumber: descriptor.nextSetNumber,
+    totalSets: descriptor.totalSets,
+    warmupSets: descriptor.warmupSets ?? 0,
+    canBreather: descriptor.canBreather ?? false,
+    restSeconds: totalSeconds,
+    cardRestSeconds: descriptor.cardRestSeconds ?? totalSeconds,
+    isLastInSuperset: descriptor.isLastInSuperset ?? true,
+    isBodyweight: descriptor.isBodyweight ?? false,
+    doneLabel,
+  }
+}
+
+// A breather is a short rest on the set that is due, not a slot of its own. The
+// watch and the lock-screen card tick whatever slot they hold, so one made up
+// for the breather left them on a set that doesn't exist once it ran out.
+export function breatherDescriptor(exercises, exIdx, seconds) {
+  const due = nextSetDescriptor(exercises, exIdx) ?? nextSetDescriptor(exercises)
+  if (due) return { ...due, restLabel: 'Breather', restSeconds: seconds, cardRestSeconds: due.restSeconds }
+  const ex = exercises[exIdx]
+  return {
+    restLabel: 'Breather',
+    exerciseName: ex.exerciseName,
+    exerciseShortName: ex.exerciseShortName,
+    targetReps: '',
+    targetWeightKg: '',
+    enteredReps: '',
+    restSeconds: seconds,
+    workoutDone: true,
+  }
 }
 
 // The fields describing the set a rest is waiting on, as opposed to the rest

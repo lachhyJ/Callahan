@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { cancelRestTimer, clearRestProgress, postRestProgress } from './api/client'
-import { applyNativeCompletions, nextSetDescriptor, refreshedRestSlot, upcomingDescriptors, watchSlotStale } from './activeWorkout'
+import { applyNativeCompletions, nextSetDescriptor, refreshedRestSlot, restFromDescriptor, upcomingDescriptors, watchSlotStale } from './activeWorkout'
 import { cancelScheduledBeep, isNativeAudio, logDiary, playBeepNow, scheduleBeep, unlockAudio } from './audio'
 import { isRestOver } from './restExpiry'
 import { nextSetLabel, reconcileRest } from './restReconcile'
@@ -27,6 +27,8 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
     return saved && saved.templateId === sessionKey ? saved : null
   })
   const [workout] = useState(openWorkout)
+  // Native has been asked what it holds, and any answer applied.
+  const [nativeRead, setNativeRead] = useState(false)
   // Last rest period's exercise/set, so the card still says what you just did
   // once the countdown has finished.
   const lastRestRef = useRef(null)
@@ -118,6 +120,10 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
   // undefined, never a real restTimer value, so the first sync after mount is immediate.
   const lastSyncedRestRef = useRef(undefined)
   useEffect(() => {
+    // Not before the workout has loaded and native has been asked what it holds.
+    // An empty first sync told native there was no rest, so one started from the
+    // card or the watch was lost, along with the sets ticked there.
+    if (!nativeRead) return
     const send = () => {
       activitySyncTimerRef.current = null
       const upcoming = nextSetDescriptor(exercises)
@@ -140,7 +146,7 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
   // workoutDoneLabel is a per-render function that reads only finishers and exercises,
   // both listed here, so it is safe to leave out.
   // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [restTimer, startedAt, exercises, finishers, templateName, templateSubtitle])
+  }, [nativeRead, restTimer, startedAt, exercises, finishers, templateName, templateSubtitle])
   useEffect(() => () => clearTimeout(activitySyncTimerRef.current), [])
 
   // Editing the set you are resting for: its weight or reps, or a type change
@@ -196,7 +202,9 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
   // The Live Activity's buttons mutate the timer natively while this webview is
   // suspended, so on every return to the foreground take native's word for it
   // (see reconcileRest).
+  const loaded = exercises != null
   useEffect(() => {
+    if (!loaded) return
     let cancelled = false
     async function reconcile() {
       const native = await readNativeRestState()
@@ -249,7 +257,7 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
         if (action.resyncEndAt != null) resyncServerTimer(prev ?? action.rest, action.resyncEndAt)
       }
     }
-    reconcile()
+    reconcile().finally(() => { if (!cancelled) setNativeRead(true) })
     document.addEventListener('visibilitychange', reconcile)
     const unsubscribe = onNativeRestChange(reconcile)
     return () => {
@@ -257,9 +265,9 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
       document.removeEventListener('visibilitychange', reconcile)
       unsubscribe()
     }
-  // Registered once; reads live values through refs.
+  // Registered once the workout has loaded; reads live values through refs.
   // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [loaded])
 
   // Points the server's pending timer (what the Garmin field polls) at a new
   // end: cancel the old one, schedule a replacement for whatever is left. At
@@ -298,28 +306,7 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
     unlockAudio()
     watchSlotRef.current = descriptor
     const endAt = (startedAt ?? Date.now()) + duration * 1000
-    setRestTimer({
-      endAt,
-      totalSeconds: duration,
-      timerId: null,
-      exerciseName: descriptor.exerciseName,
-      exerciseShortName: descriptor.exerciseShortName ?? null,
-      targetReps: descriptor.targetReps,
-      // Weight already carried into the set you are about to do, so the Live
-      // Activity can read "115 kg x 6" rather than just the rep target.
-      targetWeightKg: descriptor.targetWeightKg,
-      enteredReps: descriptor.enteredReps,
-      holdLabel: descriptor.holdLabel ?? '',
-      following: descriptor.following ?? null,
-      nextSetNumber: descriptor.nextSetNumber,
-      totalSets: descriptor.totalSets,
-      warmupSets: descriptor.warmupSets ?? 0,
-      restSeconds: duration,
-      cardRestSeconds: descriptor.cardRestSeconds ?? duration,
-      isLastInSuperset: descriptor.isLastInSuperset ?? true,
-      isBodyweight: descriptor.isBodyweight ?? false,
-      doneLabel,
-    })
+    setRestTimer(restFromDescriptor(descriptor, { endAt, totalSeconds: duration, doneLabel }))
     // Native schedules its own local notification in scheduleBeep, which fires
     // on the device clock instead of arriving over APNs a few seconds late —
     // booking the server push too would double the alert. Still schedule

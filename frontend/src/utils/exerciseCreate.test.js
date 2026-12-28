@@ -30,7 +30,7 @@ describe('shouldOfferCreate', () => {
     expect(shouldOfferCreate('   ', catalog)).toBe(false)
   })
 
-  it('handles a catalog that has not loaded yet', () => {
-    expect(shouldOfferCreate('Nordic Curl', null)).toBe(true)
+  it('offers nothing until the catalog has loaded, since the name may exist', () => {
+    expect(shouldOfferCreate('Bench Press', null)).toBe(false)
   })
 })
