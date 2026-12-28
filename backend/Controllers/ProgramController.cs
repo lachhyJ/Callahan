@@ -122,6 +122,7 @@ public class ProgramController : ControllerBase
 
     // The step tables the watch app downloads before a field session.
     [HttpGet("field-plans")]
+    [AllowWatchToken]
     public IActionResult GetFieldPlans()
     {
         var path = _config["ProgramDoc:MarkdownPath"];

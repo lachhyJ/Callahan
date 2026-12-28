@@ -1,13 +1,29 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.RegularExpressions;
 using Callahan.Api.Controllers;
 using Callahan.Api.Data;
 using Callahan.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Callahan.Api.Tests;
+
+// Stands in for a data controller someone forgot to annotate: with no [Authorize]
+// it is covered by the fallback policy alone.
+[ApiController]
+[Route("api/fallback-only-probe")]
+public class FallbackOnlyProbeController : ControllerBase
+{
+    [HttpGet]
+    public IActionResult Get() => Ok(new { ok = true });
+}
 
 public class WatchTokenTests : IDisposable
 {
@@ -60,6 +76,7 @@ public class WatchTokenTests : IDisposable
     }
 
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"callahan-watchtoken-{Guid.NewGuid():N}.db");
+    private string DocPath => _dbPath + ".md";
     private WebApplicationFactory<Program>? _factory;
 
     public void Dispose()
@@ -67,6 +84,7 @@ public class WatchTokenTests : IDisposable
         _factory?.Dispose();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         File.Delete(_dbPath);
+        File.Delete(DocPath);
         GC.SuppressFinalize(this);
     }
 
@@ -131,5 +149,91 @@ public class WatchTokenTests : IDisposable
 
         var response = await client.PostAsync("/api/watch-token/rebuild", null);
         Assert.Equal(System.Net.HttpStatusCode.BadGateway, response.StatusCode);
+    }
+
+    // ---- which routes the watch's token opens ------------------------------------
+
+    private static readonly string[] WatchRoutes =
+    [
+        "GET api/program/field-plans",
+        "GET api/resttimer/current",
+        "POST api/resttimer/adjust/{timerId}",
+        "POST api/resttimer/skip/{timerId}",
+    ];
+
+    private HttpClient ScopeClient(bool watch)
+    {
+        File.WriteAllText(DocPath, "# Program");
+        _factory ??= new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
+            .UseEnvironment("Production")
+            .UseSetting("ConnectionStrings:Default", $"Data Source={_dbPath}")
+            .UseSetting("Auth:JwtSecret", "watchtoken-test-secret-that-is-long-enough-for-hs256")
+            .UseSetting("Auth:Username", "watch-test-user")
+            .UseSetting("ProgramDoc:MarkdownPath", DocPath)
+            .ConfigureTestServices(s => s.AddControllers().AddApplicationPart(typeof(FallbackOnlyProbeController).Assembly)));
+        var tokens = _factory.Services.GetRequiredService<TokenService>();
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+            watch ? tokens.GenerateWatchToken("watch-test-user").Token : tokens.GenerateToken("watch-test-user"));
+        return client;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheRoutesTheWatchCallsTakeItsTokenAndAnOrdinaryOne(bool watch)
+    {
+        var client = ScopeClient(watch);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/program/field-plans")).StatusCode);
+        var current = (await client.GetAsync("/api/resttimer/current")).StatusCode;
+        Assert.True(current is HttpStatusCode.OK or HttpStatusCode.NoContent, $"current returned {current}");
+
+        // No such timer, so the controller itself answers 404. Its body tells that
+        // apart from the empty 404 an unknown /api route gets.
+        foreach (var response in new[]
+                 {
+                     await client.PostAsync("/api/resttimer/skip/none", null),
+                     await client.PostAsJsonAsync("/api/resttimer/adjust/none", new { deltaSeconds = 15 }),
+                 })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        }
+    }
+
+    // 403, not 401: the token is valid, it just doesn't reach this far.
+    [Theory]
+    [InlineData("/api/routines")]
+    [InlineData("/api/fallback-only-probe")]
+    public async Task ADataRouteRefusesTheWatchTokenAndTakesAnOrdinaryOne(string path)
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, (await ScopeClient(watch: true).GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ScopeClient(watch: false).GetAsync(path)).StatusCode);
+    }
+
+    // Walks every route the app has, so one added later with a policy of its own
+    // (which would replace the default policy) can't quietly let the watch token in.
+    [Fact]
+    public async Task EveryOtherRouteThatNeedsALoginRefusesTheWatchToken()
+    {
+        var client = ScopeClient(watch: true);
+        var routes = _factory!.Services.GetServices<EndpointDataSource>()
+            .SelectMany(d => d.Endpoints).OfType<RouteEndpoint>()
+            .Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is null)
+            .SelectMany(e => e.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods
+                .Select(m => $"{m} {e.RoutePattern.RawText!.TrimStart('/')}"))
+            .Distinct().ToList();
+        Assert.True(routes.Count > 80, $"only {routes.Count} routes found");
+
+        var open = new List<string>();
+        foreach (var route in routes)
+        {
+            var (method, pattern) = (route.Split(' ')[0], route.Split(' ')[1]);
+            var request = new HttpRequestMessage(new HttpMethod(method), "/" + Regex.Replace(pattern, @"\{[^}]+\}", "1"));
+            if ((await client.SendAsync(request)).StatusCode != HttpStatusCode.Forbidden) open.Add(route.ToLowerInvariant());
+        }
+
+        Assert.Equal(WatchRoutes.Select(r => r.ToLowerInvariant()).Order(), open.Order());
     }
 }

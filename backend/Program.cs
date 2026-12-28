@@ -135,11 +135,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 // would have been silently public. The fallback policy inverts that, so opting
 // *out* now takes an explicit [AllowAnonymous] (Auth and Health, both of which
 // have to be reachable before a token exists).
+//
+// Both policies also hold the watch's token to the routes it needs. Both, because
+// [Authorize] uses the default policy and a route without it uses the fallback.
+builder.Services.AddSingleton<IAuthorizationHandler, WatchTokenScopeHandler>();
 builder.Services.AddAuthorization(options =>
 {
-    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+    var signedIn = new AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser()
+        .AddRequirements(new WatchTokenScopeRequirement())
         .Build();
+    options.DefaultPolicy = signedIn;
+    options.FallbackPolicy = signedIn;
 });
 
 builder.Services.AddRateLimiter(options =>

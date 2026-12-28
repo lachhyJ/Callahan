@@ -124,6 +124,7 @@ public class RestTimerController : ControllerBase
     // shape as Current, so the watch need not wait for its next poll. 404 when
     // the rest it names is no longer the running one.
     [HttpPost("adjust/{timerId}")]
+    [AllowWatchToken]
     public ActionResult<RestTimerCurrentResponse> Adjust(string timerId, RestTimerAdjustRequest request)
     {
         if (Math.Abs(request.DeltaSeconds) > MaxDurationSeconds)
@@ -152,6 +153,7 @@ public class RestTimerController : ControllerBase
     // The watch's skip. Recorded so the phone can tell it from a rest that
     // merely finished.
     [HttpPost("skip/{timerId}")]
+    [AllowWatchToken]
     public IActionResult Skip(string timerId)
     {
         lock (WatchLock)
@@ -255,6 +257,7 @@ public class RestTimerController : ControllerBase
     // RestProgressResponse); a pending timer always wins over it. With neither,
     // a workout that has just ended says so (200, RestEndedResponse).
     [HttpGet("current")]
+    [AllowWatchToken]
     public ActionResult<object> Current()
     {
         var newest = PendingTimers
