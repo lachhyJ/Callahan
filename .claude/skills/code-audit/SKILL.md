@@ -35,8 +35,8 @@ file at the end of every audit — that is part of the job, not an extra.
 `scripts/baseline.sh <worktree> [e2e] [watch] [ios]` runs every gate and prints
 one line each: backend build and tests, frontend build and tests, oxlint, and
 optionally the Playwright suite, the watch build and an iOS simulator build.
-Record the output; it is the bar every later batch has to meet. List
-pre-existing failures, don't fix them here.
+A failed gate says so and the script exits 1. Record the output; it is the bar
+every later batch has to meet. List pre-existing failures, don't fix them here.
 
 - Kill any backend still running from the worktree before e2e, or Playwright
   reuses a stale server.
@@ -131,7 +131,8 @@ that asks for triage as a checklist ("all defaults except …"). Wait.
   commit. Re-run the baseline after each batch; revert a batch that regresses.
 - Refactors are behaviour-preserving, and proven so:
   - API or report output: `scripts/devbackend.sh` + `scripts/dump-api.sh` before
-    and after, then `diff` (ids normalised).
+    and after, then `diff` (ids normalised). They seed a throwaway database,
+    not the checkout's.
   - Pure components: render to static markup before and after and diff.
   - Migrations: apply to a prod copy and to a fresh database.
   - New tests: mutation-check them (test-suite-bring-up). Delete a test that
