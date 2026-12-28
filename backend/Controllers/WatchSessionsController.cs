@@ -33,6 +33,7 @@ public class WatchSessionsController(AppDbContext db) : ControllerBase
             .Include(a => a.ActivitySessionType)
             .Include(a => a.SessionTags).ThenInclude(t => t.SessionType)
             .Include(a => a.Laps).Include(a => a.Track)
+            .AsSplitQuery() // one joined query repeats the track blob on every lap and tag row
             .FirstOrDefaultAsync(a => a.Id == activityId);
         if (activity is null) return NotFound();
 

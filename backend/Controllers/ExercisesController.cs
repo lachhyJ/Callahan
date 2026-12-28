@@ -24,7 +24,6 @@ public class ExercisesController : ControllerBase
     public async Task<ActionResult<List<ExerciseDto>>> GetAll()
     {
         var exercises = await _db.Exercises
-            .Include(e => e.MuscleTargets)
             .OrderBy(e => e.Category).ThenBy(e => e.Name)
             .Select(e => new ExerciseDto(
                 e.Id,
@@ -45,7 +44,6 @@ public class ExercisesController : ControllerBase
     public async Task<ActionResult<List<PickableExerciseDto>>> GetPickable()
     {
         var templateMemberships = await _db.WorkoutTemplateExercises
-            .Include(wte => wte.WorkoutTemplate)
             .Select(wte => new { wte.ExerciseId, TemplateName = wte.WorkoutTemplate.Name })
             .Distinct()
             .ToListAsync();
@@ -213,7 +211,6 @@ public class ExercisesController : ControllerBase
     {
         var cues = await _db.WorkoutTemplateExercises
             .Where(te => te.ExerciseId == id)
-            .Include(te => te.WorkoutTemplate)
             .Select(te => new ExerciseCueDto(te.Id, te.WorkoutTemplate.Name, te.Cue))
             .ToListAsync();
 

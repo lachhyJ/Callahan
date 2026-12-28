@@ -154,10 +154,10 @@ public class MonthlyReportBuilder
         // Time sets excluded: they carry no load or reps, so they contribute
         // nothing to a PR, mover or stall and a 0/0 row would force the
         // exercise's basis to Assisted (see LiftProgress.BasisFor).
-        var allSets = await _db.ExerciseSets
-            .Where(s => s.SetType != SetType.Warmup && s.DurationSeconds == null)
-            .Include(s => s.WorkoutSession)
-            .Include(s => s.Exercise)
+        var allSets = await _db.ExerciseSets.WorkingSets()
+            .Where(s => s.DurationSeconds == null)
+            .Select(s => new LoggedSet(
+                s.ExerciseId, s.Exercise.Name, s.WorkoutSessionId, s.WorkoutSession.Date, s.Reps, s.WeightKg))
             .ToListAsync();
 
         // Each exercise is measured on the basis its own history supports —
@@ -175,8 +175,8 @@ public class MonthlyReportBuilder
         foreach (var g in allSets.GroupBy(s => s.ExerciseId))
         {
             var basis = basisByExercise[g.Key];
-            var before = g.Where(s => s.WorkoutSession.Date < monthStart).Select(ToInput).ToList();
-            var inMonth = g.Where(s => s.WorkoutSession.Date >= monthStart && s.WorkoutSession.Date <= monthEnd).ToList();
+            var before = g.Where(s => s.Date < monthStart).Select(ToInput).ToList();
+            var inMonth = g.Where(s => s.Date >= monthStart && s.Date <= monthEnd).ToList();
             if (inMonth.Count == 0) continue;
 
             var monthBestSet = inMonth
@@ -190,10 +190,10 @@ public class MonthlyReportBuilder
             if (!beats) continue;
 
             prs.Add(new PrDto(
-                monthBestSet.ExerciseId, monthBestSet.Exercise.Name,
+                monthBestSet.ExerciseId, monthBestSet.ExerciseName,
                 LiftProgress.ToDto(monthBest, basis),
                 previousBest is null ? null : LiftProgress.ToDto(previousBest, basis),
-                basis.ToString(), monthBestSet.WorkoutSession.Date));
+                basis.ToString(), monthBestSet.Date));
         }
 
         // Stalls / movers: rolling last StallWindow sessions per exercise,
@@ -211,7 +211,7 @@ public class MonthlyReportBuilder
             var perSession = g.GroupBy(s => s.WorkoutSessionId)
                 .Select(sg => new
                 {
-                    Date = sg.First().WorkoutSession.Date,
+                    Date = sg.First().Date,
                     Best = LiftProgress.Best(sg.Select(ToInput).ToList(), basis)!,
                 })
                 .OrderBy(x => x.Date)
@@ -231,7 +231,7 @@ public class MonthlyReportBuilder
             var windowSets = window.Select(x => x.Best).ToList();
             var first = windowSets[0];
             var last = windowSets[^1];
-            var exerciseName = g.First().Exercise.Name;
+            var exerciseName = g.First().ExerciseName;
 
             if (window.Count >= 4 && LiftProgress.IsFlat(windowSets, basis, StallThresholdPercent))
             {
@@ -267,13 +267,12 @@ public class MonthlyReportBuilder
 
         // Program exercises with zero logged (non-warmup) sets this month.
         var programExerciseIds = await _db.WorkoutTemplateExercises
-            .Include(te => te.Exercise)
             .Select(te => new { te.ExerciseId, te.Exercise.Name })
             .Distinct()
             .ToListAsync();
 
         var loggedThisMonthIds = allSets
-            .Where(s => s.WorkoutSession.Date >= monthStart && s.WorkoutSession.Date <= monthEnd)
+            .Where(s => s.Date >= monthStart && s.Date <= monthEnd)
             .Select(s => s.ExerciseId)
             .ToHashSet();
 
@@ -289,7 +288,12 @@ public class MonthlyReportBuilder
             movers, stalls, zeroSet, StallWindow);
     }
 
-    private static LiftSetInput ToInput(ExerciseSet s) => new(s.WeightKg, s.Reps);
+    // The columns the progression maths reads. Not the entities: those bring each
+    // session's raw Garmin JSON with them, once per set.
+    private sealed record LoggedSet(
+        int ExerciseId, string ExerciseName, int WorkoutSessionId, DateOnly Date, int Reps, decimal WeightKg);
+
+    private static LiftSetInput ToInput(LoggedSet s) => new(s.WeightKg, s.Reps);
 
     private async Task<RunningSectionDto> BuildRunningAsync(
         DateOnly monthStart, DateOnly monthEnd, List<Activity> monthActivities)
@@ -348,8 +352,8 @@ public class MonthlyReportBuilder
             .Sum(t => t.TargetSets * runsPerTemplate[t.WorkoutTemplateId]);
 
         // Logged: the same sessions, non-warmup sets only.
-        var loggedCategories = await _db.ExerciseSets
-            .Where(s => s.SetType != SetType.Warmup && sessionIds.Contains(s.WorkoutSessionId))
+        var loggedCategories = await _db.ExerciseSets.WorkingSets()
+            .Where(s => sessionIds.Contains(s.WorkoutSessionId))
             .Select(s => s.Exercise.Category)
             .ToListAsync();
 
@@ -392,8 +396,8 @@ public class MonthlyReportBuilder
     {
         var results = new List<TaperSectionDto>();
 
-        List<ExerciseSet>? monthSets = null;
-        List<Activity>? monthRuns = null;
+        List<(int SessionId, DateOnly Date)>? monthSets = null;
+        List<DateOnly>? monthRuns = null;
         foreach (var ev in taperEvents)
         {
             var taperStart = ev.StartDate.AddDays(-ev.TaperDays!.Value);
@@ -413,25 +417,27 @@ public class MonthlyReportBuilder
 
             // The month's working sets and runs don't depend on the taper, so
             // they're loaded once, on the first overlapping taper.
-            monthSets ??= await _db.ExerciseSets
-                .Where(s => s.SetType != SetType.Warmup && s.WorkoutSession.Date >= monthStart && s.WorkoutSession.Date <= monthEnd)
-                .Include(s => s.WorkoutSession)
-                .ToListAsync();
+            monthSets ??= (await _db.ExerciseSets.WorkingSets()
+                    .Where(s => s.WorkoutSession.Date >= monthStart && s.WorkoutSession.Date <= monthEnd)
+                    .Select(s => new { s.WorkoutSessionId, s.WorkoutSession.Date })
+                    .ToListAsync())
+                .Select(s => (s.WorkoutSessionId, s.Date)).ToList();
             monthRuns ??= await _db.Activities
                 .Where(a => a.Type == ActivityType.Running && a.Date >= monthStart && a.Date <= monthEnd)
+                .Select(a => a.Date)
                 .ToListAsync();
 
             var weeksInMonth = (monthEnd.DayNumber - monthStart.DayNumber + 1) / 7m;
             var rawSessionsPerWeek = weeksInMonth > 0
-                ? (monthSets.Select(s => s.WorkoutSessionId).Distinct().Count() + monthRuns.Count) / weeksInMonth
+                ? (monthSets.Select(s => s.SessionId).Distinct().Count() + monthRuns.Count) / weeksInMonth
                 : 0m;
 
-            var exclTaperSets = monthSets.Where(s => s.WorkoutSession.Date < taperStart || s.WorkoutSession.Date > taperEnd).ToList();
-            var exclTaperRuns = monthRuns.Where(a => a.Date < taperStart || a.Date > taperEnd).ToList();
+            var exclTaperSets = monthSets.Where(s => s.Date < taperStart || s.Date > taperEnd).ToList();
+            var exclTaperRuns = monthRuns.Where(d => d < taperStart || d > taperEnd).ToList();
             var exclDays = monthDays - overlapDays;
             var exclWeeks = exclDays / 7m;
             var exclSessionsPerWeek = exclWeeks > 0
-                ? (exclTaperSets.Select(s => s.WorkoutSessionId).Distinct().Count() + exclTaperRuns.Count) / exclWeeks
+                ? (exclTaperSets.Select(s => s.SessionId).Distinct().Count() + exclTaperRuns.Count) / exclWeeks
                 : 0m;
 
             // Actual reduction: the same baseline weekly gym volume the live

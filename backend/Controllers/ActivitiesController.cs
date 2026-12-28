@@ -286,6 +286,7 @@ public class ActivitiesController : ControllerBase
     [HttpPut("{id}/session-types")]
     public async Task<ActionResult<ActivityDto>> UpdateSessionTypes(int id, UpdateActivitySessionTagsRequest request)
     {
+            .AsSplitQuery() // one joined query repeats the track blob on every lap and tag row
         var activity = await _db.Activities
             .Include(a => a.ActivitySessionType)
             .Include(a => a.SessionTags).ThenInclude(t => t.SessionType)
@@ -364,7 +365,6 @@ public class ActivitiesController : ControllerBase
         var cutoff = SoftDeletePurger.Cutoff(DateTime.UtcNow);
         var activities = await _db.Activities.IgnoreQueryFilters()
             .Where(a => a.DeletedAt != null && a.DeletedAt >= cutoff)
-            .Include(a => a.ActivitySessionType)
             .OrderByDescending(a => a.DeletedAt)
             .Select(a => new DeletedActivityDto(
                 a.Id, a.Date, a.Type.ToString(), a.Source.ToString(), a.DurationSeconds, a.DistanceKm, a.Notes,
@@ -402,6 +402,7 @@ public class ActivitiesController : ControllerBase
     [HttpPut("{id}/laps")]
     public async Task<ActionResult<ActivityLapsResponse>> ReplaceLaps(int id, UpsertActivityLapsRequest request)
     {
+            .AsSplitQuery() // as in UpdateSessionTypes
         var activity = await _db.Activities
             .Include(a => a.ActivitySessionType)
             .Include(a => a.Laps)
@@ -486,6 +487,7 @@ public class ActivitiesController : ControllerBase
     [HttpPut("{id}/track")]
     public async Task<ActionResult<ActivityTrackResponse>> ReplaceTrack(int id, UpsertTrackRequest request)
     {
+            .AsSplitQuery() // as in UpdateSessionTypes
         var activity = await _db.Activities
             .Include(a => a.ActivitySessionType)
             .Include(a => a.Laps)

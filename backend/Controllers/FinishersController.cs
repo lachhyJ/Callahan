@@ -32,7 +32,6 @@ public class FinishersController : ControllerBase
             // Finishers aren't tied to one template — match "previous" by exercise, across any session.
             var lastSet = await _db.ExerciseSets
                 .Where(s => s.ExerciseId == f.ExerciseId)
-                .Include(s => s.WorkoutSession)
                 .OrderByDescending(s => s.WorkoutSession.Date)
                 .ThenByDescending(s => s.WorkoutSessionId)
                 .Select(s => s.WorkoutSessionId)

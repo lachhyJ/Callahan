@@ -27,7 +27,6 @@ public class TrendsController : ControllerBase
     {
         months = Math.Clamp(months, 1, 24);
         var today = _time.Today();
-        var currentMonthStart = CalendarDates.MonthOf(today);
         var earliestMonthStart = CalendarDates.WindowStart(today, months);
 
         // Warmups excluded, matching every other volume figure in the app —
@@ -35,9 +34,9 @@ public class TrendsController : ControllerBase
         // Time sets (DurationSeconds != null) hold Reps = 0, so they add no
         // volume - dropped alongside warmups to keep this consistent with every
         // other volume read.
-        var sets = await _db.ExerciseSets
-            .Where(s => s.SetType != SetType.Warmup && s.DurationSeconds == null && s.WorkoutSession.Date >= earliestMonthStart)
-            .Include(s => s.WorkoutSession)
+        var sets = await _db.ExerciseSets.WorkingSets()
+            .Where(s => s.DurationSeconds == null && s.WorkoutSession.Date >= earliestMonthStart)
+            .Select(s => new { s.WorkoutSession.Date, s.Reps, s.WeightKg })
             .ToListAsync();
 
         var workoutDates = await _db.WorkoutSessions
@@ -63,16 +62,15 @@ public class TrendsController : ControllerBase
 
         foreach (var s in sets)
         {
-            var monthStart = new DateOnly(s.WorkoutSession.Date.Year, s.WorkoutSession.Date.Month, 1);
-            volumeByMonth[monthStart] += s.WeightKg * s.Reps;
+            volumeByMonth[CalendarDates.MonthOf(s.Date)] += s.WeightKg * s.Reps;
         }
         foreach (var d in workoutDates)
         {
-            gymByMonth[new DateOnly(d.Year, d.Month, 1)]++;
+            gymByMonth[CalendarDates.MonthOf(d)]++;
         }
         foreach (var d in runDates)
         {
-            runByMonth[new DateOnly(d.Year, d.Month, 1)]++;
+            runByMonth[CalendarDates.MonthOf(d)]++;
         }
 
         var result = volumeByMonth.Keys
@@ -90,13 +88,11 @@ public class TrendsController : ControllerBase
     {
         months = Math.Clamp(months, 1, 24);
         var today = _time.Today();
-        var currentMonthStart = CalendarDates.MonthOf(today);
         var earliestMonthStart = CalendarDates.WindowStart(today, months);
 
-        var sets = await _db.ExerciseSets
-            .Where(s => s.SetType != SetType.Warmup && s.DurationSeconds == null && s.WorkoutSession.Date >= earliestMonthStart)
-            .Include(s => s.WorkoutSession)
-            .Include(s => s.Exercise)
+        var sets = await _db.ExerciseSets.WorkingSets()
+            .Where(s => s.DurationSeconds == null && s.WorkoutSession.Date >= earliestMonthStart)
+            .Select(s => new { s.ExerciseId, ExerciseName = s.Exercise.Name, s.WorkoutSession.Date, s.Reps, s.WeightKg })
             .ToListAsync();
 
         // Basis is a property of the exercise, not of the window being viewed,
@@ -105,8 +101,8 @@ public class TrendsController : ControllerBase
         // e1RM here, purely because the two looked at different date ranges.
         // Time sets are excluded: a 0-load 0-rep row would force every exercise
         // that has one onto the Assisted basis.
-        var basisByExercise = (await _db.ExerciseSets
-                .Where(s => s.SetType != SetType.Warmup && s.DurationSeconds == null)
+        var basisByExercise = (await _db.ExerciseSets.WorkingSets()
+                .Where(s => s.DurationSeconds == null)
                 .Select(s => new { s.ExerciseId, s.WeightKg, s.Reps })
                 .ToListAsync())
             .GroupBy(s => s.ExerciseId)
@@ -130,10 +126,10 @@ public class TrendsController : ControllerBase
             var basis = basisByExercise.TryGetValue(exerciseId, out var b) ? b : LiftBasis.E1Rm;
 
             var bestByMonth = exerciseSets
-                .GroupBy(s => new DateOnly(s.WorkoutSession.Date.Year, s.WorkoutSession.Date.Month, 1))
+                .GroupBy(s => CalendarDates.MonthOf(s.Date))
                 .ToDictionary(
                     g => g.Key,
-                    g => LiftProgress.Best(g.Select(ToInput).ToList(), basis)!);
+                    g => LiftProgress.Best(g.Select(s => new LiftSetInput(s.WeightKg, s.Reps)).ToList(), basis)!);
 
             if (bestByMonth.Count < 2) continue;
 
@@ -144,7 +140,7 @@ public class TrendsController : ControllerBase
             var latest = bestByMonth[latestMonth];
 
             trends.Add(new LiftTrendDto(
-                exerciseId, exerciseSets[0].Exercise.Name,
+                exerciseId, exerciseSets[0].ExerciseName,
                 LiftProgress.ToDto(earliest, basis), earliestMonth,
                 LiftProgress.ToDto(latest, basis), latestMonth,
                 LiftProgress.DeltaPercent(earliest, latest, basis) is decimal d ? Math.Round(d, 1) : null,
@@ -158,7 +154,7 @@ public class TrendsController : ControllerBase
             .ToList());
     }
 
-    // Count per type first (what Lachlan asked to see), plus whichever of
+    // Count per type first (the figure that matters most), plus whichever of
     // distance / high-speed distance / work reps actually means something for
     // that type — RunningMetrics.ShapeFor is the shared rule, so this agrees
     // with the monthly report's running section. Whole-session distance used
@@ -171,12 +167,14 @@ public class TrendsController : ControllerBase
     {
         months = Math.Clamp(months, 1, 24);
         var today = _time.Today();
-        var currentMonthStart = CalendarDates.MonthOf(today);
         var earliestMonthStart = CalendarDates.WindowStart(today, months);
 
         var runs = await _db.Activities
             .Where(a => a.Type == ActivityType.Running && a.Date >= earliestMonthStart && a.ActivitySessionTypeId != null)
-            .Include(a => a.ActivitySessionType)
+            .Select(a => new
+            {
+                a.Id, a.ActivitySessionTypeId, TypeName = a.ActivitySessionType!.Name, a.DistanceKm, a.HighSpeedDistanceM,
+            })
             .ToListAsync();
 
         var activeLapCounts = await _db.ActivityLaps
@@ -187,7 +185,7 @@ public class TrendsController : ControllerBase
             .ToDictionaryAsync(x => x.ActivityId, x => x.Count);
 
         var trends = runs
-            .GroupBy(a => new { a.ActivitySessionTypeId, Name = a.ActivitySessionType!.Name })
+            .GroupBy(a => new { a.ActivitySessionTypeId, Name = a.TypeName })
             .Select(g =>
             {
                 var shape = RunningMetrics.ShapeFor(g.Key.Name);
@@ -235,10 +233,9 @@ public class TrendsController : ControllerBase
     {
         months = Math.Clamp(months, 1, 24);
         var today = _time.Today();
-        var currentMonthStart = CalendarDates.MonthOf(today);
         var earliestMonthStart = CalendarDates.WindowStart(today, months);
 
-        // The current program: every exercise in any Day A/B/C template, keyed
+        // The current program: every exercise in any workout template, keyed
         // to its shallowest slot position (1 = first lift of a session). The
         // chart tracks only these, and starts with the compounds (slot <= 2)
         // visible.
@@ -249,9 +246,8 @@ public class TrendsController : ControllerBase
         var programOrder = programSlots.ToDictionary(x => x.ExerciseId, x => x.Order);
         var programIds = programOrder.Keys.ToList();
 
-        var sets = await _db.ExerciseSets
+        var sets = await _db.ExerciseSets.WorkingSets()
             .Where(s => s.WorkoutSession.Date >= earliestMonthStart
-                && s.SetType != SetType.Warmup
                 && s.DurationSeconds == null
                 && programIds.Contains(s.ExerciseId))
             .Select(s => new SeasonStrengthBuilder.LiftSetInput(
@@ -296,7 +292,6 @@ public class TrendsController : ControllerBase
     {
         months = Math.Clamp(months, 1, 24);
         var today = _time.Today();
-        var currentMonthStart = CalendarDates.MonthOf(today);
         var earliestMonthStart = CalendarDates.WindowStart(today, months);
 
         var ultimate = await _db.Activities
@@ -326,6 +321,4 @@ public class TrendsController : ControllerBase
         var result = UltimateDistanceBuilder.Build(today, months, ultimate, runs, activityLoads.Concat(gymLoads));
         return Ok(result);
     }
-
-    private static LiftSetInput ToInput(Models.ExerciseSet s) => new(s.WeightKg, s.Reps);
 }

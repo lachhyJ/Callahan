@@ -132,8 +132,9 @@ public class TaperController : ControllerBase
 
         var baselineRuns = await _db.Activities
             .Where(a => a.Type == ActivityType.Running && a.Date >= baselineStart && a.Date < taperStart)
+            .Select(a => a.DistanceKm)
             .ToListAsync();
-        var runBaselineDistance = baselineRuns.Sum(a => a.DistanceKm ?? 0) / (TaperBaseline.BaselineDays / 7m);
+        var runBaselineDistance = baselineRuns.Sum(km => km ?? 0) / (TaperBaseline.BaselineDays / 7m);
 
         // This week's actuals (Monday-start).
         var weekStart = MondayOf(today);
@@ -143,8 +144,9 @@ public class TaperController : ControllerBase
 
         var thisWeekRuns = await _db.Activities
             .Where(a => a.Type == ActivityType.Running && a.Date >= weekStart && a.Date < weekEndExclusive)
+            .Select(a => a.DistanceKm)
             .ToListAsync();
-        var runThisWeekDistance = thisWeekRuns.Sum(a => a.DistanceKm ?? 0);
+        var runThisWeekDistance = thisWeekRuns.Sum(km => km ?? 0);
 
         return Ok(new TaperRecommendationDto(
             eventDto, phase.Phase, phase.Message,
