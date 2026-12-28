@@ -35,7 +35,10 @@ compose=(sudo docker compose -f docker-compose.prod.yml)
 # the image tagged *before* the build, so a new image left the old container
 # "Running" until the following deploy. A separate `up` reads the new tags.
 # Fixed upstream in Compose 2.39.0.
-"${compose[@]}" build
+#
+# --pull picks up security updates to the base images, which the build cache
+# would otherwise hold at whatever version was first downloaded.
+"${compose[@]}" build --pull
 "${compose[@]}" up -d --no-build
 
 # Fail loudly if any service is not running the image its tag now points at,
