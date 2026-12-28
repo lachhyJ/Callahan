@@ -1,7 +1,10 @@
 using System.Net;
+using System.Net.Http.Json;
+using Callahan.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -18,6 +21,7 @@ public class AuthPipelineTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"callahan-pipeline-{Guid.NewGuid():N}.db");
     private readonly List<IDisposable> _factories = [];
+    private const string Password = "pipeline-test-password";
 
     private HttpClient Client(string environment, bool allowDevLogin = false) => Factory(environment, allowDevLogin).CreateClient();
 
@@ -30,6 +34,8 @@ public class AuthPipelineTests : IDisposable
             // Set here, not inherited: a dev machine supplies it from local
             // config, CI has none, and dev-login 500s without it.
             .UseSetting("Auth:Username", "pipeline-test-user")
+            // Lowest cost bcrypt allows, so the login tests stay quick.
+            .UseSetting("Auth:PasswordHash", BCrypt.Net.BCrypt.HashPassword(Password, 4))
             .UseSetting("Auth:AllowDevLogin", allowDevLogin ? "true" : "false")
             // Set unconditionally (empty = unconfigured) so a dev machine's
             // backend.env can't make the "no key" tests pass or fail by accident.
@@ -138,5 +144,67 @@ public class AuthPipelineTests : IDisposable
     {
         var response = await Client("Development", allowDevLogin: true).PostAsync("/api/auth/dev-login", null);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    // ---- login attempts ------------------------------------------------------------
+
+    private static async Task<HttpStatusCode> Login(HttpClient client, string address, string password)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+        {
+            Content = JsonContent.Create(new { username = "pipeline-test-user", password }),
+        };
+        request.Headers.Add("CF-Connecting-IP", address);
+        return (await client.SendAsync(request)).StatusCode;
+    }
+
+    // Far more attempts than the ceiling over all clients: the ones refused by the
+    // client's own limit must not count towards it.
+    [Fact]
+    public async Task OneClientHammeringLoginDoesNotLockAnotherOut()
+    {
+        var client = Client("Production");
+        for (var i = 0; i < LoginRateLimit.Ceiling * 3; i++)
+        {
+            Assert.Equal(i < LoginRateLimit.PerClient ? HttpStatusCode.Unauthorized : HttpStatusCode.TooManyRequests,
+                await Login(client, "203.0.113.7", "wrong"));
+        }
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, await Login(client, "203.0.113.7", Password));
+        Assert.Equal(HttpStatusCode.OK, await Login(client, "198.51.100.4", Password));
+    }
+
+    [Fact]
+    public async Task ManyClientsTogetherStillMeetTheCeiling()
+    {
+        var client = Client("Production");
+        for (var i = 0; i < LoginRateLimit.Ceiling; i++)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, await Login(client, $"203.0.113.{i}", "wrong"));
+        }
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, await Login(client, "198.51.100.4", Password));
+        // Only login is limited here.
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/health")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("203.0.113.7", "192.0.2.5", "172.18.0.4", "203.0.113.7")]
+    [InlineData(null, "192.0.2.5", "172.18.0.4", "192.0.2.5")]
+    [InlineData(null, null, "172.18.0.4", "172.18.0.4")]
+    [InlineData(null, null, "::ffff:172.18.0.4", "172.18.0.4")]
+    [InlineData("not an address", null, "172.18.0.4", "172.18.0.4")]
+    [InlineData(null, null, null, "unknown")]
+    // Two addresses in one /64 are one client.
+    [InlineData("2001:db8:1:2::1", null, null, "20010DB800010002")]
+    [InlineData("2001:db8:1:2:ffff::9", null, null, "20010DB800010002")]
+    public void TheLoginLimitKnowsAClientBy(string? cloudflare, string? nginx, string? connection, string expected)
+    {
+        var context = new DefaultHttpContext();
+        if (cloudflare is not null) context.Request.Headers["CF-Connecting-IP"] = cloudflare;
+        if (nginx is not null) context.Request.Headers["X-Real-IP"] = nginx;
+        context.Connection.RemoteIpAddress = connection is null ? null : IPAddress.Parse(connection);
+
+        Assert.Equal(expected, LoginRateLimit.ClientKey(context));
     }
 }
