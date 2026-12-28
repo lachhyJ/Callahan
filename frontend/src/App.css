@@ -3074,6 +3074,13 @@ td {
   }
 }
 
+.session-hr-tooltip {
+  box-sizing: border-box;
+  width: max-content;
+  white-space: normal;
+  text-align: left;
+}
+
 .exercise-history-section {
   display: flex;
   flex-direction: column;

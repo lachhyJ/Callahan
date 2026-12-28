@@ -79,7 +79,8 @@ export default function SessionHeartRateChart({ stream, sets }) {
   const active = activeIdx == null ? null : { t: stream.t[activeIdx], bpm: stream.hr[activeIdx] }
   const activeBand = active && bands.find((b) => active.t > b.from && active.t <= b.to)
   const activeX = active ? xFor(active.t) : 0
-  const tooltipRight = activeX > WIDTH * 0.6
+  const activePct = (activeX / WIDTH) * 100
+  const tooltipRight = activePct > 50
 
   return (
     <div className="progression-chart session-hr-chart">
@@ -132,10 +133,12 @@ export default function SessionHeartRateChart({ stream, sets }) {
 
       {active && (
         <div
-          className="chart-tooltip"
+          className="chart-tooltip session-hr-tooltip"
           style={{
-            left: `${(activeX / WIDTH) * 100}%`,
+            left: `${activePct}%`,
             transform: tooltipRight ? 'translateX(-100%)' : 'none',
+            // A superset's name is long: wrap it in the room on this side.
+            maxWidth: `${tooltipRight ? activePct : 100 - activePct}%`,
           }}
         >
           <strong>{active.bpm} bpm</strong>
