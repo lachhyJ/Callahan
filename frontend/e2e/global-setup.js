@@ -28,8 +28,8 @@ async function devLoginWithRetry(api, attempts = 20, delayMs = 1500) {
   }
   throw new Error(
     `dev-login never succeeded after ${attempts} attempts: ${lastError}. Is the ` +
-      `backend running with ASPNETCORE_ENVIRONMENT=Development and ` +
-      `Auth__AllowDevLogin=true?`,
+      `backend running with ASPNETCORE_ENVIRONMENT=Development, ` +
+      `Auth__AllowDevLogin=true, Auth__Username and Auth__JwtSecret?`,
   )
 }
 

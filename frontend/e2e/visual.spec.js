@@ -90,7 +90,8 @@ for (const { name, path } of SCROLLED) {
     for (let i = 0; i < stops; i++) {
       await scroller.evaluate((el, top) => { el.scrollTo({ top, behavior: 'instant' }) }, i * step)
       await page.waitForTimeout(150) // let lazy/animated charts settle after the jump
-      await expect(page).toHaveScreenshot(`${name}-${i + 1}.png`)
+      // Soft, so one changed stop doesn't leave the ones below it uncompared.
+      await expect.soft(page).toHaveScreenshot(`${name}-${i + 1}.png`)
     }
   })
 }

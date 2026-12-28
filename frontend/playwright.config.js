@@ -4,12 +4,15 @@ import { ANCHOR } from './e2e/anchor.js'
 
 // Visual-regression baselines. Viewport is the iPhone 17 Pro Max logical size
 // (~/.claude/rules/ui-preview-verification.md) — 440x956, not Playwright's generic
-// "iPhone" preset — because that's where Lachlan actually reads this app.
+// "iPhone" preset — because that's where this app is actually read.
 const PHONE = { width: 440, height: 956 }
 
 export default defineConfig({
   testDir: './e2e',
-  fullyParallel: false, // one dev-DB-backed backend; avoid concurrent writes across tests
+  // One backend and one database behind every test, so nothing runs side by side.
+  // fullyParallel alone still lets spec files and the two projects overlap.
+  fullyParallel: false,
+  workers: 1,
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: [['html', { open: 'never' }]],
@@ -78,6 +81,10 @@ export default defineConfig({
         ASPNETCORE_ENVIRONMENT: 'Development',
         ConnectionStrings__Default: 'Data Source=App_Data/e2e.db',
         Auth__AllowDevLogin: 'true',
+        // Set here so the suite doesn't lean on a developer's user-secrets. Not a
+        // real secret: it signs tokens for this throwaway backend only.
+        Auth__Username: 'e2e',
+        Auth__JwtSecret: 'e2e-only-not-a-real-secret-long-enough-for-hs256',
         // Off the shared default (8080) — see the port-collision note on `use` above.
         ASPNETCORE_URLS: 'http://localhost:8099',
         // The frontend below runs on a non-default origin too, so it needs an
