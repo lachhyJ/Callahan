@@ -8,7 +8,7 @@ source "$(dirname "$0")/lib.sh"
 [ -f "$SIM_DIR/devtoken" ] || die "run up.sh first (it mints the dev token)"
 W="$ROOT/watch-app"; TOK="$W/source/GeneratedAuthToken.mc"
 CIQ="$HOME/Library/Application Support/Garmin/ConnectIQ"; SDK="$(cat "$CIQ/current-sdk.cfg")"
-cp "$TOK" "$SIM_DIR/GeneratedAuthToken.mc.orig" 2>/dev/null || cp "$PRIMARY/watch-app/source/GeneratedAuthToken.mc" "$SIM_DIR/GeneratedAuthToken.mc.orig"
+cp "$TOK" "$SIM_DIR/GeneratedAuthToken.mc.orig" 2>/dev/null || cp "$TOK.example" "$SIM_DIR/GeneratedAuthToken.mc.orig"
 cleanup() { git -C "$ROOT" apply -R "$ROOT/scripts/sim-env/watch-sim.patch" 2>/dev/null || true
             cp "$SIM_DIR/GeneratedAuthToken.mc.orig" "$TOK"; }
 trap cleanup EXIT
