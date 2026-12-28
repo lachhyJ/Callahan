@@ -33,7 +33,7 @@ Run modes:
                     scripts/ultimate-stream-explore/ — run this first to see
                     what resolution and metric keys Garmin actually returns.
   --dump-track      Like --dump-stream, but emits the projected
-                    {startEpochMs, samples:{t,lat,lon,spd}} shape the sync
+                    {startEpochMs, samples:{t,lat,lon,spd,hr?}} shape the sync
                     actually PUTs to Callahan (not the raw discovery dump).
   --force-laps      During the normal sync, re-fetch and re-PUT laps (or, with
   --force-tracks    --force-tracks, the GPS track) for every in-window
@@ -345,7 +345,7 @@ def to_strength_payload(activity):
     duration_s = activity.get("duration")
     start_local = activity.get("startTimeLocal", "")
     start_gmt = activity.get("startTimeGMT", "")
-    # date buckets by the calendar day Lachlan actually lifted on (local time -
+    # date buckets by the calendar day of the session (local time -
     # a late-night session could roll to a different GMT date). startedAt is
     # the matching signal against WorkoutSession.StartedAt, which the app
     # stores in UTC — using local time here compared a naive local clock
@@ -597,7 +597,7 @@ def cmd_dump(client, days):
 
 def cmd_dump_wellness(client, cdate):
     # Settles what the *installed* garminconnect version actually offers,
-    # separately from whether Lachlan's watch reports a given metric — two
+    # separately from whether the watch reports a given metric — two
     # different failure modes that otherwise look identical from outside.
     log(f"garminconnect version: {getattr(garminconnect, '__version__', 'unknown')}")
     log(f"available get_* methods: {sorted(m for m in dir(client) if m.startswith('get_'))}")
@@ -737,7 +737,7 @@ def _stream_targets(client, start, end, activity_id):
 
 
 def cmd_dump_track(client, start, end, activity_id):
-    """Emit the projected {startEpochMs, samples:{t,lat,lon,spd}} payload the
+    """Emit the projected {startEpochMs, samples:{t,lat,lon,spd,hr?}} payload the
     sync PUTs to Callahan, as one JSON array. No Callahan calls."""
     out = []
     for a in _stream_targets(client, start, end, activity_id):
@@ -761,7 +761,7 @@ def cmd_dump_track(client, start, end, activity_id):
 
 
 def fetch_wellness(client, cdate):
-    # Trimmed to the 4 calls that actually carry new information for us —
+    # Trimmed to the 5 calls that actually carry new information for us —
     # get_stats already includes resting HR and body battery high/low, so
     # get_rhr_day and get_body_battery (both probed by --dump-wellness for
     # completeness) would just be two more requests for data we already have.
@@ -1242,7 +1242,7 @@ def main():
                          help="With --dump-laps / --dump-stream: the Garmin activity ID to inspect (see --dump "
                               "for IDs). --dump-laps defaults to the most recent lap-synced activity in --days.")
     parser.add_argument("--dump-track", action="store_true",
-                         help="Like --dump-stream but emits the projected {startEpochMs, samples:{t,lat,lon,spd}} "
+                         help="Like --dump-stream but emits the projected {startEpochMs, samples:{t,lat,lon,spd,hr?}} "
                               "shape the sync PUTs to Callahan. Needs --activity-id or --start/--end.")
     parser.add_argument("--no-laps", action="store_true",
                          help="Skip lap syncing during the normal activity sync (laps are fetched by default "

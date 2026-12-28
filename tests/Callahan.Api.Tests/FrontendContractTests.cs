@@ -6,8 +6,8 @@ namespace Callahan.Api.Tests;
 // The frontend keeps its own label for each SetType (SET_TYPE_LABELS in
 // frontend/src/utils/format.js); a type added here without one renders as
 // "undefined" on every set row. Checked from this side because this is the side
-// that changes - the same approach scripts/ultimate-stream-explore/diagnose.py
-// takes to keep its constants in step with FieldGeometryOptions.
+// that changes - the same approach // scripts/ultimate-stream-explore/fieldgeometry_v2.py takes to keep its
+// constants in step with FieldGeometryOptions.
 public class FrontendContractTests
 {
     private static string RepoFile(string relative)

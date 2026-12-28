@@ -3,7 +3,7 @@
 Callahan has no in-app editor for workout templates, and that's deliberate,
 not a gap waiting to be filled. Program changes (what's in Workout 1/2/3,
 what sets/reps/rest/tempo each exercise targets) are decisions worth
-considering and cross-referencing carefully — the program PDF (or a
+considering and cross-referencing carefully — the program document (or a
 conversation working through the change) is the actual authoring surface.
 Callahan just needs to end up reflecting the decision once it's made.
 
@@ -31,21 +31,17 @@ host in an untracked `.env` (`PROGRAM_DOCS_HOST_PATH` — see `.env.example`)
 rather than committed here.
 
 The same folder syncs to the desktop Nextcloud client, so it's readable
-locally too; the local path is recorded in the machine-level
-`~/.claude/CLAUDE.md` rather than in this repo.
+locally too.
 
 Worth reading directly when a conversation needs the actual program content
 (exercise lists, rep ranges, run session protocols) rather than just being
-told what changed — read the PDF instead of guessing or asking for a
+told what changed — read the document instead of guessing or asking for a
 transcription.
 
 ## The trigger
 
-A cron job on the NAS (`check_program_pdf.sh`, in the app's data directory)
-checks the program PDF's mtime daily and sends a notification when it has
-changed. That's the cue to say "sync the PDF" or describe the change
-directly — no need to wait for or rely on the notification if you already
-know what changed.
+Hand the new document (or a description of the change) to a Claude thread and ask
+it to sync the program. Nothing watches the file.
 
 **Every new program version has three checks, even when no gym numbers
 changed:** the database tables (below), the warm-up heading, and the watch's
@@ -127,8 +123,7 @@ exercise merges, tempo backfill, notes backfill):
    foreign-key check, restart the backend.
 
    This guard exists because a read-modify-write race in this exact
-   workflow hard-deleted a real workout session (#94) on 2026-09-25 — see
-   `decisions.md` in the vault for the incident.
+   workflow hard-deleted a real workout session (#94) on 2026-09-25.
 
    **When Claude Code is doing this:** overwriting the live DB file (and
    sometimes the container stop/start) gets blocked by the harness's own

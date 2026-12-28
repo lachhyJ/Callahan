@@ -203,8 +203,7 @@ expires after 7 days and needs a re-run of ⌘R (wireless once the device is pai
 `POST /api/auth/dev-login` issues a real JWT for the app's single user with no
 password check. The route is only registered at all when **both**
 `ASPNETCORE_ENVIRONMENT=Development` and `Auth:AllowDevLogin=true` are set —
-deliberately two independent gates, in two different files (`docker-compose.yml` /
-`launchSettings.json` locally; neither is present in `backend.prod.env`), so a
+deliberately two independent settings, neither of them set in production, so a
 single misconfigured env var on the NAS can't accidentally expose it. This lets
 tooling (Claude Code's browser preview, etc.) verify authenticated pages without
 being handed the real password:
