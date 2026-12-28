@@ -1,10 +1,9 @@
 namespace Callahan.Api.Services;
 
 // Every "what is today" read goes through a TimeProvider rather than
-// DateTime.Now, so a test or a Playwright run can pin the date. Production
-// registers TimeProvider.System, whose local zone is the container's TZ
-// (Australia/Melbourne - see docker-compose.prod.yml), so behaviour there is
-// unchanged. Audit stamps (CreatedAt, DeletedAt, ...) stay on DateTime.UtcNow:
+// DateTime.Now, so a test or a Playwright run can pin the date. The app
+// registers UserTimeProvider, whose zone is the saved one, or the container's TZ
+// until one is saved. Audit stamps (CreatedAt, DeletedAt, ...) stay on DateTime.UtcNow:
 // nothing needs to pin those.
 public static class Clock
 {

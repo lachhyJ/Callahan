@@ -73,7 +73,7 @@ public class ClubSessionsController : ControllerBase
     }
 
     // The per-sample stream behind the session chart. Its own route so the list
-    // and summary reads never load the track blob for it. 204 when the session
+    // and summary replies don't carry it. 204 when the session
     // has no decodable track (nothing to draw).
     [HttpGet("{id}/stream")]
     public async Task<ActionResult<ClubSessionStreamDto>> GetStream(int id)
@@ -101,7 +101,7 @@ public class ClubSessionsController : ControllerBase
         var laps = await _db.ActivityLaps.AsNoTracking()
             .Where(l => l.ActivityId == id && l.StartTimeGmt != null)
             .ToListAsync();
-        // Filtered in memory: SQLite can't compare the decimal column server-side.
+        // In memory: one activity's laps are few.
         laps = laps.Where(l => (l.DurationSeconds ?? 0m) > 0m).OrderBy(l => l.StartTimeGmt).ToList();
         var epoch = DateTimeOffset.FromUnixTimeMilliseconds(row.Start.Value).UtcDateTime;
         int span = t[^1];

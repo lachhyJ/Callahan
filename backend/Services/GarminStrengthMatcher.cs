@@ -7,9 +7,8 @@ namespace Callahan.Api.Services;
 // Matches a Garmin strength-training activity to the WorkoutSession it
 // belongs to, so a synced activity enriches Callahan's own manually-logged
 // gym session rather than living as a disconnected record. Time-window
-// overlap only - there's no other signal to go on (Garmin doesn't know about
-// exercises/sets, and Callahan's sessions don't carry a Garmin-comparable
-// GPS/HR stream to cross-check against).
+// overlap only - there's no other signal to go on: Garmin doesn't know about
+// exercises/sets, and a session has no heart rate until this match gives it one.
 public static class GarminStrengthMatcher
 {
     // How far a WorkoutSession's StartedAt may sit from the Garmin activity's

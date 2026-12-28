@@ -1,6 +1,7 @@
 namespace Callahan.Api.Models;
 
-// Opt-in point-by-point analysis of one gameplay block. Keyed by the block's
+// Point-by-point analysis of one gameplay block, on or off per block (games
+// start on). Keyed by the block's
 // start rather than WatchBlock.Id, because a re-sync replaces the blocks.
 public class GameplayAnalysis
 {

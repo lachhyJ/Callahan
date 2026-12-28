@@ -25,7 +25,8 @@ public class ActivityTrack
     public int SampleCount { get; set; }
     public decimal? MedianSpacingSec { get; set; }
 
-    // {"t":[int seconds from StartEpochMs],"lat":[6dp],"lon":[6dp],"spd":[2dp m/s]}
-    // - the same shape the sync PUTs and the fixtures carry.
+    // {"t":[int seconds from StartEpochMs],"lat":[6dp],"lon":[6dp],"spd":[2dp m/s],"hr":[bpm or null]}
+    // - the same shape the sync PUTs and the fixtures carry. No "hr" key when the
+    // recording had no heart rate.
     public string SamplesJson { get; set; } = "";
 }

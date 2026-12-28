@@ -59,7 +59,7 @@ public class Activity
     // touch the Laps table.
     public decimal? HighSpeedDistanceM { get; set; }
 
-    // Rough cone spacing Lachlan paces out himself before a High Speed
+    // Rough cone spacing the athlete paces out before a High Speed
     // Intervals session - GPS/lap data can't give this directly (shuttle
     // turns make GPS distance an underestimate), so it's entered manually.
     public int? ConeDistanceM { get; set; }
@@ -93,7 +93,7 @@ public class Activity
     // re-running anything.
     public string? LapClassifierMethod { get; set; }
     public int? LapClassifierVersion { get; set; }
-    // Lachlan's answer to "was a warmup recorded?" for an Ultimate game: true
+    // The athlete's answer to "was a warmup recorded?" for an Ultimate game: true
     // = yes, false = no (he went straight in), null = don't know. When known it
     // fixes FieldGeometry's gameplay start instead of inferring it from
     // line-ups (see LapFieldClassifier.KnownGameplayStart). Never inferred from
@@ -127,13 +127,13 @@ public class Activity
     // Inert unless explicitly Include'd - it carries a ~100 KB blob.
     public ActivityTrack? Track { get; set; }
 
-    // Manual entry: the game's final score from Lachlan's own record, since
+    // Manual entry: the game's final score from the athlete's own record, since
     // Garmin has no concept of a team score. Gives "points played" a real
     // denominator. Both null until entered; entered as a pair.
     public int? FinalScoreFor { get; set; }
     public int? FinalScoreAgainst { get; set; }
 
-    // Lachlan's own post-game reflections. Separate from Notes, which the
+    // The athlete's own post-game reflections. Separate from Notes, which the
     // Garmin sync overwrites with the activity title on every re-sync; this
     // one is only ever written by PUT /reflection.
     public string? Reflection { get; set; }

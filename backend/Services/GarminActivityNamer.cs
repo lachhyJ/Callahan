@@ -10,8 +10,8 @@ namespace Callahan.Api.Services;
 //
 // Only Garmin's own default name ("Melbourne Ultimate Disc", "Melbourne
 // Running") or a name Callahan pushed earlier is ever replaced. A hand-typed
-// Garmin name carries what Callahan has no field for (opponent, which club at
-// a tryout, pod group, camp block), so it always wins.
+// Garmin name carries what Callahan has no field for (which club at a tryout,
+// pod group, camp block), so it always wins.
 //
 // The push itself happens in the sync container (garmin_sync.py
 // cmd_push_names), which checks the live Garmin name again before writing.

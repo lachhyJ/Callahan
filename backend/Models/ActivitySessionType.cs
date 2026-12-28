@@ -15,8 +15,8 @@ public class ActivitySessionType
 
     // The name Callahan gives a Garmin activity once this type is set on it
     // (see GarminActivityNamer). May hold `{club}` (the covering season's
-    // ClubName) and `{city}` (Garmin's locationName). Null means never rename:
-    // games are named by hand with the opponent, which Callahan doesn't know.
+    // ClubName) and `{city}` (Garmin's locationName). Null means no name
+    // of its own: a game's comes from its tournament and opponent instead.
     public string? GarminName { get; set; }
 
     // The same, used when this type is an extra tag after another ("Field 1 +

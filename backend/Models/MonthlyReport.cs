@@ -1,8 +1,9 @@
 namespace Callahan.Api.Models;
 
 // Snapshot storage for a computed monthly report. Before day 8 of the
-// following month, reports are computed live on every read (no row here) and
-// marked provisional by the controller. From day 8 onward, the first read
+// following month, reports are computed live on every read and marked
+// provisional by the controller (opening one stores a row, but only to keep
+// ViewedAt). From day 8 onward, the first read
 // for that month computes it once, stores the full DTO as JSON in
 // ReportJson, and every read after that returns the stored snapshot
 // unchanged — a lock is a real snapshot, not a flag over a still-recomputing

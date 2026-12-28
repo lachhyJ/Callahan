@@ -1,7 +1,7 @@
 namespace Callahan.Api.Services;
 
 // Picks an Ultimate session type for a freshly synced Garmin activity. The
-// title (stored in Notes) decides first because Lachlan's own naming is more
+// title (stored in Notes) decides first because a hand-typed name is more
 // specific than a time slot; the usual club slot only applies when the title
 // matches nothing. Returns a session type *name*; the caller resolves it to a
 // row and never calls this for an activity that already has a tag.
