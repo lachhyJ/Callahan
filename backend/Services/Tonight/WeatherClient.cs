@@ -9,7 +9,7 @@ namespace Callahan.Api.Services.Tonight;
 // This is a port of Moxie's weather.py (the briefings' weather line), kept to the same
 // rules so the widget and the briefing never disagree: BOM's unofficial API for
 // Australian coordinates, wttr.in by coordinates elsewhere or whenever BOM fails, the
-// home suburb when there is no location yet, the 8am-11pm window in the location's own
+// configured home when there is no location yet, the 8am-11pm window in the location's own
 // timezone. If weather.py changes, change this too. See the vault's decisions.md,
 // "Briefing weather follows the phone" (2026-11-13). Open-Meteo was tried for the
 // briefing and its forecast host timed out from the NAS, so it is not used here.
@@ -23,9 +23,7 @@ public class WeatherClient(HttpClient http, IConfiguration config, TimeProvider 
 {
     private const string Bom = "https://api.weather.bom.gov.au/v1";
     private const int StaleHours = 36;
-    private static readonly (double Lat, double Lon, string Place) Home = (-37.89, 145.07, "Murrumbeena");
-    // GPS rounding flips between these around home; the widget drops the place for them.
-    private static readonly HashSet<string> HomePlaces = new(StringComparer.OrdinalIgnoreCase) { "murrumbeena", "hughesdale", "bentleigh east" };
+    private static readonly Loc CityCentre = new(-37.81, 144.96, "Melbourne");
 
     // Rain-type words win over Windy, like the briefing.
     private static readonly Dictionary<string, string> BomWords = new()
@@ -66,19 +64,31 @@ public class WeatherClient(HttpClient http, IConfiguration config, TimeProvider 
         }
     }
 
-    private static WidgetTonightWeatherDto Finish(WidgetTonightWeatherDto w, string? note) =>
-        w with { Place = w.Place is { } p && HomePlaces.Contains(p) ? null : w.Place, Note = note };
+    private WidgetTonightWeatherDto Finish(WidgetTonightWeatherDto w, string? note) =>
+        w with { Place = w.Place is { } p && HomePlaces().Contains(p, StringComparer.OrdinalIgnoreCase) ? null : w.Place, Note = note };
 
     // ---- location -------------------------------------------------------------------
 
     private record Loc(double Lat, double Lon, string? Place);
+
+    // Set outside the repo, which is public. Without it, no location means the city centre.
+    private Loc Home() =>
+        double.TryParse(config["Tonight:HomeLat"], CultureInfo.InvariantCulture, out var lat)
+        && double.TryParse(config["Tonight:HomeLon"], CultureInfo.InvariantCulture, out var lon)
+            ? new Loc(lat, lon, HomePlaces().FirstOrDefault())
+            : CityCentre;
+
+    // Home first, then the neighbours GPS rounding flips to around it; the widget drops
+    // the place for all of them.
+    private string[] HomePlaces() =>
+        (config["Tonight:HomePlaces"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     // phone-location.json, written nightly by the phone's 3:25 am Shortcut through the
     // NAS's phone-loc gate. No file: home. Older than 36 h: still used, and the note says
     // how old, so a broken push shows up.
     private (Loc Loc, string? Note) LoadLocation()
     {
-        var home = new Loc(Home.Lat, Home.Lon, Home.Place);
+        var home = Home();
         var path = config["Tonight:LocationFile"] is { Length: > 0 } p ? p : "/app/PhoneLocation/phone-location.json";
         try
         {

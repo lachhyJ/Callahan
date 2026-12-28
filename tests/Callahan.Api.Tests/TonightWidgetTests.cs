@@ -186,9 +186,15 @@ public class TonightWidgetTests
         return path;
     }
 
-    private static WeatherClient Client(Canned handler, string locationFile, FakeTimeProvider time) =>
+    private static WeatherClient Client(Canned handler, string locationFile, FakeTimeProvider time, bool homeSet = true) =>
         new(new HttpClient(handler),
-            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Tonight:LocationFile"] = locationFile }).Build(),
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Tonight:LocationFile"] = locationFile,
+                ["Tonight:HomeLat"] = homeSet ? "-37.80" : "",
+                ["Tonight:HomeLon"] = homeSet ? "144.90" : "",
+                ["Tonight:HomePlaces"] = homeSet ? "Footscray, Seddon" : null,
+            }).Build(),
             time, NullLogger<WeatherClient>.Instance);
 
     // BOM reports instants; the widget wants the target day's hours in the location's zone.
@@ -247,9 +253,9 @@ public class TonightWidgetTests
         Assert.Equal(("Seattle", "Partly cloudy", 11, 15), (w.Place, w.Word, w.HighC, w.GustKmh));
         Assert.Null(w.RainWindow);
 
-        // Murrumbeena is home: the place is dropped, as in the briefing.
+// Home, or a neighbour GPS rounds to: the place is dropped, as in the briefing.
         var home = await Client(new Canned(u => (HttpStatusCode.OK, u.AbsolutePath.EndsWith("/daily") ? BomDaily : u.AbsolutePath.EndsWith("/hourly") ? BomHourly : BomMeta)),
-            LocationFile(time.GetUtcNow(), place: "Murrumbeena"), time).ForecastAsync(new DateOnly(2026, 12, 3), default);
+            LocationFile(time.GetUtcNow(), place: "seddon"), time).ForecastAsync(new DateOnly(2026, 12, 3), default);
         Assert.Null(home!.Place);
     }
 
@@ -261,7 +267,11 @@ public class TonightWidgetTests
 
         var none = await Client(handler, Path.Combine(Path.GetTempPath(), "no-such-location.json"), time).ForecastAsync(new DateOnly(2026, 12, 3), default);
         Assert.Null(none!.Note);
-        Assert.Contains(handler.Urls, u => u.Contains(WeatherClient.Geohash(-37.89, 145.07))); // home
+        Assert.Contains(handler.Urls, u => u.Contains(WeatherClient.Geohash(-37.80, 144.90))); // home
+
+        handler.Urls.Clear();
+        await Client(handler, Path.Combine(Path.GetTempPath(), "no-such-location.json"), time, homeSet: false).ForecastAsync(new DateOnly(2026, 12, 3), default);
+        Assert.Contains(handler.Urls, u => u.Contains(WeatherClient.Geohash(-37.81, 144.96))); // the city centre
 
         var stale = await Client(handler, LocationFile(time.GetUtcNow().AddHours(-72)), time).ForecastAsync(new DateOnly(2026, 12, 3), default);
         Assert.Equal("location 3d old", stale!.Note);
