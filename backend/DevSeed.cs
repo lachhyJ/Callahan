@@ -20,10 +20,11 @@ public static class DevSeed
     public static async Task<DateOnly> RunAsync(AppDbContext db, TimeProvider time)
     {
         db.ExerciseSets.RemoveRange(db.ExerciseSets);
-        db.WorkoutSessions.RemoveRange(db.WorkoutSessions);
+        // Soft-deleted rows too, or they outlive a reseed in Recently Deleted.
+        db.WorkoutSessions.RemoveRange(db.WorkoutSessions.IgnoreQueryFilters());
         db.ActivityLaps.RemoveRange(db.ActivityLaps);
         db.ActivityTracks.RemoveRange(db.ActivityTracks);
-        db.Activities.RemoveRange(db.Activities);
+        db.Activities.RemoveRange(db.Activities.IgnoreQueryFilters());
         db.Tournaments.RemoveRange(db.Tournaments);
         db.DailyWellness.RemoveRange(db.DailyWellness);
         db.MonthlyReports.RemoveRange(db.MonthlyReports);
