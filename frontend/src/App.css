@@ -171,7 +171,7 @@
 
 /* Free-provisioning re-sign nudge, directly under the TopBar so it can't be
    missed — the local notification (AppInfoPlugin.swift) is the half that
-   actually reaches Lachlan once the profile lapses and the app can no
+   still reaches the phone once the profile lapses and the app can no
    longer open at all; this is only reachable in the days before that. */
 .provisioning-banner {
   flex-shrink: 0;
@@ -6028,7 +6028,7 @@ td {
 
 /* ── Garmin Training Status band (/wellness) ──
    Hues follow Garmin Connect's own palette on purpose - the point of the tile
-   is that it reads like the screen Lachlan already watches. Mid-tone values
+   is that it reads like the Garmin screen the athlete already knows. Mid-tone values
    that hold up on both the light and dark backgrounds. */
 :root {
   --ts-productive:   #16a34a;

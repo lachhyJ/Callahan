@@ -435,7 +435,7 @@ function noteSlot(kind, body, request) {
 }
 
 // `rest` is the page's restTimer shape. The set's strings come from the same
-// helper as the Live Activity's, so the Garmin field shows exactly what it does.
+// helper as the Live Activity's, so the watch shows exactly what it does.
 export function scheduleRestTimer(durationSeconds, rest, suppressPush = false) {
   const body = {
     durationSeconds,
@@ -450,7 +450,7 @@ export function scheduleRestTimer(durationSeconds, rest, suppressPush = false) {
 }
 
 // Where the workout stands when a tick starts no rest (a non-last superset
-// member), so the Garmin field can follow along between rests. `rest` is a set
+// member), so the watch can follow along between rests. `rest` is a set
 // descriptor, spelled the same way scheduleRestTimer's is.
 export function postRestProgress(rest) {
   const body = {
@@ -719,13 +719,13 @@ export function startWatchRebuild() {
   return apiFetch('/api/watch-token/rebuild', { method: 'POST' })
 }
 
-// The block of the program the athlete is in: "InSeason" (Gym A/B) or "NoClub" (Gym 1/2/3).
-// Decides which gym templates the picker offers.
 // The next program review or test day from the Training calendar, or null.
 export function getNextMilestone() {
   return apiFetch('/api/milestones/next')
 }
 
+// The block of the program the athlete is in: "InSeason" (Gym A/B) or "NoClub" (Gym 1/2/3).
+// Decides which gym templates the picker offers.
 export function getTrainingMode() {
   return apiFetch('/api/training-mode')
 }

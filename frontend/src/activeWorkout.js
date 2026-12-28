@@ -56,11 +56,6 @@ export function earliestStartedAt(sessionKey, candidate) {
   return banked.getTime() < candidate.getTime() ? banked : candidate
 }
 
-// How many of an exercise's rows are warmups. They sit contiguously at the top
-// of the table (see setType in ActiveWorkoutPage), so the overall set number
-// alone says whether a set is a warmup: n <= warmupSets. Sent alongside
-// nextSetNumber/totalSets so every surface can show "W1/2" then "Set 1/4"
-// without the native card's number-advancing logic needing to know.
 // Manual set reordering. A set row is two things: the slot it sits in (its
 // number, last session's Previous for that number, the grey auto-fill that
 // comes from it) and what the athlete put into it (typed weight/reps/hold, the
@@ -261,19 +256,20 @@ export function nextSetDescriptor(exercises, fromIdx = 0, withFollowing = true) 
   return null
 }
 
-// What the lock-screen card should read once its own last set of an exercise
-// is ticked. The card can only count set numbers up; it cannot look ahead into
-// the workout, so without this it says "Last set done" straight through the
-// rest that follows. Null unless (ti, j) is that exercise's last remaining set;
-// `{ workoutDone: true }` when nothing at all is left after it. Built by ticking a copy and asking what the
-// ambient card would then describe — the same answer the app reaches on its
-// next sync, so the card doesn't jump when the webview wakes.
 function withTicked(exercises, ti, j) {
   return exercises.map((e, idx) =>
     idx !== ti ? e : { ...e, sets: e.sets.map((s, k) => (k === j ? { ...s, completed: true } : s)) }
   )
 }
 
+// What the lock-screen card should read once its own last set of an exercise
+// is ticked. The card can only count set numbers up; it cannot look ahead into
+// the workout, so without this it says "Last set done" straight through the
+// rest that follows. Null unless (ti, j) is that exercise's last remaining set;
+// `{ workoutDone: true }` when nothing at all is left after it. Built by
+// ticking a copy and asking what the ambient card would then describe — the same
+// answer the app reaches on its next sync, so the card doesn't jump when the
+// webview wakes.
 function followingDescriptor(exercises, ti, j) {
   const ex = exercises[ti]
   if (ex.sets.some((s, k) => k !== j && !s.completed)) return null
@@ -686,7 +682,7 @@ export function restDescriptorAfterSet(exercises, exIdx, setIdx) {
   //
   // Nothing left anywhere ahead: sameExercise then describes a set past the
   // end, which native reads as "Last set done". workoutDone says so outright,
-  // for surfaces (the Garmin field) that would otherwise show that phantom
+  // for surfaces (the watch) that would otherwise show that phantom
   // set's load.
   //
   // The rest still belongs to the exercise just finished: it describes the

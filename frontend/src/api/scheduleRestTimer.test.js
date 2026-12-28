@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { scheduleRestTimer } from './client'
 
-// The schedule payload is what the Garmin field polls, so it is the one place
+// The schedule payload is what the watch polls, so it is the one place
 // the short name replaces the full name. The in-app bar and Live Activity read
 // the full name off the rest-timer state, not this payload.
 describe('scheduleRestTimer', () => {

@@ -2,7 +2,7 @@
 // (the picker still requires a tap to confirm), so this stays a heuristic
 // rather than something that needs to be precise.
 //
-// Easy Aerobic Run is continuous, so its average pace is close to Lachlan's
+// Easy Aerobic Run is continuous, so its average pace is close to a
 // real easy pace (~5-6 min/km). High Speed Intervals and Speed & Acceleration
 // both involve real standing rest between reps, which drags the whole-session
 // average pace down well past that regardless of how fast the actual work

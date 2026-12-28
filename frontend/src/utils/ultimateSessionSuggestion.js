@@ -1,5 +1,5 @@
 // Coarse guess at an Ultimate activity's session type, from the Garmin event
-// title alone (stored in Notes) — Lachlan's own naming already encodes the
+// title alone (stored in Notes) — hand-typed names already encode the
 // type ("Throws- Solo", "Pod", "Club Training"). Running's suggestion uses
 // aggregate pace/duration because that signal actually correlates with
 // session type; neither exists for Ultimate, so that heuristic doesn't

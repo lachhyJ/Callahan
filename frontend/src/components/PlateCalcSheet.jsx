@@ -469,9 +469,9 @@ export default function PlateCalcSheet({
   })()
 
   // "What should my next jump be" — percentage suggestions off last
-  // session's weight for this exact set (matching how Lachlan already does
-  // this by hand: ~1.05x), each rounded to something the current equipment
-  // actually lets him load rather than a number that only exists on paper.
+  // session's weight for this exact set (what would otherwise be
+  // worked out by hand: ~1.05x), each rounded to something the current equipment
+  // can actually load rather than a number that only exists on paper.
   const hasPrevious = typeof previousTargetKg === 'number' && !Number.isNaN(previousTargetKg) && previousTargetKg > 0
   const smallestPlate = availablePlates.length > 0 ? Math.min(...availablePlates) : 1.25
   const progressionSuggestions =

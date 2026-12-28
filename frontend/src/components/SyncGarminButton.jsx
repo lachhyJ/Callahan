@@ -16,16 +16,16 @@ function summarise(result) {
   return result?.wellness ? 'Garmin + wellness synced.' : 'Garmin synced.'
 }
 
-// Shared by the Dashboard and the Games page. `variant="icon"` is a bare
-// icon button (Dashboard header) that reports its result via onResult so the
-// host places the message; the default `labelled` variant shows its own
-// transient result line (Games header). onSynced refetches the host's data.
 // Kept non-interactive for a beat after a sync finishes so a frustrated
 // double/triple-tap can't fire a second (pointless, though harmless) run.
 // Matches how long the result line stays up, so the button re-enables just
 // as the "Synced …" confirmation fades rather than sitting dead afterwards.
 const COOLDOWN_MS = 6000
 
+// Shared by the Dashboard and the Games page. `variant="icon"` is a bare
+// icon button (Dashboard header) that reports its result via onResult so the
+// host places the message; the default `labelled` variant shows its own
+// transient result line (Games header). onSynced refetches the host's data.
 export default function SyncGarminButton({ variant = 'labelled', onSynced, onResult }) {
   const [syncing, setSyncing] = useState(false)
   const [cooling, setCooling] = useState(false)

@@ -489,7 +489,7 @@ describe('superset grouping', () => {
   // The case that actually distinguishes "current owner" from a permanent
   // "always the first member": here the FIRST member is the short one, and
   // it's exhausted first while the second, longer member still has sets left
-  // — exactly the scenario Lachlan hit gym-testing (3 sets/45s into 5
+  // — exactly the scenario a real gym session hit (3 sets/45s into 5
   // sets/150s). Ownership must shift to the second member once the first is
   // done, not keep using the first member's now-irrelevant duration.
   function firstMemberExhaustedFirstGym() {

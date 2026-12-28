@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearRestProgress, postRestProgress } from './client'
 
-// The progress payload is what the Garmin field shows between rests, so it is
+// The progress payload is what the watch shows between rests, so it is
 // spelled with the same slot strings as a scheduled rest and, like it, prefers
 // the short exercise name.
 describe('postRestProgress', () => {

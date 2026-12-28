@@ -161,7 +161,7 @@ fetch, and `usage.js` records navigation events.
 
 Pure logic — plate maths, date handling, session-type inference, formatting — lives in
 plain modules with unit tests. A few components are tested by server-rendering them, with
-no jsdom, and a Playwright suite compares screenshots of every screen.
+no jsdom, and a Playwright suite compares screenshots of the main screens.
 
 `dateUtils.js` is worth calling out. Every date helper here is pure-local or pure-UTC for
 its whole parse-manipulate-format round trip, never mixed, and session dates are stamped

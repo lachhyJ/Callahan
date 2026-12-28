@@ -79,9 +79,9 @@ export default defineConfig({
     },
   },
   test: {
-    // Plain node — everything under test is pure logic. Component tests would
-    // need jsdom; there aren't any yet, and the bugs worth catching here have
-    // been in date maths and formatting rather than in rendering.
+    // Plain node, no jsdom: most of what's tested is pure logic, and components
+    // are tested by server-rendering them. Anything that needs effects or events
+    // belongs in e2e.
     environment: 'node',
     include: ['src/**/*.test.{js,jsx}'],
   },

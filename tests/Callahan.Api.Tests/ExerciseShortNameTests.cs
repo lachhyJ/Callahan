@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Callahan.Api.Tests;
 
-// ShortName is the label the Garmin field shows when Name runs long. Null means
+// ShortName is the label the watch shows when Name runs long. Null means
 // "use Name", so the invariants are: a blank or whitespace value is stored as
 // null (never an empty string the client would mistake for a real label), it is
 // trimmed, an unknown exercise is a 404, and the stats read hands it back.

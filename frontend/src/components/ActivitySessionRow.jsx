@@ -33,7 +33,7 @@ function currentTags(activity) {
 // session-type list's own naming (backend/Data/AppDbContext.cs seed data).
 const HIGH_SPEED_INTERVALS_TYPE_NAME = 'High Speed Intervals'
 
-// Cone spacing is a fixed number Lachlan paces out himself before a session
+// Cone spacing is a fixed number the athlete paces out before a session
 // - GPS/lap data can't give it directly (shuttle turns make GPS distance an
 // underestimate on this kind of session). Shown alongside the lap-derived
 // HighSpeedDistanceKm rather than combined into one number, since they're

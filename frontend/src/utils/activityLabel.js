@@ -14,8 +14,8 @@ export function activityParts(activity) {
     // field session reads as a length of time, as on the club-session page.
     const length = formatHoursMinutes(activity.durationSeconds)
     // Garmin's auto-title for the sport is "<City> Ultimate Disc" (e.g.
-    // "Melbourne Ultimate Disc") - not a name Lachlan chose, so treat it as
-    // unnamed. A title he set himself is kept as-is.
+    // "Melbourne Ultimate Disc") - not a name anyone chose, so treat it as
+    // unnamed. A hand-typed title is kept as-is.
     let name = activity.notes?.trim() || 'Ultimate'
     if (/ultimate disc$/i.test(name)) name = 'Ultimate'
     const category = activity.activitySessionTypeName

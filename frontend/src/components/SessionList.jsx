@@ -6,12 +6,6 @@ import { workoutLabel } from '../utils/workoutLabel'
 import { formatTimeOfDay } from '../dateUtils'
 import { formatSessionDuration } from '../utils/format'
 
-// Compact preview, deliberately lighter than History's full log entries —
-// used anywhere someone's just checking "what did I do that day/week"
-// (the day-detail sheet). Runs and
-// Ultimate activities are classifiable here too, via the same picker as
-// History, so this doesn't become a second, weaker place to see an activity
-// that can't actually be tagged.
 // Start time as epoch ms, or null. Activities carry Garmin's wall-clock
 // StartTimeLocal (no zone suffix, so it parses as device-local); workouts
 // carry StartedAt. Comparing absolute times keeps a 00:30 session, which
@@ -34,6 +28,11 @@ export function inDayOrder(workouts, runs) {
     .sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || a.i - b.i)
 }
 
+// Compact preview, deliberately lighter than History's full log entries — used
+// anywhere someone's just checking "what did I do that day/week" (the day-detail
+// sheet). Runs and Ultimate activities are classifiable here too, via the same
+// picker as History, so this doesn't become a second, weaker place to see an
+// activity that can't actually be tagged.
 export default function SessionList({ workouts, runs, onLinkClick }) {
   const [overrides, setOverrides] = useState({})
   const { sessionTypes, openPickerId, togglePicker, saveSessionTags, setConeDistance } = useActivityClassification(

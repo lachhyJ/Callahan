@@ -5,8 +5,8 @@ import { isoDate, startOfWeek, trainingDayIso, formatDateMedium } from '../dateU
 const DAY_INITIALS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 
 // The rules the plan is arranged around, stated rather than computed. The app
-// doesn't know Lachlan's shifts, so it can't tell him which session to drop —
-// but it can make sure he isn't deciding from memory.
+// doesn't know the athlete's shifts, so it can't say which session to drop — but
+// it can make sure that isn't decided from memory.
 const RULES = [
   'In-season, Gym A is Monday and Gym B is Friday, both heavy legs. Off-season (any week without club), Gym 1 → 2 → 3 is week order. Either way the spacing is what keeps a heavy leg day off the front of a field session.',
   'Missed a gym session? The next gym session is the one you missed, not the scheduled one. One-gym weeks happen: do the template that is due.',
@@ -373,8 +373,6 @@ export default function PlanPage() {
       setRefreshing(false)
     }
   }
-  // Routine items are seed content, not week-scoped — fetched once, not on
-  // every week change.
 
   function shiftWeek(deltaDays) {
     const d = new Date(`${weekStart}T00:00:00`)

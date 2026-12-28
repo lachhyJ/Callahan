@@ -56,14 +56,14 @@ function buildMonthGrid(year, month) {
   return weeks
 }
 
-// Rolling window: `weekCount` Monday-first weeks ending with the week that
-// contains `anchorDate`. Every cell is a real date (no leading/trailing blanks),
-// so the grid height is fixed regardless of where month boundaries fall.
 // Local midnight of the current training day, as a Date.
 function trainingDayDate() {
   return new Date(`${trainingDayIso()}T00:00:00`)
 }
 
+// Rolling window: `weekCount` Monday-first weeks ending with the week that
+// contains `anchorDate`. Every cell is a real date (no leading/trailing blanks),
+// so the grid height is fixed regardless of where month boundaries fall.
 function buildRollingWeeks(anchorDate, weekCount = 6) {
   const endWeekStart = startOfWeek(anchorDate)
   const weeks = []
