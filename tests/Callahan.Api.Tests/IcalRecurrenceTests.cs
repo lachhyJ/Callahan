@@ -135,6 +135,39 @@ public class IcalRecurrenceTests
         Assert.Equal(0, unsupported);
     }
 
+    // A series whose first date "ends" in 9999: the later dates still show, without an end.
+    [Theory]
+    [InlineData("DTEND;TZID=Australia/Melbourne:99991231T235959")]
+    [InlineData("DTEND;TZID=Australia/Melbourne:00010101T000000")]
+    public void ASeriesWithAnAbsurdEndKeepsItsDatesAndLosesTheEnd(string dtend)
+    {
+        var e = Assert.Single(IcalEventParser.ParseInRange(
+            Series("FREQ=WEEKLY", extra: dtend), Melbourne, Mon, Mon.AddDays(6), out _));
+        Assert.Equal(new DateTime(2026, 11, 26, 19, 0, 0), e.Start);
+        Assert.Null(e.End);
+    }
+
+    // Dates at either end of what a DateTime holds, where adding a length or stepping back
+    // to the training day overflows. The event itself is far outside any week; what matters
+    // is that the ordinary series beside it still comes through.
+    [Theory]
+    [InlineData("DTSTART;VALUE=DATE:99991231")]
+    [InlineData("DTSTART:99991231T233000\nDURATION:PT1H")]
+    [InlineData("DTSTART:99991231T233000Z")]
+    [InlineData("DTSTART:00010101T010000")]
+    [InlineData("DTSTART;VALUE=DATE:99991231\nRRULE:FREQ=WEEKLY")]
+    [InlineData("DTSTART:00010101T010000\nRRULE:FREQ=DAILY")]
+    public void AnEventAtTheEdgeOfTimeDoesNotTakeTheOthersWithIt(string when)
+    {
+        var bad = $"BEGIN:VEVENT\nUID:edge\nSUMMARY:Edge\n{when}\nEND:VEVENT";
+        var day = Assert.Single(Expand(Series("FREQ=WEEKLY", more: bad)));
+        Assert.Equal("Chilly training", day.Title);
+
+        var ordinary = "BEGIN:VEVENT\nUID:gym\nSUMMARY:Gym 1\nDTSTART:20261124T070000\nEND:VEVENT";
+        var parsed = IcalEventParser.Parse($"BEGIN:VCALENDAR\n{bad}\n{ordinary}\nEND:VCALENDAR", Melbourne);
+        Assert.Contains(parsed, e => e.Title == "Gym 1");
+    }
+
     [Fact]
     public void TheTrainingCalendarsParseStillSkipsSeries()
     {

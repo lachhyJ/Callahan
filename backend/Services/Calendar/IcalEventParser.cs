@@ -51,11 +51,14 @@ public static class IcalEventParser
             }
 
             if (Cancelled(p) || !p.TryGetValue("UID", out var uid) || !p.TryGetValue("DTSTART", out var dtstart)) continue;
-            if (Start(dtstart.Value, userZone) is not { } first) continue;
+            if (EventStart(dtstart.Value, userZone) is not { } first) continue;
             var allDay = dtstart.Value.Trim().Length == 8;
             var title = p.TryGetValue("SUMMARY", out var s) ? Unescape(s.Value).Trim() : "";
             var location = LocationOf(p);
-            var length = EndOf(p, first, userZone, allDay) is { } firstEnd ? firstEnd - first : (TimeSpan?)null;
+            // Added to every later date, so an absurd DTEND is no end at all, as an absurd
+            // DURATION is.
+            var length = EndOf(p, first, userZone, allDay) - first;
+            if (length < TimeSpan.Zero || length > MaxLength) length = null;
             var excluded = p.ExDates
                 .SelectMany(v => v.Split(','))
                 .Select(v => Start(v, userZone))
@@ -214,11 +217,18 @@ public static class IcalEventParser
         return utc ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(dt, DateTimeKind.Utc), zone) : dt;
     }
 
+    // DTSTART, or null for a date so close to either end of what a DateTime holds that
+    // adding a length to it, or stepping back to the training day, would overflow. That
+    // one event is skipped; thrown from here it would fail the whole calendar read, and
+    // the Plan page and Tonight widget with it.
+    private static DateTime? EventStart(string raw, TimeZoneInfo zone) =>
+        Start(raw, zone) is { Year: > 1 and < 9998 } start ? start : null;
+
     private static CalendarEvent? Build(Props p, TimeZoneInfo zone, string? etag, string? href, string raw)
     {
         if (!p.TryGetValue("UID", out var uid) || string.IsNullOrWhiteSpace(uid.Value)) return null;
         if (p.ContainsKey("RRULE") || Cancelled(p)) return null;
-        if (!p.TryGetValue("DTSTART", out var dtstart) || Start(dtstart.Value, zone) is not { } start) return null;
+        if (!p.TryGetValue("DTSTART", out var dtstart) || EventStart(dtstart.Value, zone) is not { } start) return null;
 
         var title = p.TryGetValue("SUMMARY", out var s) ? Unescape(s.Value) : "";
         var allDay = dtstart.Value.Trim().Length == 8;
@@ -245,6 +255,8 @@ public static class IcalEventParser
         return allDay ? start.AddDays(1) : null;
     }
 
+    private static readonly TimeSpan MaxLength = TimeSpan.FromDays(366);
+
     // The simple forms Calendar writes: PT1H, PT45M, P1D, P1W, PT1H30M.
     private static TimeSpan? Duration(string v)
     {
@@ -253,7 +265,7 @@ public static class IcalEventParser
         if (!m.Success) return null;
         // Bounded so a malformed value is one event without an end, never an overflow
         // that fails the whole calendar read (and the Plan page with it).
-        const long maxSeconds = 366L * 86400;
+        var maxSeconds = (long)MaxLength.TotalSeconds;
         long total = 0;
         long[] scale = [7 * 86400, 86400, 3600, 60, 1];
         for (var i = 1; i <= 5; i++)
