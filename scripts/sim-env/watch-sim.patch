@@ -10,7 +10,7 @@ index 93a6988..7d7f05a 100644
          _breatherId += 1;
          _breatherMs = System.getTimer();
          _link.send({
-@@ -165,7 +166,7 @@ class GymTick {
+@@ -165,8 +166,8 @@ class GymTick {
          var last = _pingMs;
          if (_awaitingPong && last != null && now - last >= PING_REPLY_MS) {
              _awaitingPong = false;
@@ -18,7 +18,8 @@ index 93a6988..7d7f05a 100644
 +            appSilent = false; // SIM TEST PATCH
          }
          // Pinged through the rest too, so a lost phone shows before it is needed.
-         var waiting = _rest.state == GymRest.IDLE || _rest.state == GymRest.REST || tickable();
+         var every = _rest.state == GymRest.REST ? PING_RESTING_MS : PING_EVERY_MS;
+         // On every screen, a timed hold included: the phone shows the watch app as
 diff --git a/watch-app/source/PhoneLink.mc b/watch-app/source/PhoneLink.mc
 index 4ea436f..50c801a 100644
 --- a/watch-app/source/PhoneLink.mc

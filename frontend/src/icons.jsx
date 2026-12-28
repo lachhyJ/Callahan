@@ -175,3 +175,15 @@ export function SyncIcon(props) {
     </svg>
   )
 }
+
+// The shape differs with the state as well as the colour: tick, plain, slashed.
+export function WatchIcon({ state, ...props }) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect x="6" y="6" width="12" height="12" rx="4" />
+      <path d="M9 6l.6-3.5h4.8L15 6M9 18l.6 3.5h4.8L15 18" />
+      {state === 'live' && <path d="M9.3 12.2l1.9 1.9 3.5-3.8" />}
+      {state === 'off' && <path d="M4 4l16 16" />}
+    </svg>
+  )
+}

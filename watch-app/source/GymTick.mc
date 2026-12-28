@@ -168,9 +168,10 @@ class GymTick {
             appSilent = true;
         }
         // Pinged through the rest too, so a lost phone shows before it is needed.
-        var waiting = _rest.state == GymRest.IDLE || _rest.state == GymRest.REST || tickable();
         var every = _rest.state == GymRest.REST ? PING_RESTING_MS : PING_EVERY_MS;
-        if (waiting && status != SENDING && connected()
+        // On every screen, a timed hold included: the phone shows the watch app as
+        // closed when the pings stop.
+        if (status != SENDING && connected()
                 && (last == null || now - last >= every)) {
             _pingMs = now;
             _awaitingPong = true;

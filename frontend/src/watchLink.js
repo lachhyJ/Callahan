@@ -12,6 +12,13 @@ export function getWatchName() {
   return WatchLink.status().then((s) => s.watch ?? '').catch(() => null)
 }
 
+// 'live', 'closed' or 'off' (see WatchLink.swift); null with no watch picked, on
+// the web, or on a native build from before it.
+export function getWatchState() {
+  if (!isNative) return Promise.resolve(null)
+  return WatchLink.status().then((s) => s.state ?? null).catch(() => null)
+}
+
 // Opens Garmin Connect, which hands the chosen watch back to the app.
 export function connectWatch() {
   WatchLink.connect().catch(() => {})

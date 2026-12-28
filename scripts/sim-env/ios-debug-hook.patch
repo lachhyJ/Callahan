@@ -1,16 +1,39 @@
 diff --git a/frontend/ios/App/App/WatchLink.swift b/frontend/ios/App/App/WatchLink.swift
 --- a/frontend/ios/App/App/WatchLink.swift
 +++ b/frontend/ios/App/App/WatchLink.swift
-@@ -49,6 +49,27 @@
+@@ -27,6 +27,7 @@
+     private static let heardFor: TimeInterval = 35
+     /// When the watch app last sent anything. Main thread only.
+     private var lastHeard: Date?
++    private var simConnected = false
+ 
+     /// The picked watch's name, or nil.
+     var watchName: String? { saved?.friendlyName }
+@@ -35,7 +36,8 @@
+     /// nil with no watch picked.
+     var state: String? {
+         guard let device = saved, initialised else { return nil }
+-        guard ConnectIQ.sharedInstance().getDeviceStatus(device) == .connected else { return "off" }
++        _ = device
++        guard simConnected else { return "off" }
+         let heard = lastHeard.map { Date().timeIntervalSince($0) < Self.heardFor } ?? false
+         return heard ? "live" : "closed"
+     }
+@@ -62,6 +64,32 @@
      }
  
      func handle(url: URL) {
-+        // SIM TEST HOOK (scripts/sim-env), never committed: callahan://debug-breather?ex=&set=&of=
++        // SIM TEST HOOK (scripts/sim-env), never committed: callahan://debug-bt?on=1 and
++        // callahan://debug-ping stand in for the watch's Bluetooth link and a message from it.
++        if url.host == "debug-bt" { simConnected = url.query == "on=1"; return }
++        if url.host == "debug-ping" { lastHeard = Date(); return }
++        // callahan://debug-breather?ex=&set=&of=
 +        // runs the handler a watch "breather" message reaches, without Bluetooth.
 +        // callahan://debug-pick?name= stands in for Garmin Connect's answer.
 +        if url.host == "debug-pick" {
 +            let name = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value
 +            let device = IQDevice(id: UUID(), modelName: "Simulated", friendlyName: name)!
++            initialise()
 +            DispatchQueue.main.async { self.confirm(device) { self.pick(device) } }
 +            return
 +        }

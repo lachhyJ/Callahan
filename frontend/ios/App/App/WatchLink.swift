@@ -23,9 +23,22 @@ final class WatchLink: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate {
     private let askedKey = "callahan.watch.askedAt"
     private static let pickWindow: TimeInterval = 300
     private var initialised = false
+    /// The watch app pings every 15s out of a rest, so one may be missed.
+    private static let heardFor: TimeInterval = 35
+    /// When the watch app last sent anything. Main thread only.
+    private var lastHeard: Date?
 
     /// The picked watch's name, or nil.
     var watchName: String? { saved?.friendlyName }
+
+    /// "live" (the watch app is talking), "closed" (Bluetooth only) or "off";
+    /// nil with no watch picked.
+    var state: String? {
+        guard let device = saved, initialised else { return nil }
+        guard ConnectIQ.sharedInstance().getDeviceStatus(device) == .connected else { return "off" }
+        let heard = lastHeard.map { Date().timeIntervalSince($0) < Self.heardFor } ?? false
+        return heard ? "live" : "closed"
+    }
 
     private var saved: IQDevice? {
         guard let parts = UserDefaults.standard.stringArray(forKey: deviceKey), parts.count == 3,
@@ -77,6 +90,7 @@ final class WatchLink: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate {
 
     private func pick(_ device: IQDevice) {
         UserDefaults.standard.removeObject(forKey: askedKey)
+        lastHeard = nil
         UserDefaults.standard.set([device.uuid.uuidString, device.modelName, device.friendlyName], forKey: deviceKey)
         diary("picked \(device.friendlyName ?? "?")")
         register(device)
@@ -105,7 +119,10 @@ final class WatchLink: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate {
 
     func receivedMessage(_ message: Any!, from app: IQApp!) {
         guard let body = message as? [String: Any], let command = body["cmd"] as? String, let app else { return }
-        DispatchQueue.main.async { self.handle(command, body, from: app) }
+        DispatchQueue.main.async {
+            self.lastHeard = Date()
+            self.handle(command, body, from: app)
+        }
     }
 
     private func handle(_ command: String, _ body: [String: Any], from app: IQApp) {
@@ -215,7 +232,11 @@ public class WatchLinkPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func status(_ call: CAPPluginCall) {
-        call.resolve(["watch": WatchLink.shared.watchName ?? ""])
+        DispatchQueue.main.async {
+            var result: JSObject = ["watch": WatchLink.shared.watchName ?? ""]
+            if let state = WatchLink.shared.state { result["state"] = state }
+            call.resolve(result)
+        }
     }
 
     @objc func connect(_ call: CAPPluginCall) {

@@ -6860,3 +6860,40 @@ td {
 .pe-edits { margin: 0; padding: 0; list-style: none; }
 .pe-edits li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); border-bottom: 1px solid var(--border); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .pe-edits .game-text-btn { min-height: 44px; min-width: 44px; touch-action: manipulation; }
+
+/* Looks like an indicator, not a control: no chrome, though a tap explains it. */
+.active-workout-header-actions .watch-status {
+  position: relative;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  padding: 0;
+  background: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+}
+
+.watch-status-live { color: var(--success-text); }
+.watch-status-closed { color: var(--warning-text); }
+.watch-status-off { color: var(--text); }
+
+.watch-status-label {
+  position: absolute;
+  top: calc(100% + var(--space-2xs));
+  right: 0;
+  z-index: var(--z-sticky);
+  white-space: nowrap;
+  padding: var(--space-2xs) var(--space-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text-h);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}

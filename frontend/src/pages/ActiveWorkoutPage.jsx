@@ -21,6 +21,8 @@ import { formatElapsed } from '../utils/format'
 import AudioDiary from '../components/AudioDiary'
 import WarmupPanel from '../components/WarmupPanel'
 import RestBar from '../components/RestBar'
+import WatchStatus from '../components/WatchStatus'
+import { useWatchState } from '../useWatchState'
 import ExerciseCard from '../components/ExerciseCard'
 import ExercisePickerSheet from '../components/ExercisePickerSheet'
 import FinishSummary from '../components/FinishSummary'
@@ -220,6 +222,7 @@ export default function ActiveWorkoutPage() {
     }
   }, [])
 
+  const watchState = useWatchState()
   const { restTimer, startRestTimer, adjustRest, skipRest, postProgress, endRestForSession, resumeRestForSession, endWatchWorkout } = useRestTimer({
     sessionKey, now, exercises, setExercises, startedAt, templateName, templateSubtitle, finishers, workoutDoneLabel,
   })
@@ -1068,6 +1071,7 @@ export default function ActiveWorkoutPage() {
       <div className={showMiniBar ? 'mini-progress-bar visible' : 'mini-progress-bar'}>
         <span>{formatElapsed(now - startedAt)}</span>
         <div className="active-workout-header-actions">
+          <WatchStatus state={watchState} />
           {rearrangeToggle}
           <button
             type="button"
@@ -1091,6 +1095,7 @@ export default function ActiveWorkoutPage() {
           )}
         </div>
         <div className="active-workout-header-actions">
+          <WatchStatus state={watchState} />
           {rearrangeToggle}
           <button
             type="button"
