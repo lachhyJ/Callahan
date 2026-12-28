@@ -1,7 +1,5 @@
-import Toybox.Activity;
 import Toybox.Graphics;
 import Toybox.Lang;
-import Toybox.System;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
@@ -59,11 +57,9 @@ class FieldView extends WatchUi.View {
         dc.clear();
         var cx = dc.getWidth() / 2;
         var j = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
-        var info = Activity.getActivityInfo();
-        var hr = (info != null && info.currentHeartRate != null) ? info.currentHeartRate as Number : null;
-        var clock = System.getClockTime();
+        var hr = HeartGauge.rate();
 
-        dc.drawText(cx, 44, Graphics.FONT_TINY, clock.hour.format("%d") + ":" + clock.min.format("%02d"), j);
+        dc.drawText(cx, 44, Graphics.FONT_TINY, Fmt.timeOfDay(), j);
 
         var step = _field.current();
         var title = step == null ? "Plan done" : _field.name(step);

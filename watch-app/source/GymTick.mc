@@ -8,7 +8,7 @@ import Toybox.Time;
 //
 // Messages out: {"cmd" => "done", "id", "ex", "set", "of", "at"},
 // {"cmd" => "rest", "ex", "set", "of", "left"}, {"cmd" => "breather", "id", "ex", "set", "of"} and
-// {"cmd" => "ping"}. In: {"cmd" => "done", "id", "ok"}, {"cmd" => "breather", "id", "ok"} and {"cmd" => "pong"}.
+// {"cmd" => "ping", "left"} ("left" in ms, -1 with no rest running). In: {"cmd" => "done", "id", "ok"}, {"cmd" => "breather", "id", "ok"} and {"cmd" => "pong"}.
 // "ex", "set" and "of" name the slot, so the phone can refuse a press for a set
 // it has already moved past.
 class GymTick {

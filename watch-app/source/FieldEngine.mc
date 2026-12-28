@@ -208,6 +208,10 @@ module Buzz {
     function stop() as Void { play([[100, 1200]]); }
     // A lap press taken back.
     function undone() as Void { play([[100, 120], [0, 120], [100, 120], [0, 120], [100, 120]]); }
+    // Gym rest over.
+    function restOver() as Void { play([[50, 1000], [0, 300], [50, 1000]]); }
+    // The phone didn't mark the set done. Short hard pulses, unlike the rest's two long ones.
+    function failed() as Void { play([[100, 150], [0, 100], [100, 150], [0, 100], [100, 150], [0, 100], [100, 150]]); }
 
     function play(parts as Array<Array<Number>>) as Void {
         if (!(Attention has :vibrate)) { return; }

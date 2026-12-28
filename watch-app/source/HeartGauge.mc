@@ -1,3 +1,4 @@
+import Toybox.Activity;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.UserProfile;
@@ -15,6 +16,12 @@ module HeartGauge {
     const FROM = 220;
     const TO = 140;
     const WIDTH = 10;
+
+    // The current rate, or null while the sensor has none.
+    function rate() as Number? {
+        var info = Activity.getActivityInfo();
+        return (info != null && info.currentHeartRate != null) ? info.currentHeartRate as Number : null;
+    }
 
     function draw(dc as Graphics.Dc, hr as Number?) as Void {
         var zones = UserProfile.getHeartRateZones(UserProfile.HR_ZONE_SPORT_GENERIC);

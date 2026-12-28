@@ -91,6 +91,12 @@ class GpsStatus {
 }
 
 module Fmt {
+    // "14:05"
+    function timeOfDay() as String {
+        var t = System.getClockTime();
+        return t.hour.format("%d") + ":" + t.min.format("%02d");
+    }
+
     function km(m as Float) as String {
         return (m / 1000.0).format("%.2f");
     }

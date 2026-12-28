@@ -1,4 +1,3 @@
-import Toybox.Activity;
 import Toybox.Graphics;
 import Toybox.System;
 import Toybox.Lang;
@@ -16,13 +15,11 @@ class RecordView extends WatchUi.View {
     static const HR_MAX_WIDTH = 76;
     var page as Number = 0;
     private var _engine as BlockEngine;
-    private var _gps as GpsStatus;
     private var _timer as Timer.Timer = new Timer.Timer();
 
-    function initialize(engine as BlockEngine, gps as GpsStatus) {
+    function initialize(engine as BlockEngine) {
         View.initialize();
         _engine = engine;
-        _gps = gps;
     }
 
     function onShow() as Void { _timer.start(method(:tick), 1000, true); }
@@ -48,8 +45,7 @@ class RecordView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
         var j = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
-        var info = Activity.getActivityInfo();
-        var hr = (info != null && info.currentHeartRate != null) ? info.currentHeartRate as Number : null;
+        var hr = HeartGauge.rate();
         var gameplay = _engine.isGameplay();
 
         HeartGauge.draw(dc, hr);
@@ -64,7 +60,6 @@ class RecordView extends WatchUi.View {
 
         var cx = 278;
         var top = 227;
-        var clock = System.getClockTime();
         // Lap (or point) count shares the top line with the clock, so the
         // block name has its line to itself and never clips. The clock is
         // white and a size up: light grey XTINY was hard to read in daylight.
@@ -97,7 +92,7 @@ class RecordView extends WatchUi.View {
             headingFont = Graphics.FONT_LARGE;
         }
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(top - 8, 62, Graphics.FONT_TINY, clock.hour.format("%d") + ":" + clock.min.format("%02d"),
+        dc.drawText(top - 8, 62, Graphics.FONT_TINY, Fmt.timeOfDay(),
             Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(countColour, Graphics.COLOR_TRANSPARENT);
         dc.drawText(top + 8, 62, Graphics.FONT_XTINY, count,
@@ -145,13 +140,11 @@ class RecordView extends WatchUi.View {
 
 class RecordDelegate extends WatchUi.InputDelegate {
     private var _engine as BlockEngine;
-    private var _gps as GpsStatus;
     private var _view as RecordView;
 
-    function initialize(engine as BlockEngine, gps as GpsStatus, view as RecordView) {
+    function initialize(engine as BlockEngine, view as RecordView) {
         InputDelegate.initialize();
         _engine = engine;
-        _gps = gps;
         _view = view;
     }
 
@@ -215,19 +208,17 @@ class RecordDelegate extends WatchUi.InputDelegate {
         }
         menu.addItem(new WatchUi.MenuItem("Save", null, :save, {}));
         if (!_engine.isPaused()) { menu.addItem(new WatchUi.MenuItem("Pause", null, :pause, {})); }
-        WatchUi.pushView(menu, new SessionMenuDelegate(_engine, _gps), WatchUi.SLIDE_UP);
+        WatchUi.pushView(menu, new SessionMenuDelegate(_engine), WatchUi.SLIDE_UP);
         return true;
     }
 }
 
 class SessionMenuDelegate extends WatchUi.Menu2InputDelegate {
     private var _engine as BlockEngine;
-    private var _gps as GpsStatus;
 
-    function initialize(engine as BlockEngine, gps as GpsStatus) {
+    function initialize(engine as BlockEngine) {
         Menu2InputDelegate.initialize();
         _engine = engine;
-        _gps = gps;
     }
 
     function onSelect(item as WatchUi.MenuItem) as Void {

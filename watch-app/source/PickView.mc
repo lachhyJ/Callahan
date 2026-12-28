@@ -90,8 +90,8 @@ class PickDelegate extends WatchUi.InputDelegate {
         var field = _view.index - SessionTypes.count();
         if (field < 0) {
             _engine.start(_view.index);
-            var view = new RecordView(_engine, _gps);
-            WatchUi.switchToView(view, new RecordDelegate(_engine, _gps, view), WatchUi.SLIDE_UP);
+            var view = new RecordView(_engine);
+            WatchUi.switchToView(view, new RecordDelegate(_engine, view), WatchUi.SLIDE_UP);
             return true;
         }
         var plan = _plans.plan(FieldTypes.key(field));

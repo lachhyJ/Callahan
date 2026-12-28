@@ -1,6 +1,5 @@
 import Toybox.Activity;
 import Toybox.ActivityRecording;
-import Toybox.Attention;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Position;
@@ -91,25 +90,9 @@ class GymView extends WatchUi.View {
             _timer.stop();
             return;
         }
-        if (_rest.tick()) { buzz(); }
-        if (_tick.tick()) { buzzFailed(); }
+        if (_rest.tick()) { Buzz.restOver(); }
+        if (_tick.tick()) { Buzz.failed(); }
         WatchUi.requestUpdate();
-    }
-
-    private function buzz() as Void {
-        if (Attention has :vibrate) {
-            Attention.vibrate([new Attention.VibeProfile(50, 1000),
-                new Attention.VibeProfile(0, 300), new Attention.VibeProfile(50, 1000)]);
-        }
-    }
-
-    // Short hard pulses, unlike the rest's two long ones.
-    private function buzzFailed() as Void {
-        if (Attention has :vibrate) {
-            var on = new Attention.VibeProfile(100, 150);
-            var off = new Attention.VibeProfile(0, 100);
-            Attention.vibrate([on, off, on, off, on, off, on]);
-        }
     }
 
     private function failedScreen(dc as Graphics.Dc, cx as Number) as Void {
@@ -190,9 +173,7 @@ class GymView extends WatchUi.View {
             text(dc, cx, 40, Graphics.FONT_XTINY, colour, banner);
             return;
         }
-        var clock = System.getClockTime();
-        text(dc, cx, 40, Graphics.FONT_TINY, Graphics.COLOR_WHITE,
-            clock.hour.format("%d") + ":" + clock.min.format("%02d"));
+        text(dc, cx, 40, Graphics.FONT_TINY, Graphics.COLOR_WHITE, Fmt.timeOfDay());
     }
 
     // Positions are for the FR965's 454 px face.
@@ -204,8 +185,7 @@ class GymView extends WatchUi.View {
             failedScreen(dc, cx);
             return;
         }
-        var info = Activity.getActivityInfo();
-        var hr = (info != null && info.currentHeartRate != null) ? info.currentHeartRate as Number : null;
+        var hr = HeartGauge.rate();
         HeartGauge.draw(dc, hr);
         header(dc, cx);
         var elapsed = Fmt.clock(_engine.elapsedMs());
@@ -352,11 +332,6 @@ class GymDelegate extends WatchUi.InputDelegate {
 
     // As in the other modes, opening the menu does not pause.
     function onSelect() as Boolean {
-        if (_tick.status == GymTick.FAILED) {
-            _tick.dismiss();
-            WatchUi.requestUpdate();
-            return true;
-        }
         var paused = _engine.isPaused();
         var menu = new WatchUi.Menu2({:title => paused ? "Paused" : "Menu"});
         // BACK closes the menu, so Resume is only listed when paused.
