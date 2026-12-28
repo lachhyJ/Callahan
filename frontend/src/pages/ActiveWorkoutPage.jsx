@@ -1,5 +1,4 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { createWorkoutSession, getFinishers, getPickableExercises, getPrefillSets, getTaperRecommendation, startWorkoutTemplate, updateCue, updateRestSeconds, updateSupersetRestSeconds, updateTemplateLayout } from '../api/client'
 import { advanceHold, breatherDescriptor, findHoldRow, holdBeepTimes, clearActiveWorkout, earliestStartedAt, isSupersetGroupConfigOwner, isSupersetGroupRestActive, isSupersetRestOwner, isTimeSet, loadActiveWorkout, nextIncompleteInGroup, restDescriptorAfterSet, restoreStartedAt, saveActiveWorkout, supersetGroupBounds, supersetGroupLabel, showsBreather, suppressesRest, noteTapHandledByPointer, consumeClickAfterPointerTap, canMoveSetRow, moveSetRow, insertIndexForPrevious, rememberRemovedWarmup, takeRemovedWarmup, warmupInsertIndex, autofillHint } from '../activeWorkout'
@@ -13,10 +12,9 @@ import { endWorkoutActivity } from '../restActivity'
 import { cancelHoldBeeps, isNativeAudio, logDiary, playBeepNow, scheduleHoldBeeps, unlockAudio } from '../audio'
 import { pressHeld, tapSetComplete } from '../haptics'
 import PushPrompt from '../components/PushPrompt'
-import { BellIcon, CheckIcon, PlateIcon, ReorderIcon } from '../icons'
+import { BellIcon, CheckIcon, ReorderIcon } from '../icons'
 import ConfirmSheet from '../components/ConfirmSheet'
 import CueInput from '../components/CueInput'
-import { PROGRESSION_PERCENTAGES, getEquipmentType, pinStackJumps } from '../plateCalc'
 import { trainingDayIso } from '../dateUtils'
 import { SET_TYPE_LABELS, formatClock, formatElapsed, formatLoggedSet } from '../utils/format'
 import AudioDiary from '../components/AudioDiary'
@@ -25,7 +23,8 @@ import RestBar from '../components/RestBar'
 import ExercisePickerSheet from '../components/ExercisePickerSheet'
 import FinishSummary from '../components/FinishSummary'
 import PlateCalcSheet from '../components/PlateCalcSheet'
-import { KEYBOARD_ACCESSORY_HEIGHT, useKeyboardInset } from '../useKeyboardInset'
+import WeightToolbar from '../components/WeightToolbar'
+import { useKeyboardInset } from '../useKeyboardInset'
 
 // A ref for the set-type menu: opened off a row at the bottom of the screen it
 // would run past the edge, so it opens upward there.
@@ -1754,79 +1753,23 @@ export default function ActiveWorkoutPage() {
       {restTimer && <RestBar restTimer={restTimer} now={now} onAdjust={adjustRest} onSkip={skipRest} />}
 
       {focusedWeightCell && (() => {
-        const [focusedExIdx, focusedSetIdx] = focusedWeightCell.split('-').map(Number)
-        const focusedExercise = exercises[focusedExIdx]
-        const focusedSet = focusedExercise.sets[focusedSetIdx]
+        const [exIdx, setIdx] = focusedWeightCell.split('-').map(Number)
         const isLb = focusedWeightCell in lbInputs
-        const isPlateCalcOpen = openPlateCalc?.exIdx === focusedExIdx && openPlateCalc?.setIdx === focusedSetIdx
-        const calcHidden = getEquipmentType(focusedExercise.exerciseId, focusedExercise.exerciseName) === 'hidden'
-        // Pin-stack exercises have no plate maths, so the calculator was only
-        // ever a way into the next-jump chips — and a Hide setting kept hiding
-        // them. Show them right here instead. The kg/lb toggle doubles as the
-        // rounding grid (0.5kg vs whole lb) while we find out which one the
-        // stacks really follow, and each chip prints the other unit too.
-        const previousKg = Number(focusedSet.previous?.weightKg)
-        const jumps =
-          calcHidden && focusedSet.type !== 'Warmup' && previousKg > 0
-            ? pinStackJumps(previousKg, PROGRESSION_PERCENTAGES, isLb ? 'lb' : 'kg')
-            : []
-        const applyJump = (jump) => {
-          if (isLb) updateLbInput(focusedExIdx, focusedSetIdx, String(jump.lb))
-          else updateSet(focusedExIdx, focusedSetIdx, 'weightKg', String(jump.kg))
-          cascadeWeightFromFirstWorking(focusedExIdx, focusedSetIdx, true)
-        }
-        // Portalled to <body>, same reason as ConfirmSheet: position:fixed
-        // inside .app-content (the scroll container) rides along with the
-        // scroll gesture on iOS WKWebView instead of staying pinned to the
-        // viewport, only settling into its real spot once scrolling fully
-        // stops — which is exactly why this landed in a different place
-        // depending on how far the page had to scroll to bring the newly
-        // focused field into view, not which field it was (reported
-        // 2026-09-16). A screenshot taken mid-scroll (or mid the "still
-        // catching up" window right after) catches it wherever that
-        // scroll-coupled position happened to be.
-        return createPortal(
-          <div
-            className={jumps.length > 0 ? 'weight-input-toolbar weight-input-toolbar--jumps' : 'weight-input-toolbar'}
-            style={{ bottom: keyboardInset + KEYBOARD_ACCESSORY_HEIGHT }}
-          >
-            <button
-              type="button"
-              className={calcHidden ? 'weight-input-toolbar-calc minimal' : 'weight-input-toolbar-calc'}
-              aria-label="Plate calculator"
-              onClick={() => setOpenPlateCalc(isPlateCalcOpen ? null : { exIdx: focusedExIdx, setIdx: focusedSetIdx })}
-            >
-              <PlateIcon width={14} height={14} /> {!calcHidden && 'Calculator'}
-            </button>
-            {jumps.length > 0 && (
-              <div className="weight-input-toolbar-jumps">
-                {jumps.map((jump) => (
-                  <button
-                    key={jump.pct}
-                    type="button"
-                    className="weight-input-toolbar-jump"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => applyJump(jump)}
-                    aria-label={`Next jump plus ${jump.pct} percent: ${jump.kg} kilograms, ${jump.lb} pounds`}
-                    title={`+${jump.pct}%`}
-                  >
-                    <b>{isLb ? jump.lb : jump.kg}</b>
-                    <span>{isLb ? `${jump.kg} kg` : `${jump.lb} lb`}</span>
-                    <i className="weight-input-toolbar-jump-pct">+{jump.pct}%</i>
-                  </button>
-                ))}
-              </div>
-            )}
-            <button
-              type="button"
-              className="weight-input-toolbar-unit"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => toggleLbMode(focusedExIdx, focusedSetIdx, focusedSet.weightKg)}
-            >
-              {isLb ? 'lb' : 'kg'}
-            </button>
-          </div>,
-          document.body,
+        const isPlateCalcOpen = openPlateCalc?.exIdx === exIdx && openPlateCalc?.setIdx === setIdx
+        return (
+          <WeightToolbar
+            exercise={exercises[exIdx]}
+            set={exercises[exIdx].sets[setIdx]}
+            isLb={isLb}
+            keyboardInset={keyboardInset}
+            onToggleCalc={() => setOpenPlateCalc(isPlateCalcOpen ? null : { exIdx, setIdx })}
+            onJump={(jump) => {
+              if (isLb) updateLbInput(exIdx, setIdx, String(jump.lb))
+              else updateSet(exIdx, setIdx, 'weightKg', String(jump.kg))
+              cascadeWeightFromFirstWorking(exIdx, setIdx, true)
+            }}
+            onToggleUnit={() => toggleLbMode(exIdx, setIdx, exercises[exIdx].sets[setIdx].weightKg)}
+          />
         )
       })()}
 
