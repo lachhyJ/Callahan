@@ -28,5 +28,9 @@ module GeneratedAuthToken {{
 }}
 '''
 
-with open(path, "w") as f:
+# Owner-only, since the token is in it. The mode given to open only applies to a file
+# it creates, so one left over from an earlier build is narrowed before the write.
+fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w") as f:
+    os.fchmod(f.fileno(), 0o600)
     f.write(content)

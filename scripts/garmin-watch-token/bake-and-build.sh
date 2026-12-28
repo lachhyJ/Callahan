@@ -41,6 +41,9 @@ if [ -n "$(git status --porcelain -- "$APP_DIR")" ]; then watch_commit="$watch_c
 export CALLAHAN_WATCH_BUILD
 CALLAHAN_WATCH_BUILD="$watch_commit $(LC_ALL=C date '+%-d %b')"
 
+# Everything written from here on holds the token, so only its owner may read it.
+umask 077
+
 export CALLAHAN_TOKEN
 CALLAHAN_TOKEN=$(bash _fetch-token.sh)
 
@@ -52,13 +55,16 @@ echo "Token and base URL baked into GeneratedAuthToken.mc. Rebuilding..."
 (
   cd "$APP_DIR"
   mkdir -p bin
+  # The compiler overwrites what an earlier build left, which keeps its old mode.
+  chmod -R go-rwx bin
   "$SDK_DIR/bin/monkeyc" -d fr965 -f monkey.jungle -o bin/Callahan.prg -y "$DEV_KEY" -r
 )
 
 # One place for what goes onto the watch.
 OUT_DIR="$HOME/Desktop/Copy to watch"
 mkdir -p "$OUT_DIR"
-cp "$APP_DIR/bin/Callahan.prg" "$OUT_DIR/"
+# Not cp, which would keep the mode of the copy already there.
+install -m 600 "$APP_DIR/bin/Callahan.prg" "$OUT_DIR/"
 # Left over from builds before the data field was retired.
 rm -f "$OUT_DIR/CallahanDataField.prg"
 

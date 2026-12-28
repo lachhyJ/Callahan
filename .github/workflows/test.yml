@@ -84,3 +84,6 @@ jobs:
       - name: Field geometry tests
         working-directory: scripts/ultimate-stream-explore
         run: python -m unittest test_fieldgeometry_v2
+      - name: Watch token file mode tests
+        working-directory: scripts/garmin-watch-token
+        run: python -m unittest test_token_file_modes
