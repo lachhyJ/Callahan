@@ -1,13 +1,19 @@
 diff --git a/frontend/ios/App/App/WatchLink.swift b/frontend/ios/App/App/WatchLink.swift
-index a355bd8..29bca65 100644
 --- a/frontend/ios/App/App/WatchLink.swift
 +++ b/frontend/ios/App/App/WatchLink.swift
-@@ -49,6 +49,20 @@ final class WatchLink: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate {
+@@ -49,6 +49,27 @@
      }
  
      func handle(url: URL) {
 +        // SIM TEST HOOK (scripts/sim-env), never committed: callahan://debug-breather?ex=&set=&of=
 +        // runs the handler a watch "breather" message reaches, without Bluetooth.
++        // callahan://debug-pick?name= stands in for Garmin Connect's answer.
++        if url.host == "debug-pick" {
++            let name = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value
++            let device = IQDevice(id: UUID(), modelName: "Simulated", friendlyName: name)!
++            DispatchQueue.main.async { self.confirm(device) { self.pick(device) } }
++            return
++        }
 +        if url.host == "debug-breather" {
 +            let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
 +            func v(_ k: String) -> String { q.first { $0.name == k }?.value ?? "" }
@@ -20,6 +26,6 @@ index a355bd8..29bca65 100644
 +            }
 +            return
 +        }
-         // Widget links share the scheme. Anything can open a callahan:// URL, so
-         // a watch is only taken as the answer to a recent "Connect watch".
-         let asked = UserDefaults.standard.double(forKey: askedKey)
+         // Widget links share the scheme. Anything can open a callahan:// URL, so a
+         // watch is only taken as the answer to a recent "Connect watch", and only
+         // once its name has been confirmed: another app could answer first.

@@ -49,14 +49,33 @@ final class WatchLink: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate {
     }
 
     func handle(url: URL) {
-        // Widget links share the scheme. Anything can open a callahan:// URL, so
-        // a watch is only taken as the answer to a recent "Connect watch".
+        // Widget links share the scheme. Anything can open a callahan:// URL, so a
+        // watch is only taken as the answer to a recent "Connect watch", and only
+        // once its name has been confirmed: another app could answer first.
         let asked = UserDefaults.standard.double(forKey: askedKey)
         guard DeepLink.route(for: url) == nil,
               Date().timeIntervalSince1970 - asked < Self.pickWindow else { return }
         initialise()
         guard let device = ConnectIQ.sharedInstance().parseDeviceSelectionResponse(from: url)?.first as? IQDevice
         else { return }
+        // Next turn, as at launch the window isn't ready to present on yet.
+        DispatchQueue.main.async { self.confirm(device) { self.pick(device) } }
+    }
+
+    /// "Not this one" leaves the question open, so the real answer can still arrive.
+    private func confirm(_ device: IQDevice, then accept: @escaping () -> Void) {
+        let name = [device.friendlyName, device.modelName].compactMap { $0 }.first { !$0.isEmpty } ?? "Unnamed watch"
+        let alert = UIAlertController(title: "Connect \u{201C}\(name)\u{201D}?",
+                                      message: "It will be able to mark sets done and start rests.",
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Not this one", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Connect", style: .default) { _ in accept() })
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        window?.rootViewController?.present(alert, animated: true)
+    }
+
+    private func pick(_ device: IQDevice) {
         UserDefaults.standard.removeObject(forKey: askedKey)
         UserDefaults.standard.set([device.uuid.uuidString, device.modelName, device.friendlyName], forKey: deviceKey)
         diary("picked \(device.friendlyName ?? "?")")

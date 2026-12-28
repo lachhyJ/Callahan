@@ -25,6 +25,7 @@ so source is never left dirty. `git status` should be clean when you finish.
 | Phone app writing the current set / timers to the server | **Real** |
 | Native iOS rest logic (`RestTimerStore`, card, server timer) | **Real** |
 | Watch → phone Bluetooth message | **Stubbed.** The CIQ simulator cannot reach a phone. Fire the handler the message would reach with `xcrun simctl openurl booted 'callahan://debug-breather?ex=<exercise as the card names it>&set=1&of=3'` (iOS hook patch). |
+| Garmin Connect's answer to "Connect watch" | **Stubbed.** `xcrun simctl openurl booted 'callahan://debug-pick?name=Test'` shows the confirmation. |
 | Phone → watch reply (`ok`) | **Stubbed.** The watch patch calls `expectBreather()` itself on UP. |
 | Live Activity visuals, locked-phone behaviour, real BLE | **Not testable here.** Real phone and watch only. |
 
