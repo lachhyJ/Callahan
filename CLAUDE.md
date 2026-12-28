@@ -78,6 +78,9 @@ the machine-level `~/.claude/CLAUDE.md`. When told "update the docs" in a Callah
 session with no other target named, default there, not to repo files (README /
 CLAUDE.md / code comments).
 
+"Run the triage runbook" means `triage-runbook.md` in that same vault folder
+(`30-projects/callahan/`).
+
 ### Public docs in the repo (`docs/`)
 `docs/decisions.md` and `docs/architecture.md` are a **curated public mirror**, not a
 second source of truth. The vault stays authoritative; the repo carries the subset a
