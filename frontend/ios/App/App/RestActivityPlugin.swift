@@ -171,9 +171,16 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func retireExpiredRest() {
-        guard let endAt = currentEndAt, endAt <= Date() else { return }
-        currentEndAt = nil
-        Task { await retireCountdown(reason: "becomeActive") }
+        let pending = lastSync
+        Task {
+            // Behind any sync in flight, which may be starting a new rest.
+            await pending?.value
+            // The store, not currentEndAt: -15s, +15s and skip on the lock screen
+            // change the rest without coming through here.
+            guard let endAt = await RestTimerStore.shared.endAt, endAt <= Date() else { return }
+            currentEndAt = nil
+            await retireCountdown(reason: "becomeActive")
+        }
     }
 
     /// Zeroes the Live Activity's countdown so the card falls back to showing
@@ -403,7 +410,10 @@ public class RestActivityPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func end(_ call: CAPPluginCall) {
-        Task {
+        // Behind any sync in flight, which would otherwise put the card back up.
+        let previous = lastSync
+        lastSync = Task {
+            await previous?.value
             // standDown, not clear: this is the workout ending, so the armed beep
             // has to be told to stand down too rather than being left to sound
             // after the session is already saved.
