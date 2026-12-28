@@ -6,8 +6,9 @@ import { advanceHold, breatherDescriptor, findHoldRow, holdBeepTimes, clearActiv
 import { layoutRearranged, layoutToSave, templateBackedLayout } from '../templateLayout'
 import { SET_TYPE_OPTIONS, blankSetRow, completedSetsFor, exerciseFromStart, kgToLbDisplay, lastCompletedWeightKg, lbToKgRoundedDown, loggedSummary, missedSetGaps, rampFnFor, reRampWarmups, taperSetHint, upcomingWeightsKg } from '../workoutRows'
 import { useProgramWarmup } from '../useProgramWarmup'
+import { useBreatherSeconds } from '../useBreatherSeconds'
 import { useRestTimer } from '../useRestTimer'
-import { endWorkoutActivity, noteBreatherSeconds } from '../restActivity'
+import { endWorkoutActivity } from '../restActivity'
 import { cancelHoldBeeps, isNativeAudio, logDiary, playBeepNow, scheduleHoldBeeps, unlockAudio } from '../audio'
 import { pressHeld, tapSetComplete } from '../haptics'
 import PushPrompt from '../components/PushPrompt'
@@ -32,8 +33,6 @@ function openUpwardIfClipped(menu) {
 }
 
 const REST_PRESETS = [60, 90, 120, 150, 180]
-// Manual "quick breather" (e.g. between legs on split squats): cycles on tap.
-const BREATHER_OPTIONS = [10, 20, 30]
 // A tick on a set that was ticked done less than this long ago is dropped.
 // The 2026-10-07 diary showed a fast run of taps un-ticking the previous set:
 // the tap meant for the row below landed on the one just done, 125-200ms later,
@@ -107,25 +106,7 @@ export default function ActiveWorkoutPage() {
   // dropping an empty planned row. One sheet, driven by this, so the weight of
   // the dialog matches the weight of what it is about to do.
   const [confirming, setConfirming] = useState(null)
-  const [breatherSeconds, setBreatherSeconds] = useState(() => {
-    try {
-      const saved = Number(localStorage.getItem('breatherSeconds'))
-      return BREATHER_OPTIONS.includes(saved) ? saved : 20
-    } catch {
-      return 20
-    }
-  })
-  function cycleBreather() {
-    const next = BREATHER_OPTIONS[(BREATHER_OPTIONS.indexOf(breatherSeconds) + 1) % BREATHER_OPTIONS.length]
-    setBreatherSeconds(next)
-    try {
-      localStorage.setItem('breatherSeconds', String(next))
-    } catch {
-      // Preference only; losing it just resets to 20s.
-    }
-  }
-  // Native answers the watch's breather request on its own, so it keeps its own copy.
-  useEffect(() => { noteBreatherSeconds(breatherSeconds) }, [breatherSeconds])
+  const [breatherSeconds, cycleBreather] = useBreatherSeconds()
   const [lbInputs, setLbInputs] = useState({})
   // When each set was last ticked done (`${exIdx}-${setIdx}`), so a repeat tap
   // moments later can be told apart from a deliberate un-tick (QUICK_UNDO_MS).
