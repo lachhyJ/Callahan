@@ -85,3 +85,7 @@ export function formatSessionDuration(totalSeconds) {
 export function formatMonthShort(iso) {
   return new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { month: 'short' })
 }
+
+export function formatElapsed(ms) {
+  return formatClock(Math.floor(ms / 1000))
+}

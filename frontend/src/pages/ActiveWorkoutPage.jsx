@@ -17,11 +17,12 @@ import ConfirmSheet from '../components/ConfirmSheet'
 import CueInput from '../components/CueInput'
 import { PROGRESSION_PERCENTAGES, getEquipmentType, pinStackJumps } from '../plateCalc'
 import { trainingDayIso } from '../dateUtils'
-import { SET_TYPE_LABELS, formatClock, formatLoggedSet } from '../utils/format'
+import { SET_TYPE_LABELS, formatClock, formatElapsed, formatLoggedSet } from '../utils/format'
 import AudioDiary from '../components/AudioDiary'
 import WarmupPanel from '../components/WarmupPanel'
 import RestBar from '../components/RestBar'
 import ExercisePickerSheet from '../components/ExercisePickerSheet'
+import FinishSummary from '../components/FinishSummary'
 import PlateCalcSheet from '../components/PlateCalcSheet'
 import { KEYBOARD_ACCESSORY_HEIGHT, useKeyboardInset } from '../useKeyboardInset'
 
@@ -44,10 +45,6 @@ const QUICK_UNDO_MS = 350
 const TAP_SLOP_PX = 10
 // How long a finger must rest on a set number before the move popup opens.
 const LONG_PRESS_MS = 450
-
-function formatDuration(ms) {
-  return formatClock(Math.floor(ms / 1000))
-}
 
 export default function ActiveWorkoutPage() {
   const { templateId } = useParams()
@@ -1142,7 +1139,7 @@ export default function ActiveWorkoutPage() {
   const gaps = exercises ? missedSetGaps(exercises) : []
   const gapDetail = gaps.map((g) => `${g.name} ×${g.missing}`).join(' · ') || null
   const discardDetail =
-    stats.setCount > 0 ? `${formatDuration(now - startedAt)} elapsed · ${stats.volume.toLocaleString()} kg total volume` : null
+    stats.setCount > 0 ? `${formatElapsed(now - startedAt)} elapsed · ${stats.volume.toLocaleString()} kg total volume` : null
 
   // One sheet for every destructive action on this screen, described by the
   // pending action rather than hardcoded per call site.
@@ -1302,48 +1299,22 @@ export default function ActiveWorkoutPage() {
     : null
 
   if (showSummary) {
-    const exercisesWithCompletedSets = exercises
-      .map((ex) => ({ ex, sets: completedSetsFor(ex) }))
-      .filter(({ sets }) => sets.length > 0)
-
     return (
-      <main className="page">
-        <h1>Finish {templateName || 'workout'}?</h1>
-        <div className="live-stats">
-          <span>{formatDuration(now - startedAt)}</span>
-          <span>{stats.volume.toLocaleString()} kg</span>
-          <span>{stats.setCount} set{stats.setCount === 1 ? '' : 's'}</span>
-        </div>
-        {error && <p className="error">{error}</p>}
-        {exercisesWithCompletedSets.length === 0 && <p>No completed sets — nothing to save.</p>}
-        {exercisesWithCompletedSets.map(({ ex, sets }) => (
-          <div key={ex.exerciseId} className="summary-exercise">
-            <h2>{ex.exerciseName}</h2>
-            <ul className="summary-set-list">
-              {sets.map((s, i) => (
-                <li key={i}>
-                  {formatLoggedSet(s, { isBodyweight: ex.isBodyweight, isPerSide: ex.isPerSide })}{s.type !== 'Normal' ? ` (${s.type})` : ''}
-                </li>
-              ))}
-            </ul>
-            {ex.notes && <p className="notes">{ex.notes}</p>}
-          </div>
-        ))}
-        {gaps.length > 0 && (
-          <p className="taper-nudge">
-            Planned sets not logged: {gaps.map((g) => `${g.name} ×${g.missing}`).join(', ')}
-          </p>
-        )}
-        <div className="summary-actions">
-          <button type="button" className="back-btn" onClick={() => setShowSummary(false)}>← Back to workout</button>
-          <button type="button" onClick={handleSave} disabled={saving || stats.setCount === 0}>
-            {saving ? 'Saving…' : 'Save workout'}
-          </button>
-          <button type="button" className="discard-btn" onClick={handleDiscard}>Discard workout</button>
-        </div>
+      <FinishSummary
+        name={templateName}
+        exercises={exercises}
+        stats={stats}
+        gaps={gaps}
+        elapsedMs={now - startedAt}
+        error={error}
+        saving={saving}
+        onBack={() => setShowSummary(false)}
+        onSave={handleSave}
+        onDiscard={handleDiscard}
+      >
         {confirmSheets}
         {setValidationSheet}
-      </main>
+      </FinishSummary>
     )
   }
 
@@ -1353,7 +1324,7 @@ export default function ActiveWorkoutPage() {
   return (
     <main className={restTimer ? 'page with-rest-bar' : 'page'}>
       <div className={showMiniBar ? 'mini-progress-bar visible' : 'mini-progress-bar'}>
-        <span>{formatDuration(now - startedAt)}</span>
+        <span>{formatElapsed(now - startedAt)}</span>
         <div className="active-workout-header-actions">
           {rearrangeToggle}
           <button
@@ -1403,7 +1374,7 @@ export default function ActiveWorkoutPage() {
         <p className="taper-nudge">{taper.message}</p>
       )}
       <div className="live-stats">
-        <span>{formatDuration(now - startedAt)}</span>
+        <span>{formatElapsed(now - startedAt)}</span>
         <span>{stats.volume.toLocaleString()} kg</span>
         <span>{stats.setCount} set{stats.setCount === 1 ? '' : 's'}</span>
         {!isCustom && (
