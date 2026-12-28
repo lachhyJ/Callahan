@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import DOMPurify from 'dompurify'
-import { createWorkoutSession, getFinishers, getPickableExercises, getPrefillSets, getProgramWarmup, getTaperRecommendation, startWorkoutTemplate, updateCue, updateRestSeconds, updateSupersetRestSeconds, updateTemplateLayout } from '../api/client'
+import { createWorkoutSession, getFinishers, getPickableExercises, getPrefillSets, getTaperRecommendation, startWorkoutTemplate, updateCue, updateRestSeconds, updateSupersetRestSeconds, updateTemplateLayout } from '../api/client'
 import { advanceHold, breatherDescriptor, findHoldRow, holdBeepTimes, clearActiveWorkout, earliestStartedAt, isSupersetGroupConfigOwner, isSupersetGroupRestActive, isSupersetRestOwner, isTimeSet, loadActiveWorkout, nextIncompleteInGroup, restDescriptorAfterSet, restoreStartedAt, saveActiveWorkout, supersetGroupBounds, supersetGroupLabel, showsBreather, suppressesRest, noteTapHandledByPointer, consumeClickAfterPointerTap, canMoveSetRow, moveSetRow, insertIndexForPrevious, rememberRemovedWarmup, takeRemovedWarmup, warmupInsertIndex, setRowName, autofillHint } from '../activeWorkout'
 import { layoutRearranged, layoutToSave, templateBackedLayout } from '../templateLayout'
 import { SET_TYPE_OPTIONS, blankSetRow, completedSetsFor, exerciseFromStart, kgToLbDisplay, lastCompletedWeightKg, lbToKgRoundedDown, loggedSummary, missedSetGaps, rampFnFor, reRampWarmups, taperSetHint, upcomingWeightsKg } from '../workoutRows'
+import { useProgramWarmup } from '../useProgramWarmup'
 import { useRestTimer } from '../useRestTimer'
 import { endWorkoutActivity, noteBreatherSeconds } from '../restActivity'
 import { cancelHoldBeeps, isNativeAudio, logDiary, playBeepNow, scheduleHoldBeeps, unlockAudio } from '../audio'
@@ -18,6 +18,7 @@ import { PROGRESSION_PERCENTAGES, getEquipmentType, pinStackJumps } from '../pla
 import { trainingDayIso } from '../dateUtils'
 import { SET_TYPE_LABELS, formatClock, formatLoggedSet } from '../utils/format'
 import AudioDiary from '../components/AudioDiary'
+import WarmupPanel from '../components/WarmupPanel'
 import ExercisePickerSheet from '../components/ExercisePickerSheet'
 import PlateCalcSheet from '../components/PlateCalcSheet'
 import { KEYBOARD_ACCESSORY_HEIGHT, useKeyboardInset } from '../useKeyboardInset'
@@ -148,11 +149,7 @@ export default function ActiveWorkoutPage() {
   const [focusedSupersetRestExIdx, setFocusedSupersetRestExIdx] = useState(null)
   const [showMiniBar, setShowMiniBar] = useState(false)
   const [taper, setTaper] = useState(null)
-  // Warm-up toggle: null = not fetched yet, { html } = loaded, { error } = the
-  // program doc's warm-up section couldn't be found (fetched once per mount,
-  // not re-fetched on every toggle).
-  const [showWarmup, setShowWarmup] = useState(false)
-  const [warmup, setWarmup] = useState(null)
+  const warmupPanel = useProgramWarmup()
   // Reorder / superset editing mode. The cards collapse to a compact row with
   // move controls and a chain-link toggle in the gap to the next card.
   const [rearranging, setRearranging] = useState(false)
@@ -1431,29 +1428,13 @@ export default function ActiveWorkoutPage() {
           <button
             type="button"
             className="rest-alert-test-link warmup-toggle-link"
-            onClick={() => {
-              const next = !showWarmup
-              setShowWarmup(next)
-              if (next && warmup === null) {
-                getProgramWarmup()
-                  .then((res) => setWarmup({ html: DOMPurify.sanitize(res.html) }))
-                  .catch((err) => setWarmup({ error: err.message }))
-              }
-            }}
+            onClick={warmupPanel.toggle}
           >
-            {showWarmup ? 'Hide warm-up' : 'Warm-up'}
+            {warmupPanel.open ? 'Hide warm-up' : 'Warm-up'}
           </button>
         )}
       </div>
-      {showWarmup && (
-        <div className="warmup-panel">
-          {warmup === null && <p>Loading…</p>}
-          {warmup?.error && <p className="error">{warmup.error}</p>}
-          {warmup?.html && (
-            <div className="program-doc" dangerouslySetInnerHTML={{ __html: warmup.html }} />
-          )}
-        </div>
-      )}
+      {warmupPanel.open && <WarmupPanel warmup={warmupPanel.warmup} />}
       {error && <p className="error">{error}</p>}
 
       <PushPrompt buttonLabel="Enable rest alerts">
