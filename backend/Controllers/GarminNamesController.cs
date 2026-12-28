@@ -110,7 +110,7 @@ public class GarminNamesController(AppDbContext db, GarminSyncClient? garmin = n
             .Include(a => a.Tournament)
             .Include(a => a.ActivitySessionType)
             .Where(a => a.GarminActivityId != null && a.TournamentId != null
-                && a.ActivitySessionType != null && a.ActivitySessionType.Name == GarminActivityNamer.GameTypeName)
+                && a.ActivitySessionType != null && a.ActivitySessionType.Name == SessionTypeNames.Game)
             .OrderBy(a => a.Date).ThenBy(a => a.StartTimeLocal)
             .ToListAsync();
 

@@ -83,7 +83,7 @@ public static class GarminActivityNamer
     {
         var primary = a.ActivitySessionType;
         if (primary is null) return null;
-        if (primary.Name == GameTypeName) return GameName(a.Tournament?.Name, a.Opponent);
+        if (primary.Name == SessionTypeNames.Game) return GameName(a.Tournament?.Name, a.Opponent);
         var city = LocationName(a.RawJson);
         var head = Render(primary, club, city);
         if (head is null) return null;
@@ -99,8 +99,6 @@ public static class GarminActivityNamer
         }
         return string.Join(" + ", parts);
     }
-
-    public const string GameTypeName = "Game";
 
     // "Melb Tourney 26 vs Mudlarks": the tournament's own name, so the year and
     // edition show when scrolling Garmin. Null until both are known; a game

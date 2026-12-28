@@ -28,10 +28,6 @@ public class ActivitiesController : ControllerBase
         _garmin = garmin;
     }
 
-    // The one Ultimate session type that gets on/off-field lap classification -
-    // it's the only one with sub rotations. Matches the seed in AppDbContext.
-    private const string GameSessionTypeName = "Game";
-
     // ActivityTrack.SamplesJson is written and read only through these, so the
     // stored shape is fixed and inspectable ({"t":[...],"lat":[...],...}).
     // Null-skipping so a track synced without HR stores no "hr" key at all,
@@ -136,7 +132,7 @@ public class ActivitiesController : ControllerBase
             .FirstOrDefaultAsync(a => a.Id == id);
         if (activity is null) return NotFound();
 
-        if (activity.Type != ActivityType.Ultimate || activity.ActivitySessionType?.Name != GameSessionTypeName)
+        if (activity.Type != ActivityType.Ultimate || activity.ActivitySessionType?.Name != SessionTypeNames.Game)
             return NoContent();
 
         var track = await _db.ActivityTracks.AsNoTracking().FirstOrDefaultAsync(t => t.ActivityId == id);
@@ -267,7 +263,7 @@ public class ActivitiesController : ControllerBase
                     // on: it follows the fixed club slot. Other auto-tags stay
                     // guesses until set by hand. Nothing to kick: the sync run
                     // pushes queued names at its end.
-                    if (sessionType.Name == UltimateSessionClassifier.ClubTraining)
+                    if (sessionType.Name == SessionTypeNames.ClubTraining)
                         await GarminActivityNamer.QueueAsync(_db, activity);
                 }
             }
@@ -286,11 +282,11 @@ public class ActivitiesController : ControllerBase
     [HttpPut("{id}/session-types")]
     public async Task<ActionResult<ActivityDto>> UpdateSessionTypes(int id, UpdateActivitySessionTagsRequest request)
     {
-            .AsSplitQuery() // one joined query repeats the track blob on every lap and tag row
         var activity = await _db.Activities
             .Include(a => a.ActivitySessionType)
             .Include(a => a.SessionTags).ThenInclude(t => t.SessionType)
             .Include(a => a.Laps).Include(a => a.Track).Include(a => a.Tournament)
+            .AsSplitQuery() // one joined query repeats the track blob on every lap and tag row
             .FirstOrDefaultAsync(a => a.Id == id);
         if (activity is null) return NotFound();
 
@@ -402,11 +398,11 @@ public class ActivitiesController : ControllerBase
     [HttpPut("{id}/laps")]
     public async Task<ActionResult<ActivityLapsResponse>> ReplaceLaps(int id, UpsertActivityLapsRequest request)
     {
-            .AsSplitQuery() // as in UpdateSessionTypes
         var activity = await _db.Activities
             .Include(a => a.ActivitySessionType)
             .Include(a => a.Laps)
             .Include(a => a.Track)
+            .AsSplitQuery() // as in UpdateSessionTypes
             .FirstOrDefaultAsync(a => a.Id == id);
         if (activity is null) return NotFound();
 
@@ -455,7 +451,7 @@ public class ActivitiesController : ControllerBase
             .Include(a => a.Laps)
             .Where(a => a.Type == ActivityType.Ultimate
                 && a.ActivitySessionType != null
-                && a.ActivitySessionType.Name == GameSessionTypeName
+                && a.ActivitySessionType.Name == SessionTypeNames.Game
                 && (a.Laps.Any() || a.Track != null)
                 && (force
                     || a.LapClassifierVersion == null
@@ -487,11 +483,11 @@ public class ActivitiesController : ControllerBase
     [HttpPut("{id}/track")]
     public async Task<ActionResult<ActivityTrackResponse>> ReplaceTrack(int id, UpsertTrackRequest request)
     {
-            .AsSplitQuery() // as in UpdateSessionTypes
         var activity = await _db.Activities
             .Include(a => a.ActivitySessionType)
             .Include(a => a.Laps)
             .Include(a => a.Track)
+            .AsSplitQuery() // as in UpdateSessionTypes
             .FirstOrDefaultAsync(a => a.Id == id);
         if (activity is null) return NotFound();
         if (activity.Type != ActivityType.Ultimate)
@@ -669,7 +665,7 @@ public class ActivitiesController : ControllerBase
         activity.Opponent = text;
 
         string? wanted = null;
-        if (activity.GarminActivityId is not null && activity.ActivitySessionType?.Name == GarminActivityNamer.GameTypeName)
+        if (activity.GarminActivityId is not null && activity.ActivitySessionType?.Name == SessionTypeNames.Game)
             wanted = GarminActivityNamer.GameName(activity.Tournament?.Name, text);
         if (wanted is not null && wanted != activity.Notes)
         {
@@ -704,7 +700,7 @@ public class ActivitiesController : ControllerBase
         // proven useless for real ultimate, so a Game with no track just
         // records NoTrack until one arrives.
         if (activity.Type == ActivityType.Ultimate
-            && activity.ActivitySessionType?.Name == GameSessionTypeName)
+            && activity.ActivitySessionType?.Name == SessionTypeNames.Game)
         {
             var samples = track is null ? null : TryDecodeTrack(track.SamplesJson);
             var geometry = samples is null ? null

@@ -18,8 +18,6 @@ namespace Callahan.Api.Controllers;
 [Route("api/club-sessions")]
 public class ClubSessionsController : ControllerBase
 {
-    private const string ClubTrainingName = "Club Training";
-    private const string GameName = "Game";
     private const int MaxNotesLength = 4000;
     private const int MaxCheckedFlags = 200;
     private const int MaxPressEdits = 200;
@@ -47,13 +45,13 @@ public class ClubSessionsController : ControllerBase
 
     private IQueryable<Activity> ClubQuery() => _db.Activities.AsNoTracking()
         .Where(a => a.Type == ActivityType.Ultimate && a.Date >= CountFrom
-            && a.SessionTags.Any(t => t.SessionType.Name == ClubTrainingName));
+            && a.SessionTags.Any(t => t.SessionType.Name == SessionTypeNames.ClubTraining));
 
     // Activities whose gameplay blocks can be analysed: club sessions (from any
     // date) and games.
     private IQueryable<Activity> GameplayQuery() => _db.Activities.AsNoTracking()
         .Where(a => a.Type == ActivityType.Ultimate
-            && a.SessionTags.Any(t => t.SessionType.Name == ClubTrainingName || t.SessionType.Name == GameName));
+            && a.SessionTags.Any(t => t.SessionType.Name == SessionTypeNames.ClubTraining || t.SessionType.Name == SessionTypeNames.Game));
 
     [HttpGet]
     public async Task<ActionResult<List<ClubSessionDto>>> GetAll()
@@ -85,7 +83,7 @@ public class ClubSessionsController : ControllerBase
             {
                 Json = (string?)a.Track!.SamplesJson,
                 Start = (long?)a.Track.StartEpochMs,
-                IsGame = a.SessionTags.Any(t => t.SessionType.Name == GameName),
+                IsGame = a.SessionTags.Any(t => t.SessionType.Name == SessionTypeNames.Game),
             })
             .FirstOrDefaultAsync();
         if (row is null) return NotFound();
@@ -210,7 +208,7 @@ public class ClubSessionsController : ControllerBase
     private async Task<GameplayAnalysis?> RowFor(int id, int blockStartSeconds)
     {
         var activity = await GameplayQuery().Where(a => a.Id == id)
-            .Select(a => new { IsGame = a.SessionTags.Any(t => t.SessionType.Name == GameName) })
+            .Select(a => new { IsGame = a.SessionTags.Any(t => t.SessionType.Name == SessionTypeNames.Game) })
             .FirstOrDefaultAsync();
         if (activity is null) return null;
         if (!await _db.WatchBlocks.AnyAsync(b => b.WatchSession!.ActivityId == id

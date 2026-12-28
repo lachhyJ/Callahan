@@ -19,12 +19,10 @@ public static class UltimateSessionClassifier
         ("throws", "Throws"),
         ("solo", "Solo"),
         ("pod", "Pod"),
-        ("club", "Club Training"),
-        ("chilly training", "Club Training"),
-        ("game", "Game"),
+        ("club", SessionTypeNames.ClubTraining),
+        ("chilly training", SessionTypeNames.ClubTraining),
+        ("game", SessionTypeNames.Game),
     };
-
-    public const string ClubTraining = "Club Training";
 
     // Start-time slots (local wall clock) and duration the club sessions run.
     // Tolerances are deliberately loose on start (late arrivals, watch started
@@ -71,7 +69,7 @@ public static class UltimateSessionClassifier
         var byTitle = ByTitle(title);
         if (byTitle is not null) return byTitle;
         if (!inTournament && FitsClubSlot(startLocal, durationSeconds))
-            return ClubTraining;
+            return SessionTypeNames.ClubTraining;
         return null;
     }
 }

@@ -183,7 +183,7 @@ public static class DevSeed
         db.Tournaments.Add(tournament);
 
         // "Game" is a magic name, not just any Ultimate session type — see
-        // ActivitiesController.GameSessionTypeName. GamesListPage only lists activities
+        // SessionTypeNames.Game. GamesListPage only lists activities
         // classified under that exact name.
         var ultimateTypes = await db.ActivitySessionTypes
             .Where(t => t.ActivityType == ActivityType.Ultimate)
