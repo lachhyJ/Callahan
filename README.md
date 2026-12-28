@@ -100,10 +100,10 @@ home and lock screen widgets.
 
 - Backend: `dotnet test tests/Callahan.Api.Tests` (xUnit). Includes the 17 real GPS games as fixtures, with baselines for the on-field classifier.
 - Frontend: `cd frontend && npm test` (vitest, pinned to `Australia/Melbourne` by the npm script; the server's own zone is switchable at runtime), plus `npm run lint`.
-- Visual regression: `npm run test:visual` (Playwright). The snapshots are macOS renders, so this suite runs locally only, not in CI.
+- Browser: `npm run test:visual` (Playwright). Screenshots of the main screens, plus tests that log a workout from start to finish. The snapshots are macOS renders, so this suite runs locally only, not in CI.
 - Python: `python3 -m unittest test_garmin_sync` in `scripts/garmin-sync` (needs its `requirements.txt`) and `python3 -m unittest test_fieldgeometry_v2` in `scripts/ultimate-stream-explore`.
 
-That is about 800 backend and 500 frontend tests. The Swift and Monkey C code is built and checked locally.
+That is about 870 backend and 570 frontend tests. The Swift and Monkey C code is built and checked locally.
 
 CI runs the backend, frontend and Python suites, lint and a production build on every code push and pull request. Pushes to `main` run the same workflow (`.github/workflows/test.yml`, reused) as a gate: the deploy workflow refuses to deploy `main` if it fails. The badge above reflects that gated pipeline.
 
