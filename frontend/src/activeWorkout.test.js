@@ -14,6 +14,7 @@ import {
   suppressesRest,
   nextIncompleteInGroup,
   showsBreather,
+  autofillHint,
   isSupersetRestOwner,
   isSupersetGroupConfigOwner,
   advanceHold,
@@ -1155,6 +1156,19 @@ describe('canBreather on descriptors', () => {
     const ex = [exercise('Pull-up', 90, '5', [set(0, 5, false)]), split()]
     expect(nextSetDescriptor(ex).following.canBreather).toBe(true)
     expect(upcomingDescriptors(ex)[0].canBreather).toBe(true)
+  })
+})
+
+describe('autofillHint', () => {
+  const grey = { weightKg: '60', weightIsUserEntered: false, completed: false }
+  it('shows while an auto-filled weight is still to be ticked', () => {
+    expect(autofillHint([{ ...grey, completed: true }, grey])).toBe('shown')
+  })
+  it('keeps its line when the last auto-filled set is ticked, so no row moves', () => {
+    expect(autofillHint([{ ...grey, completed: true }, { ...grey, completed: true }])).toBe('spent')
+  })
+  it('takes no line when every weight was typed or left empty', () => {
+    expect(autofillHint([{ ...grey, weightIsUserEntered: true }, { ...grey, weightKg: '' }])).toBe(null)
   })
 })
 

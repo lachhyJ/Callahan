@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import DOMPurify from 'dompurify'
 import { createExercise, createWorkoutSession, getFinishers, getPickableExercises, getPrefillSets, getProgramWarmup, getTaperRecommendation, startWorkoutTemplate, updateCue, updateRestSeconds, updateSupersetRestSeconds, updateTemplateLayout } from '../api/client'
-import { advanceHold, holdBeepTimes, clearActiveWorkout, earliestStartedAt, isSupersetGroupConfigOwner, isSupersetGroupRestActive, isSupersetRestOwner, isTimeSet, loadActiveWorkout, nextIncompleteInGroup, restDescriptorAfterSet, restoreStartedAt, saveActiveWorkout, supersetGroupBounds, supersetGroupLabel, showsBreather, suppressesRest, unusedPreviousSet, noteTapHandledByPointer, consumeClickAfterPointerTap, canMoveSetRow, moveSetRow, insertIndexForPrevious, rememberRemovedWarmup, takeRemovedWarmup, warmupInsertIndex, setRowName } from '../activeWorkout'
+import { advanceHold, holdBeepTimes, clearActiveWorkout, earliestStartedAt, isSupersetGroupConfigOwner, isSupersetGroupRestActive, isSupersetRestOwner, isTimeSet, loadActiveWorkout, nextIncompleteInGroup, restDescriptorAfterSet, restoreStartedAt, saveActiveWorkout, supersetGroupBounds, supersetGroupLabel, showsBreather, suppressesRest, unusedPreviousSet, noteTapHandledByPointer, consumeClickAfterPointerTap, canMoveSetRow, moveSetRow, insertIndexForPrevious, rememberRemovedWarmup, takeRemovedWarmup, warmupInsertIndex, setRowName, autofillHint } from '../activeWorkout'
 import { shouldOfferCreate } from '../utils/exerciseCreate'
 import { useRestTimer } from '../useRestTimer'
 import { endWorkoutActivity, noteBreatherSeconds } from '../restActivity'
@@ -1731,6 +1731,7 @@ export default function ActiveWorkoutPage() {
         const [gStart, gEnd] = supersetGroupBounds(exercises, exIdx)
         const inSuperset = gEnd > gStart
         const isGroupConfigOwner = isSupersetGroupConfigOwner(exercises, exIdx)
+        const hint = autofillHint(ex.sets)
         const supersetPos = !inSuperset ? '' : exIdx === gStart ? ' superset-first' : exIdx === gEnd ? ' superset-last' : ' superset-mid'
         return (
         <Fragment key={ex.exerciseId}>
@@ -1890,8 +1891,10 @@ export default function ActiveWorkoutPage() {
             value={ex.notes}
             onChange={(e) => updateNotes(exIdx, e.target.value)}
           />
-          {ex.sets.some((s) => !s.weightIsUserEntered && s.weightKg !== '' && !s.completed) && (
-            <p className="weight-autofilled-hint">Grey weights are auto-filled — not yet your value for today</p>
+          {hint && (
+            <p className={hint === 'spent' ? 'weight-autofilled-hint weight-autofilled-hint--spent' : 'weight-autofilled-hint'}>
+              Grey weights are auto-filled — not yet your value for today
+            </p>
           )}
           <table>
             <thead>

@@ -206,6 +206,15 @@ export function showsBreather(ex) {
     || /^single[- ]leg\b/i.test(ex.exerciseName ?? '')
 }
 
+// The line explaining grey (auto-filled) weights: 'shown' while one is still
+// waiting to be ticked, 'spent' once all are, null if there never was one.
+// 'spent' is hidden but keeps its place, so ticking the last one moves nothing.
+export function autofillHint(sets) {
+  const grey = sets.filter((s) => !s.weightIsUserEntered && s.weightKg !== '')
+  if (grey.length === 0) return null
+  return grey.some((s) => !s.completed) ? 'shown' : 'spent'
+}
+
 // How many of an exercise's rows are warmups. They sit contiguously at the top
 // of the table (see setType in ActiveWorkoutPage), so the overall set number
 // alone says whether a set is a warmup: n <= warmupSets. Sent alongside

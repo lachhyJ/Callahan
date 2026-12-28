@@ -1896,6 +1896,12 @@ td {
   color: var(--text-tertiary);
 }
 
+/* Keeps its line once the last grey weight is ticked. Removing it pulled the
+   set rows up just as the superset scroll set off the other way. */
+.weight-autofilled-hint--spent {
+  visibility: hidden;
+}
+
 .exercise-notes-input {
   background: transparent;
   border: none;
