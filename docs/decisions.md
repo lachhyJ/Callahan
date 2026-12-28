@@ -826,10 +826,17 @@ timer's state in plain `UserDefaults`; see *The native iOS wrap*). The options w
 developer account, baking the login token into the build, or a credential of the widget's
 own. A 30-day login token in a binary is broad and expires; a key that unlocks one
 read-only route has a bounded leak. The key can be read out of the installed app by anyone
-with the device, and I accepted that: what it exposes is one training status.
+with the device, and I accepted that: what it exposed was one training status.
+
+**2026-12-29.** The routes behind that key grew to four, and one of them, the evening and
+morning widget, returns the calendar, last night's sleep and the local weather. That one
+now has a key of its own, and each key gets a 404 on the other's routes. Until the second
+key is set on the server the first still opens everything, so the server and the phone
+could be updated in either order. Both keys sit in the same app build, so this limits what
+one leaked key opens, not what someone holding the build can read.
 
 **How to apply:** give any further widget data its own narrow route behind the same
-header, never a wider token, and scope a credential to what holding it can reach on the
+header, with its own key if the data is more personal, never a wider token, and scope a credential to what holding it can reach on the
 assumption that it will leak. If a paid developer account ever happens, the key goes away:
 an App Group lets the app hand the widget a snapshot instead.
 
