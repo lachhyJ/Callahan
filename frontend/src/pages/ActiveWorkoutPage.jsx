@@ -8,7 +8,7 @@ import { layoutRearranged, layoutToSave, templateBackedLayout } from '../templat
 import { SET_TYPE_OPTIONS, blankSetRow, completedSetsFor, exerciseFromStart, kgToLbDisplay, lastCompletedWeightKg, lbToKgRoundedDown, loggedSummary, missedSetGaps, rampFnFor, reRampWarmups, taperSetHint, upcomingWeightsKg } from '../workoutRows'
 import { useRestTimer } from '../useRestTimer'
 import { endWorkoutActivity, noteBreatherSeconds } from '../restActivity'
-import { cancelHoldBeeps, isNativeAudio, logDiary, playBeepNow, restAudioDiagnostics, scheduleHoldBeeps, unlockAudio } from '../audio'
+import { cancelHoldBeeps, isNativeAudio, logDiary, playBeepNow, scheduleHoldBeeps, unlockAudio } from '../audio'
 import { pressHeld, tapSetComplete } from '../haptics'
 import PushPrompt from '../components/PushPrompt'
 import { BellIcon, CheckIcon, PlateIcon, ReorderIcon } from '../icons'
@@ -17,6 +17,7 @@ import CueInput from '../components/CueInput'
 import { PROGRESSION_PERCENTAGES, getEquipmentType, pinStackJumps } from '../plateCalc'
 import { trainingDayIso } from '../dateUtils'
 import { SET_TYPE_LABELS, formatClock, formatLoggedSet } from '../utils/format'
+import AudioDiary from '../components/AudioDiary'
 import ExercisePickerSheet from '../components/ExercisePickerSheet'
 import PlateCalcSheet from '../components/PlateCalcSheet'
 import { KEYBOARD_ACCESSORY_HEIGHT, useKeyboardInset } from '../useKeyboardInset'
@@ -152,11 +153,6 @@ export default function ActiveWorkoutPage() {
   // not re-fetched on every toggle).
   const [showWarmup, setShowWarmup] = useState(false)
   const [warmup, setWarmup] = useState(null)
-  // Temporary: native rest-audio event diary, shown at the foot of the page so a
-  // backgrounded rest can be read back without Xcode. Remove with the plugin's
-  // Diary section once the ducking behaviour is settled.
-  const [audioDiary, setAudioDiary] = useState(null)
-  const [logCopied, setLogCopied] = useState(false)
   // Reorder / superset editing mode. The cards collapse to a compact row with
   // move controls and a chain-link toggle in the gap to the next card.
   const [rearranging, setRearranging] = useState(false)
@@ -1889,69 +1885,7 @@ export default function ActiveWorkoutPage() {
       {/* Last on the page: a diagnostic you open after a missed rest, not a
           mid-set control, and its panel grows downward without pushing the
           exercises. */}
-      {isNativeAudio && (
-        <div className="audio-diary">
-          {/* Copy and Clear sit on the same row as the button that opens the log,
-              so they stay in reach at the foot of the page instead of below a
-              log that can run to hundreds of lines. */}
-          <div className="audio-diary-actions">
-            <button
-              type="button"
-              className="rest-alert-test-link"
-              onClick={() => (audioDiary ? setAudioDiary(null) : restAudioDiagnostics().then(setAudioDiary))}
-            >
-              {audioDiary ? 'Hide log' : 'Audio log'}
-            </button>
-            {audioDiary && (
-              <>
-                <button
-                  type="button"
-                  className="rest-alert-test-link"
-                  onClick={async () => {
-                    // The failing rests need to be read back later, off-device —
-                    // selecting a scrolling <pre> on a phone mid-workout isn't
-                    // practical. Copy the whole diary plus the live state footer.
-                    const text = [
-                      ...(audioDiary.diary ?? []),
-                      `--- keepAlive ${audioDiary.keepAlivePlaying ? 'playing' : 'stopped'}`
-                        + ` · session ${audioDiary.sessionActive ? 'active' : 'inactive'}`
-                        + ` · armedEndAt ${audioDiary.armedEndAt ?? 'none'}`,
-                    ].join('\n')
-                    try {
-                      await navigator.clipboard.writeText(text)
-                      setLogCopied(true)
-                      setTimeout(() => setLogCopied(false), 1500)
-                    } catch {
-                      /* clipboard blocked — the <pre> below is still selectable */
-                    }
-                  }}
-                >
-                  {logCopied ? 'Copied' : 'Copy log'}
-                </button>
-                {/* Destructive and irreversible (wipes the diary the Copy log button
-                    reads from), so it gets its own class rather than sharing
-                    rest-alert-test-link's plain-text-link look — a mis-tap here
-                    costs the very log you were about to copy off the phone. */}
-                <button
-                  type="button"
-                  className="rest-alert-test-link audio-diary-clear"
-                  onClick={() => restAudioDiagnostics({ clear: true }).then(() => setAudioDiary(null))}
-                >
-                  Clear log
-                </button>
-              </>
-            )}
-          </div>
-          {audioDiary && (
-            <pre>
-              {[
-                (audioDiary.diary ?? []).join('\n') || '(empty)',
-                `--- keepAlive ${audioDiary.keepAlivePlaying ? 'playing' : 'stopped'} · session ${audioDiary.sessionActive ? 'active' : 'inactive'}`,
-              ].join('\n')}
-            </pre>
-          )}
-        </div>
-      )}
+      {isNativeAudio && <AudioDiary />}
 
       {showExercisePicker && (
         <ExercisePickerSheet
