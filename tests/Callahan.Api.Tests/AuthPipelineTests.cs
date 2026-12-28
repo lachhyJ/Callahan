@@ -168,6 +168,29 @@ public class AuthPipelineTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    // A page on any site can make the developer's browser send these two a POST, and
+    // the seed wipes the local data. Tools that aren't a browser send neither header.
+    [Theory]
+    [InlineData(null, null, HttpStatusCode.OK)]
+    [InlineData("http://localhost:5173", "same-site", HttpStatusCode.OK)]
+    [InlineData("http://127.0.0.1:5173", null, HttpStatusCode.OK)]
+    [InlineData("http://[::1]:5173", null, HttpStatusCode.OK)]
+    [InlineData("https://example.com", null, HttpStatusCode.Forbidden)]
+    [InlineData("http://localhost.example.com", null, HttpStatusCode.Forbidden)]
+    [InlineData("null", null, HttpStatusCode.Forbidden)]
+    [InlineData(null, "cross-site", HttpStatusCode.Forbidden)]
+    public async Task TheDevRoutesRefuseARequestFromAnotherSite(string? origin, string? fetchSite, HttpStatusCode expected)
+    {
+        var client = Client("Development", allowDevLogin: true);
+        foreach (var path in new[] { "/api/auth/dev-login", "/api/dev/seed" })
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, path);
+            if (origin is not null) request.Headers.Add("Origin", origin);
+            if (fetchSite is not null) request.Headers.Add("Sec-Fetch-Site", fetchSite);
+            Assert.Equal(expected, (await client.SendAsync(request)).StatusCode);
+        }
+    }
+
     // ---- login attempts ------------------------------------------------------------
 
     private static async Task<HttpStatusCode> Login(HttpClient client, string address, string password)

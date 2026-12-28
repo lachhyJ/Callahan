@@ -249,7 +249,7 @@ if (app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Aut
         }
 
         return Results.Ok(new LoginResponse(tokenService.GenerateToken(username)));
-    }).AllowAnonymous();
+    }).AllowAnonymous().AddEndpointFilter(DevRouteGuard.RefuseOtherSites);
 
     // Same dev-only gate as above. Wipes and repopulates synthetic session/activity/
     // wellness/tournament data so local tooling (Playwright visual baselines, manual
@@ -265,7 +265,7 @@ if (app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Aut
         // a backend running on a dev DB whose catalog differs from a fresh one.
         var database = Path.GetFileName(db.Database.GetDbConnection().DataSource);
         return Results.Ok(new { today, database });
-    }).AllowAnonymous();
+    }).AllowAnonymous().AddEndpointFilter(DevRouteGuard.RefuseOtherSites);
 }
 
 app.Run();
