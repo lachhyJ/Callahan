@@ -11,96 +11,39 @@ public class ProgressionReadinessCheckerTests
 {
     private static readonly DateOnly Today = new(2026, 9, 13);
 
-    private static SetInput Set(int order, int reps, SetType type = SetType.Normal) => new(order, reps, type);
-
-    [Fact]
-    public void Ready_when_every_prescribed_set_hits_the_ceiling()
-    {
-        var slot = new SlotInput(TargetSets: 3, TargetRepsMax: 8);
-        var sets = new[] { Set(1, 8), Set(2, 8), Set(3, 9) };
-
-        var result = Evaluate(slot, Today, sets);
-
-        Assert.True(result.Ready);
-    }
-
-    [Fact]
-    public void Not_ready_when_one_set_falls_short_of_the_ceiling()
-    {
-        var slot = new SlotInput(TargetSets: 3, TargetRepsMax: 8);
-        var sets = new[] { Set(1, 8), Set(2, 7), Set(3, 8) };
-
-        var result = Evaluate(slot, Today, sets);
-
-        Assert.False(result.Ready);
-    }
-
-    [Fact]
-    public void Not_ready_when_fewer_qualifying_sets_than_prescribed()
-    {
-        var slot = new SlotInput(TargetSets: 3, TargetRepsMax: 8);
-        var sets = new[] { Set(1, 8), Set(2, 8) };
-
-        var result = Evaluate(slot, Today, sets);
-
-        Assert.False(result.Ready);
-    }
-
-    [Fact]
-    public void Null_ceiling_never_flags_regardless_of_reps_logged()
-    {
-        var slot = new SlotInput(TargetSets: 3, TargetRepsMax: null);
-        var sets = new[] { Set(1, 50), Set(2, 50), Set(3, 50) };
-
-        var result = Evaluate(slot, Today, sets);
-
-        Assert.False(result.Ready);
-    }
-
-    [Fact]
-    public void Warmup_sets_are_excluded_and_do_not_count_toward_target_sets()
-    {
-        var slot = new SlotInput(TargetSets: 2, TargetRepsMax: 10);
-        var sets = new[] { Set(1, 20, SetType.Warmup), Set(2, 10), Set(3, 10) };
-
-        var result = Evaluate(slot, Today, sets);
-
-        Assert.True(result.Ready);
-    }
-
+    // Sets are written as reps in the order logged, with a prefix for the type:
+    // w = warm-up, f = failure, d = drop.
     [Theory]
-    [InlineData(SetType.Failure)]
-    [InlineData(SetType.Drop)]
-    public void Failure_and_drop_sets_count_the_same_as_normal(SetType type)
+    [InlineData("every prescribed set at the ceiling", 3, 8, "8 8 9", true)]
+    [InlineData("one set short of the ceiling", 3, 8, "8 7 8", false)]
+    [InlineData("fewer sets than prescribed", 3, 8, "8 8", false)]
+    [InlineData("no ceiling, whatever was logged", 3, null, "50 50 50", false)]
+    [InlineData("a warm-up doesn't count toward the target sets", 2, 10, "w20 10 10", true)]
+    [InlineData("nor does it stand in for a missing one", 2, 10, "w20 10", false)]
+    [InlineData("failure sets count as normal", 2, 10, "f10 f10", true)]
+    [InlineData("drop sets count as normal", 2, 10, "d10 d10", true)]
+    [InlineData("an extra set beyond the target may fall short", 2, 8, "8 8 1", true)]
+    public void Ready_only_when_every_prescribed_set_hits_the_ceiling(
+        string why, int targetSets, int? repsMax, string logged, bool expected)
     {
-        var slot = new SlotInput(TargetSets: 2, TargetRepsMax: 10);
-        var sets = new[] { Set(1, 10, type), Set(2, 10, type) };
+        var result = Evaluate(new SlotInput(targetSets, repsMax), Today, Sets(logged));
 
-        var result = Evaluate(slot, Today, sets);
-
-        Assert.True(result.Ready);
+        Assert.True(expected == result.Ready, why);
     }
 
     [Fact]
     public void No_prior_session_is_not_ready()
     {
-        var slot = new SlotInput(TargetSets: 3, TargetRepsMax: 8);
-
-        var result = Evaluate(slot, null, []);
-
-        Assert.False(result.Ready);
+        Assert.False(Evaluate(new SlotInput(TargetSets: 3, TargetRepsMax: 8), null, []).Ready);
     }
 
-    [Fact]
-    public void Only_the_first_target_sets_worth_of_sets_are_checked()
-    {
-        // A logged extra set beyond the prescribed count doesn't drag the
-        // flag down if it happens to fall short.
-        var slot = new SlotInput(TargetSets: 2, TargetRepsMax: 8);
-        var sets = new[] { Set(1, 8), Set(2, 8), Set(3, 1) };
-
-        var result = Evaluate(slot, Today, sets);
-
-        Assert.True(result.Ready);
-    }
+    private static SetInput[] Sets(string logged) => logged.Split(' ')
+        .Select((s, i) => new SetInput(i + 1, int.Parse(s.TrimStart('w', 'f', 'd')), s[0] switch
+        {
+            'w' => SetType.Warmup,
+            'f' => SetType.Failure,
+            'd' => SetType.Drop,
+            _ => SetType.Normal,
+        }))
+        .ToArray();
 }

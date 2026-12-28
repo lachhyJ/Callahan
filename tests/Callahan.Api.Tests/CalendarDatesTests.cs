@@ -70,6 +70,6 @@ public class PlanTrainingDayTests
 
         var monday = week.Days.Single(d => d.DayOfWeek == 0);
         Assert.Equal(new DateOnly(2026, 9, 7), monday.Date);
-        Assert.NotEqual("Missed", monday.Slots.Single().State);
+        Assert.Equal("Upcoming", monday.Slots.Single().State);
     }
 }

@@ -1,3 +1,5 @@
+using Callahan.Api.Data;
+using Callahan.Api.DTOs;
 using System.Text.Json;
 using Callahan.Api.Controllers;
 using Callahan.Api.Models;
@@ -69,7 +71,7 @@ public class ClubSessionsTests
             new[] { (0, 100, "rest"), (100, 60, "point"), (160, 101, "rest"), (261, 1, "short"), (262, 138, "rest") },
             a.Laps.Select(l => (l.StartSec, l.DurationSec, l.Kind)));
         Assert.Equal((60, 100), (a.Points[0].DurationSec, a.Points[0].RestSec));
-        Assert.Equal(new Callahan.Api.DTOs.GameplayFlagDto(200, 6), Assert.Single(a.Flags));
+        Assert.Equal(new GameplayFlagDto(200, 6), Assert.Single(a.Flags));
 
         // Add the missed press and drop the extra one: the running is now a point.
         var presses = GameplayPoints.ApplyEdits([0, 100, 160, 261, 262], """{"add":[199],"remove":[262]}""");
@@ -117,8 +119,8 @@ public class ClubSessionsTests
         });
         await db.SaveChangesAsync();
         var c = new ClubSessionsController(db);
-        async Task<Callahan.Api.DTOs.ClubSessionBlockDto> Block() =>
-            ((Callahan.Api.DTOs.ClubSessionStreamDto)((OkObjectResult)(await c.GetStream(id)).Result!).Value!).Blocks.Single();
+        async Task<ClubSessionBlockDto> Block() =>
+            ((ClubSessionStreamDto)((OkObjectResult)(await c.GetStream(id)).Result!).Value!).Blocks.Single();
 
         Assert.Null((await Block()).Analysis);
         Assert.IsType<NotFoundResult>(await c.PutAnalysis(id, new(99, true)));
@@ -134,11 +136,10 @@ public class ClubSessionsTests
         Assert.Null((await Block()).Analysis);
     }
 
-    [Fact]
-    public async Task Analysis_ForAGame_IsOnUnlessSwitchedOff_AndKeepsNotesAndCheckedFlags()
+    // A game with one gameplay block of 300 s and presses at 0 and 60 s, and a way
+    // to read that block back.
+    private static async Task<(int Id, ClubSessionsController C, Func<Task<ClubSessionBlockDto>> Block)> AGame(AppDbContext db)
     {
-        using var conn = new SqliteConnection("DataSource=:memory:");
-        using var db = TestData.OpenDb(conn);
         var id = await Add(db, Game, new DateOnly(2026, 12, 12), "{}", track: false);
         var start = new DateTime(2026, 12, 12, 8, 0, 0, DateTimeKind.Utc);
         db.Activities.Single(x => x.Id == id).Track = new ActivityTrack
@@ -155,10 +156,17 @@ public class ClubSessionsTests
         });
         await db.SaveChangesAsync();
         var c = new ClubSessionsController(db);
-        async Task<Callahan.Api.DTOs.ClubSessionBlockDto> Block() =>
-            ((Callahan.Api.DTOs.ClubSessionStreamDto)((OkObjectResult)(await c.GetStream(id)).Result!).Value!).Blocks.Single();
+        return (id, c, async () =>
+            ((ClubSessionStreamDto)((OkObjectResult)(await c.GetStream(id)).Result!).Value!).Blocks.Single());
+    }
 
-        // No opt-in row, still analysed.
+    [Fact]
+    public async Task Analysis_ForAGame_IsOnWithoutARow_AndKeepsNotesAndCheckedFlags()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var (id, c, Block) = await AGame(db);
+
         var first = (await Block()).Analysis!;
         Assert.Equal(60, Assert.Single(first.Points).StartSec);
         Assert.Null(first.Notes);
@@ -178,11 +186,20 @@ public class ClubSessionsTests
         Assert.IsType<NotFoundResult>(await c.PutAnalysisNotes(id, new(99, "x")));
         Assert.IsType<BadRequestObjectResult>(await c.PutAnalysisNotes(id, new(0, new string('x', 4001))));
         Assert.IsType<BadRequestObjectResult>(await c.PutAnalysisChecked(id, new(0, [new string('k', 41)])));
+    }
 
-        // Press corrections: the recorded presses stay visible beside them, so the
-        // editor can draw both, and sending nothing goes back to the laps as recorded.
-        Assert.Equal(new[] { 0, 60 }, saved.RecordedPresses);
-        Assert.Equal(300, saved.BlockEndSec);
+    // The recorded presses stay visible beside the corrections, so the editor can
+    // draw both, and sending nothing goes back to the laps as recorded.
+    [Fact]
+    public async Task Analysis_PressEditsSitBesideTheRecordedPresses()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var (id, c, Block) = await AGame(db);
+
+        var recorded = (await Block()).Analysis!;
+        Assert.Equal(new[] { 0, 60 }, recorded.RecordedPresses);
+        Assert.Equal(300, recorded.BlockEndSec);
         Assert.IsType<NoContentResult>(await c.PutAnalysisEdits(id, new(0, [180, 180], [])));
         var edited = (await Block()).Analysis!;
         Assert.Equal(new[] { 180 }, edited.AddedPresses);
@@ -196,11 +213,19 @@ public class ClubSessionsTests
         Assert.Equal((0, 0), ((await Block()).Analysis!.EditsAdded, (await Block()).Analysis!.EditsRemoved));
         Assert.IsType<BadRequestObjectResult>(await c.PutAnalysisEdits(id, new(0, [-1], [])));
         Assert.IsType<NotFoundResult>(await c.PutAnalysisEdits(id, new(99, [], [])));
+    }
 
-        // What was done with each suggested press is kept, one verdict per key
-        // (the last sent wins), and sending nothing clears it.
+    // What was done with each suggested press is kept, one verdict per key (the
+    // last sent wins), and sending nothing clears it.
+    [Fact]
+    public async Task Analysis_KeepsOneVerdictPerSuggestedPress()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var (id, c, Block) = await AGame(db);
+
         var at = new DateTime(2026, 12, 17, 3, 0, 0, DateTimeKind.Utc);
-        Callahan.Api.DTOs.SuggestionVerdictDto V(string key, string verdict) => new(key, "add", 180, null, "missing", verdict, at);
+        SuggestionVerdictDto V(string key, string verdict) => new(key, "add", 180, null, "missing", verdict, at);
         Assert.Empty((await Block()).Analysis!.SuggestionVerdicts);
         Assert.IsType<NoContentResult>(await c.PutAnalysisSuggestions(id, new(0, [V("add:180", "dismissed"), V("add:180", "accepted"), new("move:60", "move", 20, 60, "late", "dismissed", at)])));
         var verdicts = (await Block()).Analysis!.SuggestionVerdicts;
@@ -215,12 +240,20 @@ public class ClubSessionsTests
         Assert.Equal(2, (await Block()).Analysis!.SuggestionVerdicts.Count);
         await c.PutAnalysisSuggestions(id, new(0, []));
         Assert.Empty((await Block()).Analysis!.SuggestionVerdicts);
+    }
 
-        // Switching it off keeps the notes row and hides the analysis.
+    [Fact]
+    public async Task Analysis_SwitchedOff_IsHiddenAndItsNotesAreKept()
+    {
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        using var db = TestData.OpenDb(conn);
+        var (id, c, Block) = await AGame(db);
+
+        await c.PutAnalysisNotes(id, new(0, "windy"));
         await c.PutAnalysis(id, new(0, false));
         Assert.Null((await Block()).Analysis);
         await c.PutAnalysis(id, new(0, true));
-        Assert.NotNull((await Block()).Analysis);
+        Assert.Equal("windy", (await Block()).Analysis!.Notes);
     }
 
     [Fact]
@@ -263,7 +296,7 @@ public class ClubSessionsTests
         var newer = await Add(db, ClubTraining, new DateOnly(2026, 11, 22), """{"maxHR":195}""", track: true);
         await Add(db, Pod, new DateOnly(2026, 11, 20), "{}", track: true);
 
-        var list = (List<Callahan.Api.DTOs.ClubSessionDto>)((OkObjectResult)(await new ClubSessionsController(db).GetAll()).Result!).Value!;
+        var list = (List<ClubSessionDto>)((OkObjectResult)(await new ClubSessionsController(db).GetAll()).Result!).Value!;
         Assert.Equal(new[] { newer, older }, list.Select(x => x.Id));
         Assert.Equal(12m, list[0].HighSpeedDistanceM);
         Assert.Equal(1, list[0].SprintCount);
@@ -296,7 +329,7 @@ public class ClubSessionsTests
         db.ActivityLaps.Add(new ActivityLap { ActivityId = id, LapIndex = 3, StartTimeGmt = null, DurationSeconds = 10 });
         await db.SaveChangesAsync();
 
-        var s = (Callahan.Api.DTOs.ClubSessionStreamDto)((OkObjectResult)(await new ClubSessionsController(db).GetStream(id)).Result!).Value!;
+        var s = (ClubSessionStreamDto)((OkObjectResult)(await new ClubSessionsController(db).GetStream(id)).Result!).Value!;
         Assert.Equal(new[] { 0, 2, 4, 600 }, s.T);
         Assert.Equal(6.5, s.Spd[1]);
         Assert.Equal(new int?[] { 90, null, 140, 120 }, s.Hr);
@@ -332,13 +365,13 @@ public class ClubSessionsTests
         });
         await db.SaveChangesAsync();
 
-        var s = (Callahan.Api.DTOs.ClubSessionStreamDto)((OkObjectResult)(await new ClubSessionsController(db).GetStream(id)).Result!).Value!;
+        var s = (ClubSessionStreamDto)((OkObjectResult)(await new ClubSessionsController(db).GetStream(id)).Result!).Value!;
         // The sample at t=96 is 100 s into the activity: past the drill, in the
         // 5 s block that is left off.
         Assert.Equal(new[]
         {
-            new Callahan.Api.DTOs.ClubSessionBlockDto("Drill", "drill", 0, 96, 100, 250, 6, 117),
-            new Callahan.Api.DTOs.ClubSessionBlockDto("Gameplay", "gameplay", 101, 200, 100, 400, 0, 170) { BlockStartSeconds = 105 },
+            new ClubSessionBlockDto("Drill", "drill", 0, 96, 100, 250, 6, 117),
+            new ClubSessionBlockDto("Gameplay", "gameplay", 101, 200, 100, 400, 0, 170) { BlockStartSeconds = 105 },
         }, s.Blocks);
     }
 
@@ -361,10 +394,10 @@ public class ClubSessionsTests
         var notClub = await Add(db, Pod, new DateOnly(2026, 11, 26), "{}", track: true);
 
         var c = new ClubSessionsController(db);
-        var s = (Callahan.Api.DTOs.ClubSessionStreamDto)((OkObjectResult)(await c.GetStream(withTrack)).Result!).Value!;
+        var s = (ClubSessionStreamDto)((OkObjectResult)(await c.GetStream(withTrack)).Result!).Value!;
         Assert.Null(s.Hr);
         Assert.Empty(s.Laps);
-        var bad = (Callahan.Api.DTOs.ClubSessionStreamDto)((OkObjectResult)(await c.GetStream(badHr)).Result!).Value!;
+        var bad = (ClubSessionStreamDto)((OkObjectResult)(await c.GetStream(badHr)).Result!).Value!;
         Assert.Null(bad.Hr);
         Assert.IsType<NoContentResult>((await c.GetStream(noTrack)).Result);
         Assert.IsType<NotFoundResult>((await c.GetStream(notClub)).Result);

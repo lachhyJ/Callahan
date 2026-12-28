@@ -147,7 +147,7 @@ public class AuthPipelineTests : IDisposable
     public async Task HealthIsAnonymous()
     {
         var response = await Client("Production").GetAsync("/api/health");
-        Assert.NotEqual(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     // Registered only when BOTH conditions hold, so a single stray setting can't

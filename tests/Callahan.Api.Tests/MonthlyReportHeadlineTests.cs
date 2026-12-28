@@ -27,48 +27,24 @@ public class MonthlyReportHeadlineTests
         return new LoadProgressionSectionDto(prList, movers, stallList, [], WindowSessions: 8);
     }
 
-    [Fact]
-    public void StrongMonth_WhenPaceHeldAndBarMovingWithNoStalls()
+    [Theory]
+    // Pace held, bar moving, no stalls.
+    [InlineData(2.5, 2.0, 2, 0, 5, "Strong month")]
+    [InlineData(1.2, 2.0, 1, 0, 0, "Down month")]
+    // A high-volume month full of plateaus is Steady, not Down: only a real drop
+    // in training frequency makes a month "Down".
+    [InlineData(2.5, 2.0, 1, 3, 0, "Steady month")]
+    // Pace held but nothing moving.
+    [InlineData(2.0, 2.0, 0, 0, 0, "Steady month")]
+    // Down, but not past the 0.8x floor.
+    [InlineData(1.8, 2.0, 1, 0, 0, "Steady month")]
+    // A first month has no trailing rate to fall short of.
+    [InlineData(2.0, 0.0, 3, 0, 0, "Strong month")]
+    public void VerdictFollowsPaceThenProgress(
+        double perWeek, double trailing, int prs, int stalls, int moverDelta, string expected)
     {
-        var verdict = MonthlyReportBuilder.ClassifyMonth(Consistency(2.5m, 2.0m), Load(prs: 2, moverDelta: 5m));
-        Assert.Equal("Strong month", verdict);
-    }
-
-    [Fact]
-    public void DownMonth_WhenWellUnderTrailingRate()
-    {
-        var verdict = MonthlyReportBuilder.ClassifyMonth(Consistency(1.2m, 2.0m), Load(prs: 1));
-        Assert.Equal("Down month", verdict);
-    }
-
-    [Fact]
-    public void SteadyMonth_WhenStallsPileUpButPaceHeld()
-    {
-        // A high-volume month full of plateaus is Steady, not Down — only a
-        // real drop in training frequency makes a month "Down".
-        var verdict = MonthlyReportBuilder.ClassifyMonth(Consistency(2.5m, 2.0m), Load(stalls: 3, prs: 1));
-        Assert.Equal("Steady month", verdict);
-    }
-
-    [Fact]
-    public void SteadyMonth_WhenPaceHeldButNothingMoving()
-    {
-        var verdict = MonthlyReportBuilder.ClassifyMonth(Consistency(2.0m, 2.0m), Load());
-        Assert.Equal("Steady month", verdict);
-    }
-
-    [Fact]
-    public void SteadyMonth_WhenSlightlyBelowTrailingButNotDown()
-    {
-        // 1.8 vs 2.0 — down but not past the 0.8x floor, no stall pile.
-        var verdict = MonthlyReportBuilder.ClassifyMonth(Consistency(1.8m, 2.0m), Load(prs: 1));
-        Assert.Equal("Steady month", verdict);
-    }
-
-    [Fact]
-    public void FirstMonth_WithNoTrailingHistory_IsNotDown()
-    {
-        var verdict = MonthlyReportBuilder.ClassifyMonth(Consistency(2.0m, 0m), Load(prs: 3));
-        Assert.NotEqual("Down month", verdict);
+        var verdict = MonthlyReportBuilder.ClassifyMonth(
+            Consistency((decimal)perWeek, (decimal)trailing), Load(prs, stalls, moverDelta));
+        Assert.Equal(expected, verdict);
     }
 }

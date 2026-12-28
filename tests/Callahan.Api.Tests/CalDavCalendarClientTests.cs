@@ -282,7 +282,11 @@ public class CalDavCalendarClientTests
     [Fact]
     public async Task DeletingSomethingAlreadyGoneIsNotAnError()
     {
-        await Client(WritesReturn(HttpStatusCode.NotFound), "gone@example.com").DeleteEventAsync(Existing, default);
+        var stub = WritesReturn(HttpStatusCode.NotFound);
+
+        await Client(stub, "gone@example.com").DeleteEventAsync(Existing, default);
+
+        Assert.Single(stub.Requests, r => r.Method == "DELETE");
     }
 
     [Fact]

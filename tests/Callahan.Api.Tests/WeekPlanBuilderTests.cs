@@ -267,7 +267,7 @@ public class WeekPlanBuilderTests
         // the shortfall wording specifically: the spacing warning also contains
         // the phrase "field session", and asserting on that alone made this
         // test contradict itself.
-        Assert.DoesNotContain(week.Warnings, w => w.Contains("The program asks for two"));
+        Assert.DoesNotContain(week.Warnings, w => w.Contains("The program asks for"));
         Assert.Contains(week.Warnings, w => w.Contains("Gym 1") && w.Contains("Field 2"));
     }
 }

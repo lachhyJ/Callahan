@@ -98,23 +98,31 @@ public class WellnessLoadBalanceTests
         Assert.Equal("{\"keep\":true}", db.DailyWellness.Single().RawJson);
     }
 
-    // A patch that carries only balance fields must not be mistaken for the
-    // empty no-op: the guard lists every field, so a missed one silently drops
-    // a day's balance (no row, no error).
-    [Fact]
-    public async Task APatchCarryingOnlyABalanceFieldIsNotANoOp()
+    public static TheoryData<string> PatchFields() => new(
+        typeof(PatchTrainingStatusRequest).GetConstructors().Single().GetParameters()
+            .Where(p => p.HasDefaultValue).Select(p => p.Name!));
+
+    // A patch that carries only one field must not be mistaken for the empty
+    // no-op: the guard lists every field, so a missed one silently drops a day
+    // (no row, no error).
+    [Theory]
+    [MemberData(nameof(PatchFields))]
+    public async Task APatchCarryingOnlyOneFieldIsNotANoOp(string field)
     {
         using var conn = new SqliteConnection("DataSource=:memory:");
         using var db = TestData.OpenDb(conn);
         var controller = new WellnessController(db);
+        var ctor = typeof(PatchTrainingStatusRequest).GetConstructors().Single();
+        var args = ctor.GetParameters().Select(p =>
+            p.Name == nameof(PatchTrainingStatusRequest.Date) ? Day
+            : p.Name != field ? null
+            : p.ParameterType == typeof(string) ? "X"
+            : Convert.ChangeType(7, Nullable.GetUnderlyingType(p.ParameterType)!)).ToArray();
 
-        await controller.PatchTrainingStatus(new PatchTrainingStatusRequest(Day, BalancePhrase: "AEROBIC_HIGH_SHORTAGE"));
-        await controller.PatchTrainingStatus(new PatchTrainingStatusRequest(new DateOnly(2026, 10, 21), BalanceAnaerobicMax: 262));
+        await controller.PatchTrainingStatus((PatchTrainingStatusRequest)ctor.Invoke(args));
 
-        var rows = await ReadAll(controller);
-        Assert.Equal(2, rows.Count);
-        Assert.Equal("AEROBIC_HIGH_SHORTAGE", rows.Single(r => r.Date == Day).BalancePhrase);
-        Assert.Equal(262, rows.Single(r => r.Date == new DateOnly(2026, 10, 21)).BalanceAnaerobicMax);
+        var row = Assert.Single(await ReadAll(controller));
+        Assert.Equal(args.Last(a => a is not null), row.GetType().GetProperty(field)!.GetValue(row));
     }
 
     [Fact]

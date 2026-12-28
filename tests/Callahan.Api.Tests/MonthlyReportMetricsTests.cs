@@ -117,42 +117,19 @@ public class PushPullBalanceTests
         Assert.StartsWith("Push sets came in at 60% of plan", line);
     }
 
-    [Fact]
-    public void BothSidesExecutedEvenly_IsSilent()
-    {
-        var line = PushPullBalance.Flag(new PushPullInput(
-            PlannedPush: 50, PlannedPull: 52, ActualPush: 47, ActualPull: 49));
-
-        Assert.Null(line);
-    }
-
+    [Theory]
+    [InlineData(50, 52, 47, 49)] // both sides executed evenly
     // The whole point of comparing rates rather than raw counts: a light
     // month drags both sides down together and shouldn't flag.
-    [Fact]
-    public void LightMonthWithBothSidesDownEqually_IsSilent()
-    {
-        var line = PushPullBalance.Flag(new PushPullInput(
-            PlannedPush: 60, PlannedPull: 60, ActualPush: 24, ActualPull: 24));
-
-        Assert.Null(line);
-    }
-
+    [InlineData(60, 60, 24, 24)]
     // A program that's push-heavy by design isn't a finding — only a gap
     // between planned and logged is.
-    [Fact]
-    public void AsymmetricProgramFullyExecuted_IsSilent()
+    [InlineData(80, 30, 80, 30)]
+    [InlineData(0, 0, 0, 0)] // nothing prescribed
+    [InlineData(40, 0, 40, 12)] // nothing prescribed on one side
+    public void NoGapBetweenTheSides_IsSilent(int plannedPush, int plannedPull, int actualPush, int actualPull)
     {
-        var line = PushPullBalance.Flag(new PushPullInput(
-            PlannedPush: 80, PlannedPull: 30, ActualPush: 80, ActualPull: 30));
-
-        Assert.Null(line);
-    }
-
-    [Fact]
-    public void NothingPrescribedOnASide_IsSilent()
-    {
-        Assert.Null(PushPullBalance.Flag(new PushPullInput(0, 0, 0, 0)));
-        Assert.Null(PushPullBalance.Flag(new PushPullInput(40, 0, 40, 12)));
+        Assert.Null(PushPullBalance.Flag(new PushPullInput(plannedPush, plannedPull, actualPush, actualPull)));
     }
 }
 
