@@ -9,6 +9,10 @@
 const CACHE_VERSION = 'v1'
 const PREFIX = `callahan.swr.${CACHE_VERSION}.`
 
+// Counts the times the cache was cleared, so a reply asked for before a logout can
+// tell it belongs to a session that is over.
+let generation = 0
+
 function readCache(key) {
   try {
     const raw = localStorage.getItem(PREFIX + key)
@@ -39,6 +43,7 @@ export function peekCache(key) {
 // Called on logout, so a later login on the same device never briefly
 // paints the previous session's data before its own fetch lands.
 export function clearAllCache() {
+  generation++
   try {
     for (const k of Object.keys(localStorage)) {
       if (k.startsWith(PREFIX)) localStorage.removeItem(k)
@@ -59,10 +64,13 @@ export function clearCacheKey(key) {
   }
 }
 
-// Stores a value a write just returned (the training mode after a flip), so the next
+// Get this before sending a request, then call it with the reply. Once the cache has been
+// cleared it does nothing, so a reply that lands after logout isn't stored again. Used
+// directly for a value a write returns (the training mode after a flip), so the next
 // first-frame peekCache paints the new value rather than the one from before the write.
-export function writeCacheKey(key, data) {
-  writeCache(key, data)
+export function cacheWriter(key) {
+  const startedIn = generation
+  return (data) => { if (generation === startedIn) writeCache(key, data) }
 }
 
 // Calls onData synchronously with the last cached value (if any) so the page
@@ -77,9 +85,10 @@ export function staleWhileRevalidate(key, fetcher, onData) {
   const cached = readCache(key)
   if (cached) onData(cached.data)
 
+  const store = cacheWriter(key)
   return fetcher()
     .then((data) => {
-      writeCache(key, data)
+      store(data)
       onData(data)
       return data
     })

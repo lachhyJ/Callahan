@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearAllCache, peekCache, staleWhileRevalidate } from './swrCache'
+import { cacheWriter, clearAllCache, peekCache, staleWhileRevalidate } from './swrCache'
 
 // vitest runs in node here, so localStorage is stubbed with a plain Map.
 function stubStorage() {
@@ -63,6 +63,24 @@ describe('clearAllCache', () => {
   it('is safe to call when storage is unavailable', () => {
     vi.stubGlobal('localStorage', undefined)
     expect(() => clearAllCache()).not.toThrow()
+    vi.unstubAllGlobals()
+  })
+
+  // Logging out clears the cache while requests may still be loading.
+  it('keeps a reply that was already on its way from being stored afterwards', async () => {
+    const store = stubStorage()
+    let reply
+    const pending = staleWhileRevalidate('k', () => new Promise((r) => { reply = r }), () => {})
+    const write = cacheWriter('k')
+    clearAllCache()
+    reply('private')
+    await pending
+    write('private')
+    expect(store.size).toBe(0)
+
+    // The next session caches as usual.
+    await staleWhileRevalidate('k', () => Promise.resolve('next'), () => {})
+    expect(peekCache('k')).toBe('next')
     vi.unstubAllGlobals()
   })
 })

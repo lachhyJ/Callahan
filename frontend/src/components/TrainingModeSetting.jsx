@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getTrainingMode, setTrainingMode } from '../api/client'
-import { clearCacheKey, peekCache, staleWhileRevalidate, writeCacheKey } from '../swrCache'
+import { cacheWriter, clearCacheKey, peekCache, staleWhileRevalidate } from '../swrCache'
 
 const CACHE_KEY = 'training-mode'
 
@@ -30,9 +30,10 @@ export default function TrainingModeSetting({ onChange }) {
     setError(null)
     setSaving(true)
     try {
+      const store = cacheWriter(CACHE_KEY)
       const res = await setTrainingMode(next)
       setMode(res.mode)
-      writeCacheKey(CACHE_KEY, res)
+      store(res)
       clearCacheKey('workouttemplates')
       onChange?.(res.mode)
     } catch (err) {
