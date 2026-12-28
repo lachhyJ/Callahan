@@ -121,6 +121,28 @@ public class AuthPipelineTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await unconfigured.GetAsync("/api/widget/training-status")).StatusCode);
     }
 
+    // Requests with no key or a wrong one have an allowance of their own, so sending
+    // plenty of them can't leave the real widget without one.
+    [Fact]
+    public async Task RequestsWithoutTheKeyDoNotSpendTheWidgetsAllowance()
+    {
+        var factory = Factory("Production", widgetKey: "pipeline-widget-key");
+        var stranger = factory.CreateClient();
+        for (var i = 0; i < 20; i++) await stranger.GetAsync("/api/widget/quotes");
+        stranger.DefaultRequestHeaders.Add("X-Widget-Key", "wrong");
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await stranger.GetAsync("/api/widget/quotes")).StatusCode);
+
+        var widget = factory.CreateClient();
+        widget.DefaultRequestHeaders.Add("X-Widget-Key", "pipeline-widget-key");
+        for (var i = 0; i < 20; i++)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await widget.GetAsync("/api/widget/quotes")).StatusCode);
+        }
+
+        // A leaked key is still bounded.
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await widget.GetAsync("/api/widget/quotes")).StatusCode);
+    }
+
     [Fact]
     public async Task HealthIsAnonymous()
     {

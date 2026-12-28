@@ -170,12 +170,15 @@ public class WidgetController : ControllerBase
         }
     }
 
-    private bool KeyMatches()
+    private bool KeyMatches() => KeyMatches(Request, _config);
+
+    // Also decides which rate-limit bucket a request spends (Program.cs).
+    public static bool KeyMatches(HttpRequest request, IConfiguration config)
     {
-        var configured = _config["Widget:Key"];
+        var configured = config["Widget:Key"];
         if (string.IsNullOrEmpty(configured)) return false;
 
-        var supplied = Request.Headers[KeyHeader].ToString();
+        var supplied = request.Headers[KeyHeader].ToString();
         if (supplied.Length == 0) return false;
 
         // FixedTimeEquals needs equal lengths; hashing first makes the length of

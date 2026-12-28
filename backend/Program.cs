@@ -2,6 +2,7 @@ using Callahan.Api.Services.Tonight;
 using System.Text;
 using System.Threading.RateLimiting;
 using Callahan.Api;
+using Callahan.Api.Controllers;
 using Callahan.Api.Data;
 using Callahan.Api.DTOs;
 using Callahan.Api.Services;
@@ -153,14 +154,18 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.GlobalLimiter = LoginRateLimit.Create();
-    // The widget polls about hourly; this only bounds a leaked key. Global, not
-    // per-IP: there is one widget, and the key is the only thing identifying it.
-    options.AddFixedWindowLimiter("widget", limiterOptions =>
-    {
-        limiterOptions.PermitLimit = 20;
-        limiterOptions.Window = TimeSpan.FromMinutes(1);
-        limiterOptions.QueueLimit = 0;
-    });
+    // The widget polls about hourly, so 20 a minute only bounds a leaked key. Requests
+    // without the right key are counted apart: they are refused anyway, and in one shared
+    // bucket anyone could use up the real widget's allowance. Neither side is per-IP:
+    // there is one widget, and the key is the only thing identifying it.
+    options.AddPolicy("widget", context => RateLimitPartition.GetFixedWindowLimiter(
+        WidgetController.KeyMatches(context.Request, builder.Configuration),
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 20,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        }));
 });
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
