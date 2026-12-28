@@ -20,6 +20,7 @@ import { trainingDayIso } from '../dateUtils'
 import { SET_TYPE_LABELS, formatClock, formatLoggedSet } from '../utils/format'
 import AudioDiary from '../components/AudioDiary'
 import WarmupPanel from '../components/WarmupPanel'
+import RestBar from '../components/RestBar'
 import ExercisePickerSheet from '../components/ExercisePickerSheet'
 import PlateCalcSheet from '../components/PlateCalcSheet'
 import { KEYBOARD_ACCESSORY_HEIGHT, useKeyboardInset } from '../useKeyboardInset'
@@ -1861,23 +1862,7 @@ export default function ActiveWorkoutPage() {
         />
       )}
 
-      {restTimer && (() => {
-        const remainingSeconds = Math.max(0, Math.round((restTimer.endAt - now.getTime()) / 1000))
-        const progress = restTimer.totalSeconds > 0 ? remainingSeconds / restTimer.totalSeconds : 0
-        const urgent = progress < 0.15
-        return (
-          <div className="rest-bar">
-            <div
-              className={urgent ? 'rest-progress urgent' : 'rest-progress'}
-              style={{ transform: `scaleX(${progress})` }}
-            />
-            <button type="button" onClick={() => adjustRest(-15)}>-15</button>
-            <span className="rest-countdown">{formatClock(remainingSeconds)}</span>
-            <button type="button" onClick={() => adjustRest(15)}>+15</button>
-            <button type="button" className="skip-btn" onClick={skipRest}>Skip</button>
-          </div>
-        )
-      })()}
+      {restTimer && <RestBar restTimer={restTimer} now={now} onAdjust={adjustRest} onSkip={skipRest} />}
 
       {focusedWeightCell && (() => {
         const [focusedExIdx, focusedSetIdx] = focusedWeightCell.split('-').map(Number)
