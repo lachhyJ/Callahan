@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import { daysUntil, getNativeStatus } from './nativeInfo'
-import { loadActiveWorkout, onActiveWorkoutChange } from './activeWorkout'
+import { abandonWorkout } from './abandonWorkout'
+import { loadActiveWorkout, onActiveWorkoutChange, unfinishedElsewhere } from './activeWorkout'
 import { runningEntryScript, startStaleBundleCheck } from './staleBundle'
 import { clearRestTimer, loadRestTimer, onRestTimerChange } from './restTimer'
 import { isNativeAudio, playBeepNow } from './audio'
@@ -183,7 +184,12 @@ function TopBar() {
   const showBack = showsBackLink(location.pathname)
 
   function handleLogout() {
-    if (window.confirm('Log out?')) logout()
+    const question = activeWorkout
+      ? 'Log out? Your unfinished workout will be deleted from this device.'
+      : 'Log out?'
+    if (!window.confirm(question)) return
+    abandonWorkout()
+    logout()
   }
 
   const handleBack = () => goBack(navigate)
@@ -362,6 +368,13 @@ function useRouteTracking(isAuthenticated) {
   }, [location.pathname, isAuthenticated])
 }
 
+// A link to another workout goes back to the unfinished one instead of replacing it.
+function WorkoutRoute() {
+  const { templateId } = useParams()
+  const unfinished = unfinishedElsewhere(templateId)
+  return unfinished ? <Navigate to={unfinished} replace /> : <ActiveWorkoutPage />
+}
+
 function AppRoutes() {
   const { pathname } = useLocation()
   const { isAuthenticated } = useAuth()
@@ -397,8 +410,8 @@ function AppRoutes() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={<ProtectedRoute><WorkoutTemplatesPage /></ProtectedRoute>} />
-          <Route path="/workout/custom" element={<ProtectedRoute><ActiveWorkoutPage /></ProtectedRoute>} />
-          <Route path="/workout/:templateId" element={<ProtectedRoute><ActiveWorkoutPage /></ProtectedRoute>} />
+          <Route path="/workout/custom" element={<ProtectedRoute><WorkoutRoute /></ProtectedRoute>} />
+          <Route path="/workout/:templateId" element={<ProtectedRoute><WorkoutRoute /></ProtectedRoute>} />
           <Route path="/run" element={<ProtectedRoute><LogActivityPage /></ProtectedRoute>} />
           <Route path="/history" element={<ProtectedRoute><HistoryPage /></ProtectedRoute>} />
           <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />

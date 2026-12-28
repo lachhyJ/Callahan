@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
+  unfinishedElsewhere,
   setRowName,
   earliestStartedAt,
   restoreStartedAt,
@@ -1190,4 +1191,15 @@ describe('showsBreather', () => {
     expect(showsBreather(ex('Seated Calf Raise', '15'))).toBe(false)
     expect(showsBreather(ex('Copenhagen Plank', '20 secs/side', { isTimeBased: true, isPerSide: true }))).toBe(false)
   })
+})
+
+it.each([
+  ['nothing unfinished', '2', null, null],
+  ['the unfinished one', '2', { templateId: 2 }, null],
+  ['another template', '2', { templateId: 1 }, '/workout/1'],
+  ['an empty workout over a template', undefined, { templateId: 1 }, '/workout/1'],
+  ['a template over an empty workout', '2', { templateId: 'custom' }, '/workout/custom'],
+  ['the unfinished empty workout', undefined, { templateId: 'custom' }, null],
+])('opening a workout with %s', (_, opening, saved, expected) => {
+  expect(unfinishedElsewhere(opening, saved)).toBe(expected)
 })

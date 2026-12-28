@@ -12,6 +12,15 @@ export const loadActiveWorkout = slot.load
 export const clearActiveWorkout = slot.clear
 export const onActiveWorkoutChange = slot.onChange
 
+// Only one workout is kept, so opening a second would replace an unfinished one.
+// Gives the path of the unfinished workout when `templateId` (the route's, absent
+// for an empty workout) is a different one, else null.
+export function unfinishedElsewhere(templateId, saved = slot.load()) {
+  if (saved?.templateId == null) return null
+  const opening = templateId === undefined ? 'custom' : Number(templateId)
+  return saved.templateId === opening ? null : `/workout/${saved.templateId}`
+}
+
 // A session's start time only ever moves earlier, never later.
 //
 // The page seeds its `startedAt` from here rather than from `new Date()`, and
