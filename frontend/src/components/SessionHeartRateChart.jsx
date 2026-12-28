@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { buildTicks, linearScale, niceStep } from '../utils/chartScale'
 import { exerciseBlocks, formatElapsed, hrDomain, hrSegments } from '../utils/sessionHeartRate'
 import ChartGridLines from './ChartGridLines'
@@ -9,6 +9,8 @@ const PAD_LEFT = 34
 const PAD_RIGHT = 12
 const PAD_TOP = 20
 const PAD_BOTTOM = 26
+const plotWidth = WIDTH - PAD_LEFT - PAD_RIGHT
+const plotHeight = HEIGHT - PAD_TOP - PAD_BOTTOM
 
 // Wrist heart rate across one gym session, with the exercise (or superset)
 // being worked shaded behind the line. Bands alternate so adjacent blocks read
@@ -20,36 +22,39 @@ export default function SessionHeartRateChart({ stream, sets }) {
   const svgRef = useRef(null)
   const [activeIdx, setActiveIdx] = useState(null)
 
-  const spanSec = stream.t[stream.t.length - 1]
-  const [lo, hi] = hrDomain(stream.hr)
-  const step = niceStep(hi - lo)
-  const ticks = buildTicks(lo, hi, step, 0)
+  // Only the readout changes as a finger moves, so none of this is redone for it.
+  const { spanSec, ticks, xFor, yFor, clampBpm, bands, paths, minuteTicks } = useMemo(() => {
+    const spanSec = stream.t[stream.t.length - 1]
+    const [lo, hi] = hrDomain(stream.hr)
+    const step = niceStep(hi - lo)
+    const ticks = buildTicks(lo, hi, step, 0)
 
-  const plotWidth = WIDTH - PAD_LEFT - PAD_RIGHT
-  const plotHeight = HEIGHT - PAD_TOP - PAD_BOTTOM
-  const xFor = (sec) => PAD_LEFT + (sec / spanSec) * plotWidth
-  const yFor = linearScale({ min: lo, max: hi, top: PAD_TOP, height: plotHeight })
-  const clampBpm = (bpm) => Math.min(hi, Math.max(lo, bpm))
+    const xFor = (sec) => PAD_LEFT + (sec / spanSec) * plotWidth
+    const yFor = linearScale({ min: lo, max: hi, top: PAD_TOP, height: plotHeight })
+    const clampBpm = (bpm) => Math.min(hi, Math.max(lo, bpm))
 
-  // Blocks arrive in absolute ms; the chart's clock is seconds from the first
-  // sample. Clipped to the chart, then dropped if nothing is left of them.
-  const bands = exerciseBlocks(sets)
-    .map((b, i) => ({
-      n: i + 1,
-      label: b.label,
-      from: Math.max(0, b.startMs == null ? 0 : (b.startMs - stream.startEpochMs) / 1000),
-      to: Math.min(spanSec, (b.endMs - stream.startEpochMs) / 1000),
-    }))
-    .filter((b) => b.to > b.from)
+    // Blocks arrive in absolute ms; the chart's clock is seconds from the first
+    // sample. Clipped to the chart, then dropped if nothing is left of them.
+    const bands = exerciseBlocks(sets)
+      .map((b, i) => ({
+        n: i + 1,
+        label: b.label,
+        from: Math.max(0, b.startMs == null ? 0 : (b.startMs - stream.startEpochMs) / 1000),
+        to: Math.min(spanSec, (b.endMs - stream.startEpochMs) / 1000),
+      }))
+      .filter((b) => b.to > b.from)
 
-  const segments = hrSegments(stream)
-  const pathFor = (seg) => seg.map((p, i) => `${i === 0 ? 'M' : 'L'} ${xFor(p.t).toFixed(1)} ${yFor(clampBpm(p.bpm)).toFixed(1)}`).join(' ')
+    const pathFor = (seg) => seg.map((p, i) => `${i === 0 ? 'M' : 'L'} ${xFor(p.t).toFixed(1)} ${yFor(clampBpm(p.bpm)).toFixed(1)}`).join(' ')
 
-  // Minute ticks along the bottom, thinned so a 2 h session doesn't crowd.
-  const totalMin = spanSec / 60
-  const minuteStep = totalMin > 90 ? 30 : totalMin > 45 ? 15 : 10
-  const minuteTicks = []
-  for (let m = 0; m * 60 <= spanSec; m += minuteStep) minuteTicks.push(m)
+    // Minute ticks along the bottom, thinned so a 2 h session doesn't crowd.
+    const totalMin = spanSec / 60
+    const minuteStep = totalMin > 90 ? 30 : totalMin > 45 ? 15 : 10
+    const minuteTicks = []
+    for (let m = 0; m * 60 <= spanSec; m += minuteStep) minuteTicks.push(m)
+    const paths = hrSegments(stream).filter((seg) => seg.length > 1).map(pathFor)
+
+    return { spanSec, ticks, xFor, yFor, clampBpm, bands, paths, minuteTicks }
+  }, [stream, sets])
 
   function handlePointerMove(e) {
     const svg = svgRef.current
@@ -109,9 +114,7 @@ export default function SessionHeartRateChart({ stream, sets }) {
 
         <ChartGridLines ticks={ticks} y={yFor} x1={PAD_LEFT} x2={WIDTH - PAD_RIGHT} />
 
-        {segments.map((seg, i) =>
-          seg.length > 1 ? <path key={i} d={pathFor(seg)} className="chart-line session-hr-line" /> : null,
-        )}
+        {paths.map((d, i) => <path key={i} d={d} className="chart-line session-hr-line" />)}
 
         {minuteTicks.map((m) => (
           <text key={m} x={xFor(m * 60)} y={HEIGHT - 8} className="chart-tick-label" textAnchor={m === 0 ? 'start' : 'middle'}>
