@@ -548,7 +548,7 @@ export default function ActiveWorkoutPage() {
     }
   }, [])
 
-  const { restTimer, startRestTimer, adjustRest, skipRest, postProgress, endRestForSession, endWatchWorkout } = useRestTimer({
+  const { restTimer, startRestTimer, adjustRest, skipRest, postProgress, endRestForSession, resumeRestForSession, endWatchWorkout } = useRestTimer({
     sessionKey, now, exercises, setExercises, startedAt, templateName, templateSubtitle, finishers, workoutDoneLabel,
   })
 
@@ -1403,6 +1403,7 @@ export default function ActiveWorkoutPage() {
       endWatchWorkout()
       navigate('/dashboard', { state: { savedMessage: 'Workout saved' } })
     } catch (err) {
+      resumeRestForSession()
       setError(err.message)
       setSaving(false)
     }

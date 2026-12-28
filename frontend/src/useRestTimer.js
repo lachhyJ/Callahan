@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { cancelRestTimer, clearRestProgress, postRestProgress, scheduleRestTimer } from './api/client'
+import { cancelRestTimer, clearRestProgress, postRestProgress } from './api/client'
 import { applyNativeCompletions, nextSetDescriptor, refreshedRestSlot, upcomingDescriptors, watchSlotStale } from './activeWorkout'
 import { cancelScheduledBeep, isNativeAudio, logDiary, playBeepNow, scheduleBeep, unlockAudio } from './audio'
 import { isRestOver } from './restExpiry'
 import { nextSetLabel, reconcileRest } from './restReconcile'
 import { ackNativeCompletions, noteServerTimer, readNativeRestState, syncWorkoutActivity, onNativeRestChange } from './restActivity'
 import { clearRestTimer as clearRestTimerStore, loadRestTimer, saveRestTimer } from './restTimer'
+import { beginEnding, bookRest, endWorkout, openWorkout, resumeWorkout } from './workoutRests'
 
 // How long typing in a set row must pause before the Live Activity is updated.
 const ACTIVITY_SYNC_DEBOUNCE_MS = 300
@@ -25,6 +26,7 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
     const saved = loadRestTimer()
     return saved && saved.templateId === sessionKey ? saved : null
   })
+  const [workout] = useState(openWorkout)
   // Last rest period's exercise/set, so the card still says what you just did
   // once the countdown has finished.
   const lastRestRef = useRef(null)
@@ -77,6 +79,9 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
   // during real workouts. The activity sync below still tracks it; the beep
   // tracks only the timer that owns it.
   useEffect(() => {
+    // Finish or Discard has already stood the rest down; a change arriving during
+    // the save must not store it and arm the beep again. A failed save re-arms it.
+    if (restTimer && workout.state !== 'running') return
     if (restTimer) {
       saveRestTimer({ ...restTimer, templateId: sessionKey })
       lastRestRef.current = restTimer
@@ -97,7 +102,7 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
       // so native ignores it if it holds a rest and reconcile adopts that one.
       cancelScheduledBeep({ endAt: lastRestRef.current?.endAt ?? 0, caller: 'schedule effect' })
     }
-  }, [restTimer, sessionKey])
+  }, [restTimer, sessionKey, workout])
 
   // The activity belongs to the workout, so this updates it rather than
   // creating and destroying it: between sets it stays up with the countdown
@@ -179,6 +184,15 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
     return () => clearTimeout(timeout)
   }, [exercises, restTimer])
 
+  // A late request from the previous workout wipes the set the watch was last told
+  // about (see bookRest). A running rest carries its own, so only resend without one.
+  useEffect(() => {
+    workout.resendSlot = () => {
+      if (!restTimerRef.current && watchSlotRef.current) postRestProgress(watchSlotRef.current).catch(() => {})
+    }
+    return () => { workout.resendSlot = null }
+  }, [workout])
+
   // The Live Activity's buttons mutate the timer natively while this webview is
   // suspended, so on every return to the foreground take native's word for it
   // (see reconcileRest).
@@ -255,8 +269,9 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
   function resyncServerTimer(rest, endAt) {
     if (rest.timerId) cancelRestTimer(rest.timerId).catch(() => {})
     const remaining = Math.max(1, Math.round((endAt - Date.now()) / 1000))
-    scheduleRestTimer(remaining, rest, isNativeAudio)
-      .then(({ timerId }) => {
+    bookRest(workout, remaining, rest, isNativeAudio)
+      .then((timerId) => {
+        if (!timerId) return
         noteServerTimer(timerId)
         setRestTimer((cur) => (cur ? { ...cur, timerId } : cur))
       })
@@ -316,7 +331,8 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
       // past that is what is left of it, and nothing at all if it has run out.
       const remaining = Math.round((endAt - Date.now()) / 1000)
       if (remaining < 1) return
-      const { timerId } = await scheduleRestTimer(remaining, { ...descriptor, doneLabel }, isNativeAudio)
+      const timerId = await bookRest(workout, remaining, { ...descriptor, doneLabel }, isNativeAudio)
+      if (!timerId) return
       noteServerTimer(timerId)
       setRestTimer((prev) => (prev ? { ...prev, timerId } : prev))
     } catch {
@@ -354,16 +370,32 @@ export function useRestTimer({ sessionKey, now, exercises, setExercises, started
   // away, so that effect's else branch never runs and the natively-armed beep
   // stayed live. It then went off minutes later, after the session was saved.
   function endRestForSession() {
-    if (restTimer?.timerId) cancelRestTimer(restTimer.timerId).catch(() => {})
+    beginEnding(workout)
+    // Through the ref: the page may have awaited a layout save since the press, and
+    // the rest's timer id can have arrived meanwhile.
+    const timerId = restTimerRef.current?.timerId
+    if (timerId) cancelRestTimer(timerId).catch(() => {})
     clearRestTimerStore()
     cancelScheduledBeep({ caller: 'saveSession/discardSession' })
+  }
+
+  // The save failed, so the workout carries on: bring back the rest that
+  // endRestForSession stood down, if it still has time left.
+  function resumeRestForSession() {
+    resumeWorkout(workout)
+    const rest = restTimerRef.current
+    if (!rest || isRestOver(rest.endAt, Date.now())) return
+    const resumed = { ...rest, timerId: null }
+    setRestTimer(resumed)
+    resyncServerTimer(resumed, rest.endAt)
   }
 
   // The session is over for good: the watch drops the set it is showing. Apart
   // from endRestForSession, which runs before a save that can still fail.
   function endWatchWorkout() {
+    endWorkout(workout)
     clearRestProgress().catch(() => {})
   }
 
-  return { restTimer, startRestTimer, adjustRest, skipRest, postProgress, endRestForSession, endWatchWorkout }
+  return { restTimer, startRestTimer, adjustRest, skipRest, postProgress, endRestForSession, resumeRestForSession, endWatchWorkout }
 }
