@@ -90,7 +90,10 @@ class GymView extends WatchUi.View {
             _timer.stop();
             return;
         }
-        if (_rest.tick()) { Buzz.restOver(); }
+        if (_rest.tick()) {
+            Buzz.restOver();
+            _tick.buzzed();
+        }
         if (_tick.tick()) { Buzz.failed(); }
         WatchUi.requestUpdate();
     }

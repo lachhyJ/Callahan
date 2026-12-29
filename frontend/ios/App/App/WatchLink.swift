@@ -139,6 +139,15 @@ final class WatchLink: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate {
             }
             return
         }
+        // Sent as the watch calls for its rest-over vibration, with the two
+        // settings that would swallow it.
+        if command == "buzzed" {
+            let setting = { (key: String) -> String in
+                (body[key] as? NSNumber).map { $0.boolValue ? "on" : "off" } ?? "unknown"
+            }
+            diary("watch buzzed for rest over: vibration \(setting("vibe")), do not disturb \(setting("dnd"))")
+            return
+        }
         guard command == "done" || command == "rest" || command == "breather",
               let exercise = body["ex"] as? String,
               let set = (body["set"] as? NSNumber)?.intValue,

@@ -434,10 +434,25 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
                 // reach the Taptic Engine here too — there's no separate
                 // background-safe haptic API to reach for instead.
                 completionHaptic.notificationOccurred(.success)
+                record("audio at duck: \(audioState())")
             }
         } catch {
             CAPLog.print("RestAudio: could not activate session — \(error.localizedDescription)")
+            record("activate FAILED (ducking: \(ducking)): \(error.localizedDescription)")
         }
+    }
+
+    /// Where a tone would be heard and how loud. A beep that "finished
+    /// successfully" says nothing about either.
+    private func audioState() -> String {
+        let session = AVAudioSession.sharedInstance()
+        let outputs = session.currentRoute.outputs
+            .map { "\($0.portType.rawValue) '\($0.portName)'" }
+            .joined(separator: " + ")
+        return String(format: "out=%@, volume=%.2f, otherAudio=%@",
+                      outputs.isEmpty ? "none" : outputs,
+                      session.outputVolume,
+                      session.isOtherAudioPlaying ? "y" : "n")
     }
 
     /// Every timer in this file has to be created on the main run loop.
@@ -779,6 +794,7 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         armedEndAt = endAt
         armedAudioEnd = baseline + seconds
         let ok = p.play(atTime: baseline + seconds)
+        if !ok { record("play(atTime:) returned false, this beep will not sound") }
         // `base` is the audio-hardware clock (`deviceCurrentTime`) the beep is
         // scheduled against; pair it with `dev` in the finish record. If the
         // hardware was cold at this read the value comes back low and then races
@@ -967,7 +983,7 @@ public class RestAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         p.volume = Self.beepVolume
         p.delegate = self
         player = p
-        p.play()
+        if !p.play() { record("play() returned false, this beep will not sound") }
     }
 }
 
@@ -997,6 +1013,7 @@ extension RestAudioPlugin: AVAudioPlayerDelegate {
         record(String(format: "beep finished (success=%@, dev=%.3f, vs target %+.2fs, keepAlive=%@)",
                       flag ? "y" : "n", player.deviceCurrentTime, vsTarget,
                       keepAlive?.isPlaying == true ? "playing" : "stopped"))
+        record("audio at finish: \(audioState())")
         if let target = armedEndAt,
            Date() < target.addingTimeInterval(-Self.earlyToleranceSeconds) {
             // Let the music back up for the gap, then re-arm on the remainder.
