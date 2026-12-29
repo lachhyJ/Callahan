@@ -53,6 +53,10 @@ files overlap the incoming diff, in which case say so. Xcode builds from the pri
 checkout, so a native change isn't on the phone until this happens. (Missed twice,
 2026-09-05 and 2026-12-02, while it lived only in memory.)
 
+After a push to `main` that changes `watch-app/`, run `scripts/garmin-watch-token/bake-and-build.sh` without
+asking, and say the file is in `Desktop/Copy to watch`. The deploy can't build it (the Garmin SDK and
+signing key are on the Mac), and copying it to the watch stays manual.
+
 The workflow reads the NAS address and SSH user from repo secrets; third-party actions are pinned to commit SHAs (bump deliberately).
 
 ## Concurrent work — Callahan-specific
